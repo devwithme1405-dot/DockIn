@@ -201,7 +201,12 @@ export function readPass(text: string, now: Date = new Date()): PassReading {
 
   // ---- reason: whatever follows "for / because / reason / kyunki / due to"
   let reason = "";
-  const rm = t.match(/\b(?:for|because|reason|kyunki|kyuki|kyoki|due to|coz|cuz|wajah)\b[: ]+(.+)$/);
+  // "for" is a reason word ("for fever") but also a time word ("outpass for 5 to 7"):
+  // treat it as a reason only when what follows it is not a time/number, so the
+  // times in "for 5:30 to 6:30" are kept instead of swallowed into the reason.
+  const rm =
+    t.match(/\b(?:because|reason|kyunki|kyuki|kyoki|due to|coz|cuz|wajah)\b[: ]+(.+)$/) ||
+    t.match(/\bfor\b[: ]+(?!\d)(.+)$/);
   if (rm) {
     reason = rm[1].trim().replace(/\s+/g, " ");
     reason = reason.charAt(0).toUpperCase() + reason.slice(1);
