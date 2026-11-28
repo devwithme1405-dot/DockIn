@@ -12,6 +12,7 @@ public final class Settings {
   public static final String ACTION_ACCESSIBILITY_SETTINGS = "j";
   public static final String ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS = "i";
   public static final String ACTION_MANAGE_UNKNOWN_APP_SOURCES = "k";
+  public static final String ACTION_SECURITY_SETTINGS = "l";
   public static boolean canDrawOverlays(android.content.Context c) { return false; }
   public static final class Secure {
     public static String getString(ContentResolver cr, String name) { return null; }
