@@ -271,6 +271,13 @@ final class Approver {
         if (passId == null || !OBJECT_ID.matcher(passId).matches())
             throw new IllegalArgumentException("That pass can't be approved from here.");
         String loggedInId = prefs(c).getString(K_LOGIN, "");
+        if (loggedInId.isEmpty() && hasCreds(c)) {
+            // No approver id yet (the sign-in capture missed it) but the login is
+            // saved: sign in from the saved creds, which fetches the id — so a
+            // set-up student never hits a "teach" step.
+            reloginFromCreds(c);
+            loggedInId = prefs(c).getString(K_LOGIN, "");
+        }
         JSONObject stu = Camu.ids(c);
         String perId = stu == null ? "" : stu.optString("StuID", "");
         if (loggedInId.isEmpty() || perId.isEmpty()) throw new NeedsTeaching();
@@ -305,8 +312,19 @@ final class Approver {
      * {@link Expired} only when there's nothing to renew from or it's refused.
      */
     private static void relogin(Context c) throws IOException, Expired {
+        // 1) the captured sign-in request, when we have one (works on most phones)
         String raw = Vault.get(c, V_LOGIN);
-        if (raw == null) throw new Expired();
+        if (raw != null && reloginFromCaptured(c, raw)) return;
+        // 2) rebuild the sign-in from the saved username + password — MyCamu's own
+        //    /login/validate — so approval recovers even when the captured request
+        //    is missing or stale (the "can't reach MyCamu / signed out" loop that
+        //    hit some phones). Once the login is saved, approval keeps working.
+        if (reloginFromCreds(c)) return;
+        throw new Expired();
+    }
+
+    /** Re-signs-in by replaying the captured sign-in request. True on success. */
+    private static boolean reloginFromCaptured(Context c, String raw) {
         try {
             JSONObject req = new JSONObject(raw);
             String url = req.optString("url", "");
@@ -318,10 +336,49 @@ final class Approver {
                     ? Net.postJson(url, body, h)
                     : Net.postForm(url, formOf(body), h);
             String cookie = cookieFrom(res);
-            if (cookie == null || cookie.isEmpty() || !res.ok()) throw new Expired();
+            if (cookie == null || cookie.isEmpty() || !res.ok()) return false;
             Vault.put(c, V_COOKIE, cookie);
-        } catch (JSONException e) {
-            throw new Expired();
+            String id = loginIdFromResponse(res.body);
+            if (!id.isEmpty()) prefs(c).edit().putString(K_LOGIN, id).apply();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Re-signs-in from the saved username + password using MyCamu's own
+     * /login/validate (dtype M, base64 email + pwd) — the exact request that is
+     * known to work — so once the student has saved the approval login, approval
+     * keeps working for good, even when the captured sign-in is gone or stale.
+     */
+    private static boolean reloginFromCreds(Context c) {
+        String user = typedUser(c);
+        String pass = typedPass(c);
+        if (user == null || pass == null || user.isEmpty() || pass.isEmpty()) return false;
+        try {
+            String b64u = android.util.Base64.encodeToString(user.getBytes("UTF-8"), android.util.Base64.NO_WRAP);
+            String b64p = android.util.Base64.encodeToString(pass.getBytes("UTF-8"), android.util.Base64.NO_WRAP);
+            String body = new JSONObject().put("dtype", "M").put("Email", b64u).put("pwd", b64p).put("isEncr", true).toString();
+            Map<String, String> h = new HashMap<>();
+            h.put("Content-Type", "application/json");
+            h.put("Accept", "application/json, text/plain, */*");
+            h.put("appVersion", "v2");
+            h.put("clientTzOfst", "330");
+            h.put("Origin", Camu.BASE);
+            h.put("Referer", Camu.BASE + "/v2/");
+            h.put("Cookie", "X-App-Type=student");
+            String ua = prefs(c).getString(K_UA, null);
+            if (ua != null) h.put("User-Agent", ua);
+            Net.Res res = Net.postJson(Camu.BASE + "/login/validate", body, h);
+            String cookie = cookieFrom(res);
+            if (cookie == null || !cookie.contains("connect.sid") || !res.ok()) return false;
+            Vault.put(c, V_COOKIE, cookie);
+            String id = loginIdFromResponse(res.body);
+            if (!id.isEmpty()) prefs(c).edit().putString(K_LOGIN, id).apply();
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 
