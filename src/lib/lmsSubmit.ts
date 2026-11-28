@@ -35,19 +35,40 @@ export async function submitToLms(
   /** The task's LMS link and title: the phone uses them to be sure it is the right assignment. */
   hint: { url?: string | null; title?: string | null } = {},
 ): Promise<{ checked: boolean }> {
-  if (!isNativeApp()) throw new Error("Submitting works in the DockIn app.");
   if (!flagsNow().lms_submit) {
     track("lms.submit", { ok: false, reason: "paused" });
     throw new Error("Submitting from DockIn is paused for a bit. Save the file and upload it on the LMS.");
   }
   try {
-    const r = await submitInner(instance, blob, name, hint);
+    // Android hands in through the native plugin; iPhone/web through the server bridge.
+    const r = isNativeApp() ? await submitInner(instance, blob, name, hint) : await submitWeb(instance, blob, name, hint);
     track("lms.submit", { ok: true, checked: r.checked });
     return r;
   } catch (e) {
     track("lms.submit", { ok: false, reason: lmsReason(e) });
     throw e;
   }
+}
+
+/** iPhone/web hand-in: the same file goes through DockIn's server to the LMS. */
+async function submitWeb(
+  instance: number,
+  blob: Blob,
+  name: string,
+  hint: { url?: string | null; title?: string | null },
+): Promise<{ checked: boolean }> {
+  const { lmsWeb, LmsWebError } = await import("./lms/web");
+  const cmid = cmidOf(hint.url);
+  let res: { status: string };
+  try {
+    res = await lmsWeb.submit(instance, blob, name, { cmid, title: hint.title ?? null });
+  } catch (e) {
+    if (e instanceof LmsWebError && e.webOnly) throw new WebOnlyLms();
+    throw new Error(e instanceof Error ? e.message : "Could not submit.");
+  }
+  const status = res.status || "";
+  if (status === "draft" || status === "new" || status === "reopened") throw new DraftOnly();
+  return { checked: status === "submitted" };
 }
 
 /** A short, fixed word for why a hand-in failed (no LMS text, which can name the course). */

@@ -16,10 +16,11 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { db } from "./db";
 import { addDays, toDateStr, weekdayOf } from "./dates";
 import { summarize } from "./attendance";
-import { DockIn, isNativeApp, onPhone, type CamuClass, type CamuPeriod, type CamuState, type CamuSubject, type CollegeState, type LmsItem } from "./native";
+import { DockIn, isNativeApp, onPhone, type CamuClass, type CamuPeriod, type CamuState, type CamuSubject, type CollegeState, type LmsItem, type LmsState } from "./native";
 import { useAttendanceStats } from "./hooks";
 import { getSupabase } from "./supabase";
 import { fetchWebCamu, isWebLinked } from "./camu/webSync";
+import { lmsWeb } from "./lms/web";
 import { afterFirstSync } from "./sync";
 import type { AttendanceSummary, Session, Subject, Task } from "./types";
 
@@ -540,11 +541,106 @@ export function clearWebCamu() {
   set({ ...current, camu: { connected: false } });
 }
 
+// ---------------------------------------------------------------------------
+// The web / iPhone LMS twin: no native plugin, so the LMS to-do list is read
+// through DockIn's server (see lms/web). The mapped LmsState goes into the same
+// store, so set() imports the deadlines into Tasks exactly as the app does.
+
+const WEB_LMS_CACHE = "dockin-web-lms";
+let webLmsStarted = false;
+let webLmsSyncing: Promise<void> | null = null;
+
+function cachedWebLms(): LmsState | null {
+  try {
+    const raw = localStorage.getItem(WEB_LMS_CACHE);
+    if (!raw) return null;
+    const l = JSON.parse(raw) as LmsState;
+    return l && l.connected ? l : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Fetch the LMS to-do list now (web only) and import the deadlines as tasks. */
+export function syncWebLms(): Promise<void> {
+  if (isNativeApp() || typeof window === "undefined") return Promise.resolve();
+  if (webLmsSyncing) return webLmsSyncing;
+  webLmsSyncing = lmsWeb
+    .todo()
+    .then((r) => {
+      const lms: LmsState = { connected: !!r.connected, name: r.name, items: r.items, syncedAt: r.syncedAt ?? Date.now() };
+      set({ ...current, lms });
+      try {
+        if (lms.connected) localStorage.setItem(WEB_LMS_CACHE, JSON.stringify(lms));
+        else localStorage.removeItem(WEB_LMS_CACHE);
+      } catch {
+        /* private mode */
+      }
+    })
+    .catch((e: { kind?: string; needsLink?: boolean }) => {
+      // Not linked / expired → show disconnected; a transient error leaves the cache.
+      if (e && (e.kind === "credentials" || e.kind === "expired" || e.needsLink)) {
+        set({ ...current, lms: { connected: false } });
+        try {
+          localStorage.removeItem(WEB_LMS_CACHE);
+        } catch {
+          /* ignore */
+        }
+      }
+    })
+    .finally(() => {
+      webLmsSyncing = null;
+    });
+  return webLmsSyncing;
+}
+
+/** Start the web LMS loop: show the last good copy, then refresh when stale and on tab focus. */
+export function startWebLms() {
+  if (webLmsStarted || typeof window === "undefined" || isNativeApp()) return;
+  webLmsStarted = true;
+
+  const cached = cachedWebLms();
+  if (cached) set({ ...current, lms: cached });
+
+  const kick = async () => {
+    try {
+      const st = await lmsWeb.status();
+      if (!st.connected) {
+        if (current.lms?.connected) set({ ...current, lms: { connected: false } });
+        try {
+          localStorage.removeItem(WEB_LMS_CACHE);
+        } catch {
+          /* ignore */
+        }
+        return;
+      }
+      if (Date.now() - (current.lms?.syncedAt ?? 0) > STALE_MS) void syncWebLms();
+    } catch {
+      /* best-effort */
+    }
+  };
+  void kick();
+  const onVis = () => document.visibilityState === "visible" && void kick();
+  document.addEventListener("visibilitychange", onVis);
+}
+
+/** Web: forget the LMS link locally (after the server unlink) and empty its tasks. */
+export function clearWebLms() {
+  if (isNativeApp()) return;
+  try {
+    localStorage.removeItem(WEB_LMS_CACHE);
+  } catch {
+    /* nothing kept */
+  }
+  set({ ...current, lms: { connected: false } });
+}
+
 function start() {
   if (started || typeof window === "undefined") return;
   if (!isNativeApp()) {
     started = true;
     startWebCamu();
+    startWebLms();
     return;
   }
   started = true;
@@ -645,6 +741,12 @@ export async function connectCamu(): Promise<void> {
 }
 
 export async function connectLms(username: string, password: string): Promise<void> {
+  if (!isNativeApp()) {
+    // Web / iPhone: link through DockIn's server, then pull the to-do list.
+    await lmsWeb.link(username, password);
+    await syncWebLms();
+    return;
+  }
   set(await DockIn.connectLms({ username, password }));
 }
 
@@ -655,6 +757,11 @@ export async function disconnect(which: "camu" | "lms"): Promise<void> {
     } catch {
       // nothing kept
     }
+  }
+  if (!isNativeApp() && which === "lms") {
+    await lmsWeb.unlink().catch(() => {});
+    clearWebLms();
+    return;
   }
   set(await DockIn.disconnectCollege({ which }));
 }

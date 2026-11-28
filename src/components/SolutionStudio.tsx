@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { detectAuthorAi } from "@/lib/detectAuthorAi";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   AlertTriangle,
@@ -31,7 +32,6 @@ import { useAuth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getProfile, saveProfile, setTaskDone } from "@/lib/repo";
 import { useCollege } from "@/lib/college";
-import { isNativeApp } from "@/lib/native";
 import { isOffline } from "@/lib/net";
 import { DraftOnly, WebOnlyLms, submitToLms } from "@/lib/lmsSubmit";
 import { useBackClose } from "@/lib/backClose";
@@ -459,6 +459,7 @@ export function CopyStudio({
   const [picking, setPicking] = useState(false);
   const [mine, setMine] = useState<{ name: string; roll: string } | null>(null);
   const [theirEdit, setTheirEdit] = useState<{ name: string; roll: string } | null>(null);
+  const [aiGuess, setAiGuess] = useState<{ name: string; roll: string } | null>(null);
   const [format, setFormat] = useState<OutFormat>("keep");
   const [copy, setCopy] = useState<Awaited<ReturnType<typeof makeCopy>> | null>(null);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -519,9 +520,14 @@ export function CopyStudio({
   const swapping = readable && (!own || !!theirEdit || hits(info!.text, ownOther.name) + hits(info!.text, ownOther.roll) > 0);
   // Whose details come out: what the sender said — or, when the file says
   // otherwise, what is actually written in it. Editable either way.
-  const their =
-    theirEdit ??
-    (swapping ? (solution ? theirDetails(info!.text, { name: solution.authorName, roll: solution.authorRoll }, me) : ownOther) : { name: "", roll: "" });
+  const theirBase = swapping
+    ? solution
+      ? theirDetails(info!.text, { name: solution.authorName, roll: solution.authorRoll }, me)
+      : ownOther
+    : { name: "", roll: "" };
+  // AI sharpens the detected name/roll per field (only one the file truly
+  // carries); a manual edit wins, the rule-based guess is the fallback.
+  const their = theirEdit ?? { name: aiGuess?.name || theirBase.name, roll: aiGuess?.roll || theirBase.roll };
   const nameHits = swapping ? hits(info!.text, their.name) : 0;
   const rollHits = swapping ? hits(info!.text, their.roll) : 0;
   const swaps = swapping
@@ -535,7 +541,24 @@ export function CopyStudio({
   const needRoll = swapping && rollHits > 0 && me.roll.trim().length < 2;
   const nameIdeas = swapping ? suggestNames(info!.text, [me.name, their.name]).slice(0, 3) : [];
   const rollIdeas = swapping ? guessRolls(info!.text).filter((r) => ![me.roll, their.roll].some((x) => x.trim().toLowerCase() === r.toLowerCase())).slice(0, 3) : [];
-  const canSubmit = instance !== null && isNativeApp() && !!state.lms?.connected;
+  // Quietly refine who to swap out with AI, so only the name and roll change
+  // (not the "Name:" label or text near it). Clamped to a name the file really
+  // carries; silent fallback to the rule-based guess when AI is off or unsure.
+  useEffect(() => {
+    if (!readable || !swapping || theirEdit || !info?.text) return;
+    let alive = true;
+    void detectAuthorAi(info.text, fileName, me).then((a) => {
+      if (alive && a) setAiGuess(a);
+    });
+    // Clear any earlier guess when the file or editing state changes.
+    return () => {
+      alive = false;
+      setAiGuess(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [info, readable, swapping, theirEdit, fileName]);
+
+  const canSubmit = instance !== null && !!state.lms?.connected;
 
   async function make() {
     if (!src || needName || needRoll) return;
@@ -851,11 +874,9 @@ export function CopyStudio({
                 </>
               ) : (
                 <p className="rounded-2xl bg-surface-2 px-3.5 py-2.5 text-[12.5px] leading-snug text-muted">
-                  {!isNativeApp()
-                    ? "Submitting works in the DockIn app. Save the file and upload it on the LMS."
-                    : !state.lms?.connected
-                      ? "Connect your LMS (Profile → College accounts) to submit from here."
-                      : "Pick the assignment (go back) to submit from here."}
+                  {!state.lms?.connected
+                    ? "Connect your LMS (Profile → College accounts) to submit from here."
+                    : "Pick the assignment (go back) to submit from here."}
                 </p>
               )}
               <div className="flex gap-2">

@@ -334,14 +334,14 @@ export function ConnectApprover({ compact = false, onDone }: { compact?: boolean
 // LMS
 
 export function ConnectLms({ compact = false, onDone }: { compact?: boolean; onDone?: () => void }) {
-  const { state, native } = useCollege();
+  const { state } = useCollege();
   const { busy, run } = useBusy();
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState("");
   const [pass, setPass] = useState("");
   const [error, setError] = useState<string | null>(null);
   const lms: LmsState | undefined = state.lms;
-  if (!native) return null;
+  // Works on Android (native plugin) and on iPhone/web (DockIn's server bridge).
   const on = !!lms?.connected;
 
   async function submit() {
