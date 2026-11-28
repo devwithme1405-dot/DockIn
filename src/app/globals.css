@@ -1826,3 +1826,27 @@ html.lite .adm-top, html.lite .adm-bottom { backdrop-filter: none; -webkit-backd
 
 .anim-sheet-up { animation: sheet-up .36s cubic-bezier(.2,.9,.3,1.05) both; }
 @keyframes sheet-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+
+
+/* iOS Safari renders native date/time controls at a rigid intrinsic width that
+   overflows their box (the time field ran off the When card on iPhone). On iOS
+   only, drop the native appearance so they honour their CSS width and sit inside
+   the card. Android keeps its native look (the .ios class is set only on iOS). */
+.ios input[type="date"],
+.ios input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+}
+.ios input[type="date"]::-webkit-date-and-time-value,
+.ios input[type="time"]::-webkit-date-and-time-value {
+  text-align: left;
+  margin: 0;
+  padding: 0;
+}
+.ios input[type="date"]::-webkit-calendar-picker-indicator,
+.ios input[type="time"]::-webkit-calendar-picker-indicator {
+  margin: 0;
+  padding: 0;
+}
