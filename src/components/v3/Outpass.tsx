@@ -15,7 +15,6 @@ import {
   House,
   ImagePlus,
   Mail,
-  Loader2,
   Mic,
   Moon,
   PenLine,
@@ -268,7 +267,6 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
   const [d, setD] = useState<PassDraft>(() => (initial ? settle(initial) : blank(kind)));
   const [line, setLine] = useState("");
   const [reading, setReading] = useState<Reading | null>(null);
-  const [filling, setFilling] = useState(false);
   const [writing, setWriting] = useState(false);
   const [proof, setProof] = useState<Blob | null>(null);
   const [tried, setTried] = useState(false);
@@ -321,22 +319,25 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
     }
   }
 
-  async function fill(text = line) {
+  const fillSeq = useRef(0);
+  function apply(r: ReturnType<typeof readPass>) {
+    setRefusal(null);
+    setD(r.draft);
+    setWriting(!!r.draft.reason && !REASONS[r.draft.kind].includes(r.draft.reason));
+    setReading((prev) => ({ n: (prev?.n ?? 0) + 1, heard: r.heard, asks: r.asks, needStart: r.needStart }));
+  }
+  function fill(text = line) {
     const words = text.trim();
     if (!words) return;
     setLine(words);
-    setFilling(true);
-    try {
-      // The AI reads it when it's available (better at messy Hinglish); the
-      // built-in reader is the fallback whenever the AI is off, down or slow.
-      const r = (await parsePassAi(words)) ?? readPass(words);
-      setRefusal(null);
-      setD(r.draft);
-      setWriting(!!r.draft.reason && !REASONS[r.draft.kind].includes(r.draft.reason));
-      setReading({ n: (reading?.n ?? 0) + 1, heard: r.heard, asks: r.asks, needStart: r.needStart });
-    } finally {
-      setFilling(false);
-    }
+    // Fill instantly from the built-in reader — same look as always — then let the
+    // AI quietly refine it when it's on. Nothing on screen says which one read it,
+    // and if the AI is off, down or slow this simply stays as the reader's answer.
+    apply(readPass(words));
+    const seq = ++fillSeq.current;
+    void parsePassAi(words).then((ai) => {
+      if (ai && seq === fillSeq.current) apply(ai);
+    });
   }
 
   function answer(a: TimeAsk, t: string) {
@@ -492,8 +493,8 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
                 <Mic size={18} />
               </button>
             )}
-            <button type="button" disabled={filling} onClick={() => void fill()} className="btn-leather inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13.5px] disabled:opacity-70" aria-label="Fill the form">
-              {filling ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />} {filling ? "Reading…" : "Fill"}
+            <button type="button" onClick={() => fill()} className="btn-leather inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13.5px]" aria-label="Fill the form">
+              <Wand2 size={16} /> Fill
             </button>
           </div>
         </div>
