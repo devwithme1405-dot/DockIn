@@ -15,6 +15,7 @@ import {
   House,
   ImagePlus,
   Mail,
+  Loader2,
   Mic,
   Moon,
   PenLine,
@@ -50,6 +51,7 @@ import {
   type TimeAsk,
 } from "@/lib/outpass";
 import { romanise } from "@/lib/v3/demoBrain";
+import { parsePassAi } from "@/lib/v3/parsePassAi";
 import {
   camuNotes,
   clearCamuNotes,
@@ -266,6 +268,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
   const [d, setD] = useState<PassDraft>(() => (initial ? settle(initial) : blank(kind)));
   const [line, setLine] = useState("");
   const [reading, setReading] = useState<Reading | null>(null);
+  const [filling, setFilling] = useState(false);
   const [writing, setWriting] = useState(false);
   const [proof, setProof] = useState<Blob | null>(null);
   const [tried, setTried] = useState(false);
@@ -284,7 +287,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
   const fromTimeBox = useRef<HTMLInputElement>(null);
   const proofUrl = useBlobUrl(proof ?? undefined);
   const today = toDateStr();
-  const voice = useVoice((text) => fill(romanise(text)));
+  const voice = useVoice((text) => void fill(romanise(text)));
 
   useEffect(() => {
     let gone = false;
@@ -318,15 +321,22 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
     }
   }
 
-  function fill(text = line) {
+  async function fill(text = line) {
     const words = text.trim();
     if (!words) return;
     setLine(words);
-    const r = readPass(words);
-    setRefusal(null);
-    setD(r.draft);
-    setWriting(!!r.draft.reason && !REASONS[r.draft.kind].includes(r.draft.reason));
-    setReading({ n: (reading?.n ?? 0) + 1, heard: r.heard, asks: r.asks, needStart: r.needStart });
+    setFilling(true);
+    try {
+      // The AI reads it when it's available (better at messy Hinglish); the
+      // built-in reader is the fallback whenever the AI is off, down or slow.
+      const r = (await parsePassAi(words)) ?? readPass(words);
+      setRefusal(null);
+      setD(r.draft);
+      setWriting(!!r.draft.reason && !REASONS[r.draft.kind].includes(r.draft.reason));
+      setReading({ n: (reading?.n ?? 0) + 1, heard: r.heard, asks: r.asks, needStart: r.needStart });
+    } finally {
+      setFilling(false);
+    }
   }
 
   function answer(a: TimeAsk, t: string) {
@@ -457,7 +467,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                fill();
+                void fill();
               }
             }}
             placeholder={listening ? "Listening…" : "e.g. kal 4 baje market jaana hai"}
@@ -482,15 +492,15 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
                 <Mic size={18} />
               </button>
             )}
-            <button type="button" onClick={() => fill()} className="btn-leather inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13.5px]" aria-label="Fill the form">
-              <Wand2 size={16} /> Fill
+            <button type="button" disabled={filling} onClick={() => void fill()} className="btn-leather inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13.5px] disabled:opacity-70" aria-label="Fill the form">
+              {filling ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />} {filling ? "Reading…" : "Fill"}
             </button>
           </div>
         </div>
         {voice.state === "error" && voice.error && <p className="mt-2 text-[12.5px] font-semibold text-danger">{voice.error}</p>}
         <div className="-mx-3.5 mt-2.5 flex gap-1.5 overflow-x-auto px-3.5 pb-0.5">
           {EXAMPLES.map((x) => (
-            <button key={x} type="button" onClick={() => fill(x)} className="btn-paper lip-sm shrink-0 rounded-full px-3 py-1.5 text-[12.5px]">
+            <button key={x} type="button" onClick={() => void fill(x)} className="btn-paper lip-sm shrink-0 rounded-full px-3 py-1.5 text-[12.5px]">
               {x}
             </button>
           ))}
