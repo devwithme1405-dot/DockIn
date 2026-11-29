@@ -34,7 +34,7 @@ import {
 import { ConnectApprover } from "@/components/College";
 import { ApproverTour } from "./ApproverTour";
 import { useBackClose } from "@/lib/backClose";
-import { addDays, fmtTime, toDateStr } from "@/lib/dates";
+import { addDays, fmtTime, fromDateStr, toDateStr } from "@/lib/dates";
 import { DockIn, isNativeApp, onPhone } from "@/lib/native";
 import { WARDEN_EMAIL, wardenMailBody, wardenMailto } from "@/lib/wardenMail";
 import {
@@ -46,6 +46,7 @@ import {
   startChoices,
   type LeaveType,
   type PassDraft,
+  type PassReading,
   type PassKind,
   type TimeAsk,
 } from "@/lib/outpass";
@@ -89,7 +90,31 @@ import { DockBot } from "./DockBot";
 import { passDay, PassStatusChip, STATUS_LABEL } from "./passParts";
 
 const DEFAULT_REASON = "Outing";
-const EXAMPLES = ["Kal 4 baje market", "Abhi day out, walking", "Kal se 3 din ghar", "Medical leave 2 to 4 dec"];
+/** A day out starting `mins` from now (clamped to pass hours), back by 7 PM. */
+function soonPass(mins: number): PassReading {
+  const now = new Date();
+  const today = toDateStr(now);
+  const m = Math.min(Math.max(now.getHours() * 60 + now.getMinutes() + mins, 6 * 60), 18 * 60 + 50);
+  const fromTime = `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const draft: PassDraft = { kind: "dayout", leaveType: "Leave", fromDate: today, fromTime, toDate: today, toTime: DAYOUT_END, reason: "Outing" };
+  return { draft, asks: [], needStart: false, reasonGiven: true, heard: ["Day Out", "Today", `${fmtTime(fromTime)} \u2192 ${fmtTime(DAYOUT_END)}`, "Outing"] };
+}
+
+/** A leave starting today, spanning `days` days. */
+function leaveFromToday(days: number): PassReading {
+  const today = toDateStr(new Date());
+  const toDate = addDays(today, days - 1);
+  const label = (d: string) => fromDateStr(d).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  const draft: PassDraft = { kind: "leave", leaveType: "Leave", fromDate: today, fromTime: PASS_START, toDate, toTime: DAYOUT_END, reason: "" };
+  return { draft, asks: [], needStart: false, reasonGiven: true, heard: ["Leave", `Today \u2192 ${label(toDate)}`, "Outing"] };
+}
+
+/** One-tap quick passes shown under the box; times are worked out when tapped. */
+const PRESETS: { label: string; build: () => PassReading }[] = [
+  { label: "Next min, Outing", build: () => soonPass(1) },
+  { label: "3-day leave from today", build: () => leaveFromToday(3) },
+  { label: "In 5 min, Outing", build: () => soonPass(5) },
+];
 const LEAVE_TYPES: LeaveType[] = ["Leave", "On Duty", "Medical"];
 
 function blank(kind: PassKind = "dayout"): PassDraft {
@@ -500,9 +525,9 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
         </div>
         {voice.state === "error" && voice.error && <p className="mt-2 text-[12.5px] font-semibold text-danger">{voice.error}</p>}
         <div className="-mx-3.5 mt-2.5 flex gap-1.5 overflow-x-auto px-3.5 pb-0.5">
-          {EXAMPLES.map((x) => (
-            <button key={x} type="button" onClick={() => void fill(x)} className="btn-paper lip-sm shrink-0 rounded-full px-3 py-1.5 text-[12.5px]">
-              {x}
+          {PRESETS.map((pr) => (
+            <button key={pr.label} type="button" onClick={() => apply(pr.build())} className="btn-paper lip-sm shrink-0 rounded-full px-3 py-1.5 text-[12.5px]">
+              {pr.label}
             </button>
           ))}
         </div>
