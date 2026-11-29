@@ -449,7 +449,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className={cx("w-full min-w-0", !onboarding && "lg:flex-1")}>
         {ready && (
           <main
-            className={cx(!onboarding && "pb-[calc(6.5rem+var(--sab))] lg:mx-auto lg:max-w-3xl lg:pb-12")}
+            className={cx(!onboarding && "pb-[calc(6.5rem+var(--sab))] lg:mx-auto lg:max-w-6xl lg:pb-12")}
           >
             {/* The tabs stay mounted underneath every other screen, so coming
                 back from Profile or a subject is as instant as switching tabs. */}

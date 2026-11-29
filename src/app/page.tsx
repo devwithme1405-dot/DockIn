@@ -203,6 +203,9 @@ export default function TodayPage() {
         </span>
       </div>
 
+      {/* On a wide screen the day spreads into two columns; on a phone it stacks in order. */}
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-5">
+      <div>
       <OfflineCard className="mt-4" />
       <AttendanceCard overall={data.overall} trend={trend} target={target} />
       {camu && <CamuStatus camu={camu} className="mt-3.5" />}
@@ -244,6 +247,8 @@ export default function TodayPage() {
           }
         />
       </div>
+      </div>
+      <div>
 
       {/* The day, as a timeline. */}
       <section className="mt-8" aria-label="Today's schedule">
@@ -337,6 +342,8 @@ export default function TodayPage() {
 
       {/* DockIn 3 preview: the way into Outpass */}
       <OutpassEntry className="mt-8" />
+      </div>
+      </div>
 
       <Sheet open={bell} onClose={() => setBell(false)} title="Updates">
         <Updates
