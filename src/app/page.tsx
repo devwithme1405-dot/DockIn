@@ -3,6 +3,7 @@
 import { AnnouncementBar } from "@/components/AccountNotices";
 import { OutpassEntry } from "@/components/v3/OutpassEntry";
 import { WebNotify } from "@/components/WebNotify";
+import { openWebCamu } from "@/components/camu/WebCamu";
 import { WhatsNew } from "@/components/WhatsNew";
 import { usePreview } from "@/lib/v3/flags";
 import { openOutpass } from "@/lib/v3/ui";
@@ -23,6 +24,7 @@ import {
   Layers,
   Minus,
   PartyPopper,
+  ShieldCheck,
   SquareCheckBig,
   TriangleAlert,
   X,
@@ -203,15 +205,31 @@ export default function TodayPage() {
         </span>
       </div>
 
-      {/* On a wide screen the day spreads into two columns; on a phone it stacks in order. */}
-      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-5">
-      <div>
+      {/* On a wide screen the cards flow into columns; on a phone they stack in order. */}
+      <div className="lg:columns-2 2xl:columns-3 lg:gap-5 lg:[&>*]:break-inside-avoid">
       <OfflineCard className="mt-4" />
       <AttendanceCard overall={data.overall} trend={trend} target={target} />
       {camu && <CamuStatus camu={camu} className="mt-3.5" />}
       {!camu && native && (
         <div className="mt-4 px-5">
           <ConnectCamu />
+        </div>
+      )}
+      {!camu && !native && (
+        <div className="mt-4 px-5">
+          <button
+            type="button"
+            onClick={openWebCamu}
+            className="flex w-full items-center gap-3 rounded-2xl border-[1.5px] border-dashed border-accent/40 bg-accent-soft px-4 py-3.5 text-left transition active:scale-[0.99]"
+          >
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-white">
+              <ShieldCheck size={19} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[14.5px] font-extrabold text-accent">Connect MyCamu</span>
+              <span className="block text-[12.5px] text-muted">Sign in to see attendance, timetable, mess &amp; make outpasses.</span>
+            </span>
+          </button>
         </div>
       )}
 
@@ -247,8 +265,6 @@ export default function TodayPage() {
           }
         />
       </div>
-      </div>
-      <div>
 
       {/* The day, as a timeline. */}
       <section className="mt-8" aria-label="Today's schedule">
@@ -342,7 +358,6 @@ export default function TodayPage() {
 
       {/* DockIn 3 preview: the way into Outpass */}
       <OutpassEntry className="mt-8" />
-      </div>
       </div>
 
       <Sheet open={bell} onClose={() => setBell(false)} title="Updates">
