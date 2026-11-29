@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { pushPastLayer } from "@/lib/backClose";
 import { FriendsOf } from "@/components/FriendsOf";
 import { FriendsPanel } from "@/components/FriendsPanel";
+import { PhotoViewer } from "@/components/ChatInfo";
 import { NewGroup } from "@/components/NewGroup";
 import { ComparePanel } from "@/components/ComparePanel";
 import {
@@ -169,6 +170,7 @@ function Circle() {
   const blocked = useLiveQuery(() => db.blocks.toArray(), []);
   const myProfile = useLiveQuery(() => getProfile(), []);
   const [showing, setShowing] = useState<Friend | null>(null);
+  const [viewFriendPhoto, setViewFriendPhoto] = useState(false);
   const [find, setFind] = useState("");
   const [workFilter, setWorkFilter] = useState<"all" | "groups" | "direct" | "mine">("all");
   const [copied, setCopied] = useState(false);
@@ -1087,11 +1089,23 @@ function Circle() {
         </Button>
       </Sheet>
 
-      <Sheet open={!!showing} onClose={() => setShowing(null)} title={showing?.name ?? "Friend"}>
+      <Sheet
+        open={!!showing}
+        onClose={() => {
+          setShowing(null);
+          setViewFriendPhoto(false);
+        }}
+        title={showing?.name ?? "Friend"}
+      >
         {showing && (
           <>
             <div className="flex items-center gap-4">
-              <Avatar name={showing.name} avatar={showing.avatar} size={64} />
+              <button onClick={() => setViewFriendPhoto(true)} aria-label="View photo" className="shrink-0 rounded-full">
+                <Avatar name={showing.name} avatar={showing.avatar} size={64} />
+              </button>
+              {viewFriendPhoto && (
+                <PhotoViewer name={showing.name} avatar={showing.avatar} onClose={() => setViewFriendPhoto(false)} />
+              )}
               <div className="min-w-0">
                 <p className="truncate text-[18px] font-semibold">{showing.name}</p>
                 <p className="truncate text-[13px] text-muted">{describe(showing)}</p>

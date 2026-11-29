@@ -16,13 +16,28 @@ import { cropPhoto } from "./PhotoCropper";
 import { FriendsOf } from "./FriendsOf";
 
 /** A photo, full screen — tap anywhere to close (like WhatsApp's profile view). */
-export function PhotoViewer({ name, avatar, emoji, onClose }: { name: string; avatar?: string | null; emoji?: string | null; onClose: () => void }) {
+export function PhotoViewer({
+  name,
+  avatar,
+  emoji,
+  onClose,
+  onChange,
+}: {
+  name: string;
+  avatar?: string | null;
+  emoji?: string | null;
+  onClose: () => void;
+  /** When given, shows a "Change photo" button (used on your own profile). */
+  onChange?: () => void;
+}) {
   useBackClose(true, onClose);
   return (
-    <button
+    <div
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${name}'s photo`}
       className="fixed inset-0 z-[70] flex flex-col items-center justify-center gap-4 bg-black/85 backdrop-blur-sm [animation:fade-in_160ms_ease-out]"
-      aria-label="Close photo"
     >
       {avatar || !emoji ? (
         <Avatar name={name} avatar={avatar ?? undefined} size={Math.min(320, typeof window === "undefined" ? 320 : window.innerWidth - 48)} />
@@ -30,7 +45,18 @@ export function PhotoViewer({ name, avatar, emoji, onClose }: { name: string; av
         <span className="grid size-64 place-items-center rounded-full bg-mess-soft text-[110px]">{emoji ?? name.charAt(0)}</span>
       )}
       <span className="text-[17px] font-bold text-white">{name}</span>
-    </button>
+      {onChange && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onChange();
+          }}
+          className="mt-1 rounded-full bg-white/15 px-5 py-2 text-[14px] font-bold text-white backdrop-blur active:scale-95"
+        >
+          Change photo
+        </button>
+      )}
+    </div>
   );
 }
 

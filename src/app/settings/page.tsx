@@ -39,6 +39,7 @@ import {
   saveProfile,
 } from "@/lib/repo";
 import { cropPhoto } from "@/components/PhotoCropper";
+import { PhotoViewer } from "@/components/ChatInfo";
 import { AVATAR_EMOJIS, PALETTES, formatAvatar, gradientOf, parseAvatar, uploadAvatarPhoto } from "@/lib/avatars";
 import { toDateStr } from "@/lib/dates";
 import type { ThemePref } from "@/lib/types";
@@ -118,6 +119,7 @@ const THEMES: { id: ThemePref; label: string; icon: typeof Sun }[] = [
 export default function ProfilePage() {
   const router = useRouter();
   const profile = useLiveQuery(() => getProfile(), []);
+  const [viewPhoto, setViewPhoto] = useState(false);
   const { session, configured } = useAuth();
   const sync = useSyncExternalStore(subscribeSync, getSyncStatus, getSyncStatus);
   const seenUpdates = useSyncExternalStore(subscribeSeen, readSeen, () => LATEST);
@@ -334,13 +336,24 @@ export default function ProfilePage() {
           </svg>
           <div className="relative flex items-center gap-4">
             <button
-              onClick={() => setSheet("avatar")}
-              aria-label="Change profile picture"
+              onClick={() => (parseAvatar(profile.avatar, profile.name).kind === "photo" ? setViewPhoto(true) : setSheet("avatar"))}
+              aria-label={parseAvatar(profile.avatar, profile.name).kind === "photo" ? "View profile picture" : "Change profile picture"}
               className="pop-in relative shrink-0 rounded-full p-[5px] shadow-[0_6px_18px_rgba(110,50,15,0.28)] transition active:scale-95"
               style={{ background: "linear-gradient(145deg, var(--card), color-mix(in oklab, var(--accent) 22%, var(--card)))" }}
             >
               <Avatar name={profile.name} avatar={profile.avatar} size={96} />
             </button>
+            {viewPhoto && (
+              <PhotoViewer
+                name={profile.name}
+                avatar={profile.avatar}
+                onClose={() => setViewPhoto(false)}
+                onChange={() => {
+                  setViewPhoto(false);
+                  setSheet("avatar");
+                }}
+              />
+            )}
             <div className="min-w-0 flex-1">
               <h1 className="font-display truncate text-[26px] leading-tight font-extrabold tracking-tight">
                 {profile.name || "Your name"}
