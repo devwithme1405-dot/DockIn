@@ -681,7 +681,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
                 type="time"
                 value={d.fromTime}
                 onChange={(e) => e.target.value && patch({ fromTime: e.target.value })}
-                className={cx(inputCls, "h-11 min-w-0 px-2 text-[14px] tabular-nums")}
+                className={cx(inputCls, "h-11 min-w-0 px-1.5 text-[13px] tabular-nums")}
               />
             </label>
           </div>
@@ -705,7 +705,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
                 max={d.kind === "dayout" ? DAYOUT_END : undefined}
                 value={d.toTime}
                 onChange={(e) => e.target.value && patch({ toTime: e.target.value })}
-                className={cx(inputCls, "h-11 min-w-0 px-2 text-[14px] tabular-nums")}
+                className={cx(inputCls, "h-11 min-w-0 px-1.5 text-[13px] tabular-nums")}
               />
             </label>
           </div>
