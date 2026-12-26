@@ -47,6 +47,13 @@ final class Approver {
     static final String K_WRITES = "approver.writes";
     /** The approval login's own id (loggedInId), learned from one approve by hand. */
     static final String K_LOGIN = "approver.loginId";
+    /**
+     * The student's own MyCamu id (StuID) as the approval (parents) login sees it:
+     * logindetails.Student[0].StuID in that login's sign-in answer. Approving needs
+     * it as PerId; keeping it from the parents login means approval never depends
+     * on the student's main MyCamu connection having it.
+     */
+    static final String K_STU = "approver.stuId";
     /** The username the student typed, kept to pre-fill the sign-in next time. */
     static final String K_TYPED = "approver.typedUser";
     /** The password the student typed, kept (encrypted) to pre-fill the sign-in. */
@@ -67,6 +74,8 @@ final class Approver {
     private static final Pattern LOGIN_URL = Pattern.compile("(?i)login|signin|sign-in|authenticate|/token|/auth\\b|validateuser|verifyuser|checkuser");
     /** logindetails._id in a login response — the authoritative loggedInId. */
     private static final Pattern LOGINDETAILS_ID = Pattern.compile("\"logindetails\"\\s*:\\s*\\{\\s*\"_id\"\\s*:\\s*\"([a-f0-9]{24})\"");
+    /** A StuID anywhere in a sign-in answer (fallback when the JSON is cut short). */
+    private static final Pattern STU_ID = Pattern.compile("\"StuID\"\\s*:\\s*\"([a-f0-9]{24})\"");
 
     static final class Expired extends Exception {}
     static final class NeedsTeaching extends Exception {}
@@ -82,9 +91,14 @@ final class Approver {
         return prefs(c).getString(K_IDS, null) != null || Vault.get(c, V_COOKIE) != null;
     }
 
-    /** DockIn knows the approval login's id, so it can approve on its own. */
+    /**
+     * DockIn can approve on its own: it knows the approval login's id, or it can
+     * sign that login in again by itself (saved username + password, or the
+     * captured sign-in) and read the ids from it. So a connected student is never
+     * asked to approve one pass by hand first.
+     */
     static boolean taught(Context c) {
-        return saved(c) && !prefs(c).getString(K_LOGIN, "").isEmpty();
+        return saved(c) && (!prefs(c).getString(K_LOGIN, "").isEmpty() || hasCreds(c) || canRenew(c));
     }
 
     static String user(Context c) {
@@ -119,7 +133,7 @@ final class Approver {
 
     static void forget(Context c) {
         Vault.remove(c, V_COOKIE, V_LOGIN, V_PASS);
-        prefs(c).edit().remove(K_USER).remove(K_IDS).remove(K_UA).remove(K_LOGIN).remove(K_WRITES).remove(K_TYPED).apply();
+        prefs(c).edit().remove(K_USER).remove(K_IDS).remove(K_UA).remove(K_LOGIN).remove(K_STU).remove(K_WRITES).remove(K_TYPED).apply();
     }
 
     /** Saves the session the approver sign-in just set (cookie + the login's ids). */
@@ -136,6 +150,8 @@ final class Approver {
             // approval works on its own from the very first pass — no "teach" step.
             String uid = ids.optString("loggedInId", "");
             if (OBJECT_ID.matcher(uid).matches()) e.putString(K_LOGIN, uid);
+            String sid = ids.optString("StuID", "");
+            if (OBJECT_ID.matcher(sid).matches()) e.putString(K_STU, sid);
         }
         if (ua != null) e.putString(K_UA, ua);
         e.apply();
@@ -164,6 +180,44 @@ final class Approver {
         }
         Matcher mm = LOGINDETAILS_ID.matcher(answer);
         return mm.find() ? mm.group(1) : "";
+    }
+
+    /**
+     * The student's StuID from the approval login's sign-in answer:
+     * output.data.logindetails.Student[0].StuID, else progressionData[0].StuID
+     * (the same two places the web client reads it from).
+     */
+    private static String stuIdFromResponse(String answer) {
+        if (answer == null || answer.isEmpty()) return "";
+        try {
+            JSONObject out = new JSONObject(answer).optJSONObject("output");
+            JSONObject data = out == null ? null : out.optJSONObject("data");
+            if (data != null) {
+                JSONObject ld = data.optJSONObject("logindetails");
+                org.json.JSONArray st = ld == null ? null : ld.optJSONArray("Student");
+                JSONObject s0 = st == null ? null : st.optJSONObject(0);
+                String id = s0 == null ? "" : s0.optString("StuID", "");
+                if (OBJECT_ID.matcher(id).matches()) return id;
+                org.json.JSONArray pd = data.optJSONArray("progressionData");
+                JSONObject p0 = pd == null ? null : pd.optJSONObject(0);
+                id = p0 == null ? "" : p0.optString("StuID", "");
+                if (OBJECT_ID.matcher(id).matches()) return id;
+            }
+        } catch (JSONException ignore) {
+            // truncated or odd JSON — fall through to the regex
+        }
+        Matcher mm = STU_ID.matcher(answer);
+        return mm.find() ? mm.group(1) : "";
+    }
+
+    /** Keeps both ids a sign-in answer carries (approval login id + student StuID). */
+    private static void keepIds(Context c, String answer) {
+        String id = loginIdFromResponse(answer);
+        String stu = stuIdFromResponse(answer);
+        SharedPreferences.Editor e = prefs(c).edit();
+        if (!id.isEmpty()) e.putString(K_LOGIN, id);
+        if (!stu.isEmpty()) e.putString(K_STU, stu);
+        e.apply();
     }
 
     /**
@@ -203,6 +257,8 @@ final class Approver {
             // first _id in the blob, which belongs to another record), so approval
             // works from the very first pass, with no "teach".
             String answer = r.optString("answer", "");
+            String stu = stuIdFromResponse(answer);
+            if (!stu.isEmpty()) prefs(c).edit().putString(K_STU, stu).apply();
             String trueId = loginIdFromResponse(answer);
             if (!trueId.isEmpty()) {
                 prefs(c).edit().putString(K_LOGIN, trueId).apply();
@@ -262,24 +318,29 @@ final class Approver {
      *   → {"output":{"data":{"code":"STATUS_UPDTD_SUCC"}}}
      *
      * PerId is the student whose pass it is — this phone's own MyCamu id, so the
-     * student stays signed in for it. loggedInId is the approval login's own id,
-     * learned from the one approve done by hand at setup. Throws {@link Expired}
-     * when the approval session has ended (reconnect), {@link NeedsTeaching}
-     * before the id is known.
+     * student stays signed in for it, or the StuID the approval login reports.
+     * loggedInId is the approval login's own id, read from its sign-in answer.
+     * A missing id is fetched by signing that login in again on its own. Throws
+     * {@link Expired} when the approval session has ended and can't be renewed,
+     * {@link NeedsTeaching} only when nothing is saved to sign in from.
      */
     static String approve(Context c, String passId) throws IOException, Expired, NeedsTeaching {
         if (passId == null || !OBJECT_ID.matcher(passId).matches())
             throw new IllegalArgumentException("That pass can't be approved from here.");
         String loggedInId = prefs(c).getString(K_LOGIN, "");
-        if (loggedInId.isEmpty() && hasCreds(c)) {
-            // No approver id yet (the sign-in capture missed it) but the login is
-            // saved: sign in from the saved creds, which fetches the id — so a
-            // set-up student never hits a "teach" step.
-            reloginFromCreds(c);
+        String perId = studentId(c);
+        if (loggedInId.isEmpty() || perId.isEmpty()) {
+            // An id is missing (the sign-in capture missed it, or the main MyCamu
+            // connection has no StuID): sign the approval login in again on its own
+            // — saved username + password first, then the captured sign-in — which
+            // brings back both ids. So a connected student never hits a "teach" step.
+            if (!reloginFromCreds(c)) {
+                String raw = Vault.get(c, V_LOGIN);
+                if (raw != null) reloginFromCaptured(c, raw);
+            }
             loggedInId = prefs(c).getString(K_LOGIN, "");
+            perId = studentId(c);
         }
-        JSONObject stu = Camu.ids(c);
-        String perId = stu == null ? "" : stu.optString("StuID", "");
         if (loggedInId.isEmpty() || perId.isEmpty()) throw new NeedsTeaching();
         if (Vault.get(c, V_COOKIE) == null) relogin(c); // session gone — sign in again, quietly
         String body;
@@ -304,6 +365,18 @@ final class Approver {
         if (res.code == 401 || res.code == 403 || res.redirect()) throw new Expired();
         if (!res.ok()) throw new IOException("MyCamu answered " + res.code);
         return codeOf(res.body);
+    }
+
+    /**
+     * The student whose pass it is (PerId): this phone's main MyCamu StuID, else the
+     * StuID the approval (parents) login itself reported.
+     */
+    private static String studentId(Context c) {
+        JSONObject stu = Camu.ids(c);
+        String id = stu == null ? "" : stu.optString("StuID", "");
+        if (OBJECT_ID.matcher(id).matches()) return id;
+        id = prefs(c).getString(K_STU, "");
+        return OBJECT_ID.matcher(id).matches() ? id : "";
     }
 
     /**
@@ -338,8 +411,7 @@ final class Approver {
             String cookie = cookieFrom(res);
             if (cookie == null || cookie.isEmpty() || !res.ok()) return false;
             Vault.put(c, V_COOKIE, cookie);
-            String id = loginIdFromResponse(res.body);
-            if (!id.isEmpty()) prefs(c).edit().putString(K_LOGIN, id).apply();
+            keepIds(c, res.body);
             return true;
         } catch (Exception e) {
             return false;
@@ -374,8 +446,7 @@ final class Approver {
             String cookie = cookieFrom(res);
             if (cookie == null || !cookie.contains("connect.sid") || !res.ok()) return false;
             Vault.put(c, V_COOKIE, cookie);
-            String id = loginIdFromResponse(res.body);
-            if (!id.isEmpty()) prefs(c).edit().putString(K_LOGIN, id).apply();
+            keepIds(c, res.body);
             return true;
         } catch (Exception e) {
             return false;
