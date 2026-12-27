@@ -461,14 +461,12 @@ html[data-navved] .stagger > * {
   background-color: var(--bg);
   background-image:
     var(--grain),
-    radial-gradient(140% 70% at 50% 0%, rgb(255 252 242 / 50%), transparent 62%),
-    repeating-linear-gradient(180deg, transparent 0 33px, var(--rule) 33px 34px);
+    radial-gradient(140% 70% at 50% 0%, rgb(255 252 242 / 50%), transparent 62%);
 }
 [data-theme="dark"] .paper-page {
   background-image:
     var(--grain),
-    radial-gradient(140% 70% at 50% 0%, rgb(255 220 170 / 5%), transparent 62%),
-    repeating-linear-gradient(180deg, transparent 0 33px, var(--rule) 33px 34px);
+    radial-gradient(140% 70% at 50% 0%, rgb(255 220 170 / 5%), transparent 62%);
 }
 
 /* The LMS studio (make my copy → upload → submitted): the app's own colour with
