@@ -39,6 +39,8 @@ import { TabHost } from "./TabHost";
 import { OfflineLayer } from "./Offline";
 import { InstallPrompt } from "./InstallPrompt";
 import { startNet } from "@/lib/net";
+import { useCampus } from "@/lib/campus/flag";
+import { Dock } from "./campus/Dock";
 import { installBackHandler } from "@/lib/backClose";
 import { startTelemetry, takeBroadcastOpen } from "@/lib/telemetry";
 import { syncWebPush } from "@/lib/webpush";
@@ -622,7 +624,9 @@ function TabBar({ pathname }: { pathname: string }) {
   const asks = useLiveQuery(() => db.friends.filter((f) => f.status === "pending" && f.theyAsked).count(), []) ?? 0;
   const unread = chats + asks;
   const v3 = usePreview();
+  const campus = useCampus();
   const tabs: { href: string; label: string; icon: typeof House; raised?: boolean }[] = v3 ? TABS_V3 : TABS;
+  if (campus) return <Dock pathname={pathname} tasks={attention} chats={unread} />;
   return (
     // A strip of stitched leather floating over the page; the current tab is a
     // glowing orange tile, the way a lit key looks on a desk.

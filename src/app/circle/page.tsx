@@ -60,6 +60,8 @@ import {
 } from "@/lib/social";
 import { useAuth } from "@/lib/auth";
 import { isCloudConfigured } from "@/lib/supabase";
+import { isCampus, useCampus } from "@/lib/campus/flag";
+import { Lawn, LawnActions } from "@/components/campus/Lawn";
 import { toDateStr } from "@/lib/dates";
 import { dueLabel } from "@/lib/tasks";
 import type { Friend, Reaction, Share, ShareState } from "@/lib/types";
@@ -99,6 +101,7 @@ const TABS = [
   ["chats", "Chats"],
   ["groups", "Groups"],
 ] as const;
+const sayHi = () => (isCampus() ? "Say hi" : "Say hi 👋");
 type SheetName = "add" | "confirm" | "joinGroup" | "me" | "share" | null;
 
 export default function CirclePage() {
@@ -117,6 +120,7 @@ export default function CirclePage() {
 }
 
 function Circle() {
+  const campus = useCampus();
   const params = useSearchParams();
   const toast = useToast();
   const { session, loading: authLoading } = useAuth();
@@ -489,6 +493,20 @@ function Circle() {
 
   return (
     <div className="page-wash pb-4">
+      {campus ? (
+        <Lawn
+          profile={myProfile}
+          friends={accepted}
+          me={me}
+          requests={requests.length}
+          onBell={() => setBell(true)}
+          onSearch={() => setSearching((v) => !v)}
+          onScan={() => setScanning(true)}
+          onAdd={() => setSheet("add")}
+          onChat={(id) => me && openChat(directThread(me, id))}
+        />
+      ) : (
+        <>
       {/* Scrolled down: a slim frosted bar with the title and the same buttons,
           like Cafeteria and Tasks — nothing slides under the status bar. */}
       <div className="sticky top-0 z-30 h-0">
@@ -552,6 +570,9 @@ function Circle() {
         </button>
       </header>
 
+        </>
+      )}
+
       {searching && (
         <label className="mx-4 mt-2 flex h-11 items-center gap-2.5 rounded-2xl border-[1.5px] border-card-edge bg-card px-3.5 focus-within:border-orange">
           <Search size={17} className="shrink-0 text-muted" />
@@ -571,7 +592,18 @@ function Circle() {
         </label>
       )}
 
-      {!searching && (
+      {campus && !searching && (
+        <LawnActions
+          onAdd={() => setSheet("add")}
+          onGroup={() => {
+            setProblem(null);
+            setNewGroupOpen(true);
+          }}
+          onQr={() => setSheet("me")}
+          onAll={() => setFriendsOpen(true)}
+        />
+      )}
+      {!searching && !campus && (
         <>
           {/* The circle: a soft paper card with who is in it. */}
           <section className="sunset anim-pop relative mx-4 mt-3 overflow-hidden rounded-[26px] px-4 pt-4 pb-3.5">
@@ -639,14 +671,14 @@ function Circle() {
         >
           <span className="flex items-start gap-3">
             <span className="min-w-0 flex-1">
-              <span className="block text-[11.5px] font-extrabold tracking-wide text-[#ffe2c2] uppercase">You vs your friends</span>
+              <span className="cmp-eyebrow block text-[11.5px] font-extrabold tracking-wide text-[#ffe2c2] uppercase">You vs your friends</span>
               <span className="mt-0.5 block text-[19px] leading-tight font-extrabold text-white">Compare with friends</span>
-              <span className="mt-1 block text-[12.5px] leading-snug text-[#ffe9d2]">See who&apos;s ahead, who&apos;s done the work, plan a trip, find free time.</span>
+              <span className="cmp-body mt-1 block text-[12.5px] leading-snug text-[#ffe9d2]">See who&apos;s ahead, who&apos;s done the work, plan a trip, find free time.</span>
             </span>
             {accepted.length > 0 && (
               <span className="flex shrink-0 -space-x-2.5 pt-1">
                 {accepted.slice(0, 3).map((f) => (
-                  <span key={f.id} className="rounded-full ring-2 ring-[#b8602a]">
+                  <span key={f.id} className="rounded-full cmp-ring ring-2 ring-[#b8602a]">
                     <Avatar name={f.name} avatar={f.avatar} size={30} />
                   </span>
                 ))}
@@ -1460,7 +1492,7 @@ function ChatList({
           name,
           avatar,
           emoji: g ? (g.emoji ?? "👥") : null,
-          preview: empty ? (g ? "Start the group chat" : "Say hi 👋") : who + text,
+          preview: empty ? (g ? "Start the group chat" : sayHi()) : who + text,
           when: empty ? "" : ago(t.last.createdAt),
           unread: t.unread,
           pinned: t.pinned,
@@ -1473,7 +1505,7 @@ function ChatList({
       .map((g) => ({ thread: groupThread(g.id), name: g.name, avatar: (g.photo ?? undefined) as string | undefined, emoji: g.emoji ?? "👥", preview: "Start the group chat", when: "", unread: 0, pinned: false, muted: false })),
     ...friends
       .filter((f) => !seen.has(directThread(me, f.id)))
-      .map((f) => ({ thread: directThread(me, f.id), name: f.name, avatar: f.avatar, emoji: null, preview: "Say hi 👋", when: "", unread: 0, pinned: false, muted: false })),
+      .map((f) => ({ thread: directThread(me, f.id), name: f.name, avatar: f.avatar, emoji: null, preview: sayHi(), when: "", unread: 0, pinned: false, muted: false })),
   ];
 
   if (rows.length === 0)

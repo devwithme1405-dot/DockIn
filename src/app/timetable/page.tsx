@@ -19,6 +19,9 @@ import { Ban, Clock3, X } from "lucide-react";
 import { EmptyState, cx, useToast } from "@/components/ui";
 import { Segmented } from "@/components/Paper";
 import { BunkCalculator, HolidayCalendar } from "@/components/Calendar";
+import { useCampus } from "@/lib/campus/flag";
+import { CampusClasses } from "@/components/campus/Classes";
+import { useSem } from "@/components/campus/useSem";
 
 /** Monday of the week that `date` falls in. */
 function mondayOf(date: string): string {
@@ -45,6 +48,8 @@ export default function TimetablePage() {
   const profile = useLiveQuery(() => getProfile(), []);
   const target = profile?.target ?? 75;
   const { data, camu, native } = useAttendanceData(target);
+  const campus = useCampus();
+  const sem = useSem(campus, profile ?? undefined, data, camu);
   const slots = useSlots();
   const subjects = useSubjects();
   const notes = useClassNotes();
@@ -154,7 +159,79 @@ export default function TimetablePage() {
   // Camu drives the guess label; a manual timetable already repeats weekly, so it isn't a guess.
   const projectsFrom = camu ? lastPublishedDate(camu) : null;
 
+  const classesOnDay = useMemo(() => new Map((sem?.left?.days ?? []).map((d) => [d.date, d.ids])), [sem]);
+
   if (!profile || (native && !data)) return <TodaySkeleton />;
+
+  const calendar = (
+    <div className="mt-4 space-y-6">
+      <HolidayCalendar
+        classCountOn={(d) =>
+          sem
+            ? (classesOnDay.get(d)?.length ?? (camu ? classesOn(camu, d).length : 0))
+            : camu
+              ? projectedClassesOn(camu, d, LAST_TEACHING_DAY).length
+              : (slots ?? []).filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d)).length
+        }
+      />
+      <BunkCalculator
+        // Last semester's figures say nothing about a trip in this one.
+        subjects={sem?.stale ? [] : standings}
+        target={target}
+        classesByDate={sem ? (d) => classesOnDay.get(d) ?? [] : tripClassesByDate}
+        closedOn={closedOn}
+        projectsFrom={projectsFrom}
+        semEnd={sem?.now.end ?? LAST_TEACHING_DAY}
+      />
+    </div>
+  );
+
+  if (campus)
+    return (
+      <CampusClasses
+        profile={profile}
+        rows={rows}
+        date={date}
+        today={today}
+        week={week}
+        range={rangeLabel(week[0], week[6])}
+        dayTitle={fullDay(date)}
+        subtitle={closedOn(date)?.name ?? (sem?.phase === "over" && date > sem.now.end ? `${sem.name} classes are over` : fullDay(date))}
+        view={view}
+        onView={setView}
+        onDate={setDate}
+        onWeek={(by) => setDate(addDays(weekStart, by * 7))}
+        calendar={calendar}
+        top={
+          !camu && native ? (
+            <div className="px-5">
+              <ConnectCamu />
+            </div>
+          ) : null
+        }
+        empty={
+          <p className="mx-5 rounded-3xl bg-card px-5 py-5 text-[15.5px] text-muted">
+            {closedOn(date)
+              ? `${closedOn(date)!.name}. College is closed.`
+              : sem?.phase === "over" && date > sem.now.end && date < sem.next.start
+                ? `${sem.name} classes are over. ${sem.next.name} starts ${new Date(`${sem.next.start}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}.`
+              : camu && projectsFrom && date > projectsFrom
+                ? "MyCamu has not posted this day yet. It shows up here as soon as it does."
+                : camu
+                  ? "Nothing on MyCamu for this day."
+                  : (slots?.length ?? 0) > 0
+                    ? "A free day."
+                    : "Connect MyCamu or add your classes to see them here."}
+          </p>
+        }
+        unmarked={(r) => {
+          const row = rows.find((x) => x.id === r.id);
+          if (!camu || !row || row.status || !row.subId) return null;
+          const k = classKey(date, row.from, row.subId);
+          return <UnmarkedControl k={k} note={notes?.get(k)} />;
+        }}
+      />
+    );
 
   const todayCount = tripClassesByDate(today).length;
   const heroLine = `${new Date(`${today}T12:00:00`).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })} · ${
@@ -179,19 +256,7 @@ export default function TimetablePage() {
       />
 
       {view === "calendar" ? (
-        <div className="mt-4 space-y-6">
-          <HolidayCalendar
-            classCountOn={(d) => (camu ? projectedClassesOn(camu, d, LAST_TEACHING_DAY).length : (slots ?? []).filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d)).length)}
-          />
-          <BunkCalculator
-            subjects={standings}
-            target={target}
-            classesByDate={tripClassesByDate}
-            closedOn={closedOn}
-            projectsFrom={projectsFrom}
-            semEnd={LAST_TEACHING_DAY}
-          />
-        </div>
+        calendar
       ) : (
       <>
       {!camu && native ? (

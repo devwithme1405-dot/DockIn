@@ -20,11 +20,14 @@ export function CamuHistorySheet({
   stat,
   target,
   onClose,
+  line,
 }: {
   camu: CamuState;
   stat: { subject: Subject; summary: AttendanceSummary } | null;
   target: number;
   onClose: () => void;
+  /** What to say about this subject, when the page knows how many classes are left. */
+  line?: string;
 }) {
   const camuId = stat?.subject.id.replace(/^camu:/, "") ?? "";
   const groups = useMemo(() => {
@@ -60,7 +63,7 @@ export function CamuHistorySheet({
         <div className="mt-3">
           <ProgressBar pct={summary.pct} target={target} state={summary.state} />
         </div>
-        <p className={cx("mt-3 text-[13.5px] font-medium", STATE_TEXT[summary.state])}>{describe(summary)}</p>
+        <p className={cx("mt-3 text-[13.5px] font-medium", STATE_TEXT[summary.state])}>{line ?? describe(summary)}</p>
         <WhatIf className="mt-3 bg-card" attended={summary.attended} total={summary.total} target={target} />
       </div>
 

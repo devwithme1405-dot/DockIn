@@ -55,7 +55,7 @@ import {
 import { BackHeader } from "@/components/PageHeader";
 import { PhoneSetup, phoneChecklist, usePhoneStatus } from "@/components/PhoneSetup";
 import { ConnectApprover, ConnectCamu, ConnectLms } from "@/components/College";
-import { disconnect, useCollege } from "@/lib/college";
+import { disconnect, useAttendanceData, useCollege } from "@/lib/college";
 import { isNativeApp } from "@/lib/native";
 import { ProfileSkeleton } from "@/components/Skeleton";
 import { SignIn } from "@/components/SignIn";
@@ -70,6 +70,9 @@ import { UpdatesSheet } from "@/components/UpdatesSheet";
 import { usePreview } from "@/lib/v3/flags";
 import { openOutpass } from "@/lib/v3/ui";
 import { LATEST, RELEASES } from "@/lib/changelog";
+import { setCampus, useCampus, useOnPreviewBuild } from "@/lib/campus/flag";
+import { LookCard, RoomHead } from "@/components/campus/Room";
+import { termOf } from "@/lib/campus/semester";
 
 type SheetName =
   | "details"
@@ -124,6 +127,9 @@ export default function ProfilePage() {
   const sync = useSyncExternalStore(subscribeSync, getSyncStatus, getSyncStatus);
   const seenUpdates = useSyncExternalStore(subscribeSeen, readSeen, () => LATEST);
   const preview = usePreview();
+  const campus = useCampus();
+  const testBuild = useOnPreviewBuild();
+  const { data: marks } = useAttendanceData(profile?.target ?? 75);
 
   const [sheet, setSheet] = useState<SheetName>(null);
   const phone = usePhoneStatus();
@@ -321,9 +327,36 @@ export default function ProfilePage() {
 
   return (
     <>
-      <BackHeader href="/" backLabel="Today" title="Profile" hideLargeTitle />
+      {campus ? (
+        <>
+          <RoomHead
+            profile={profile}
+            line={[profile.branch, profile.year ? `${ordinal(profile.year)} year` : null, profile.section].filter(Boolean).join(", ")}
+            since={since}
+            onPhoto={() => (parseAvatar(profile.avatar, profile.name).kind === "photo" ? setViewPhoto(true) : setSheet("avatar"))}
+            onEdit={openDetails}
+          />
+          {viewPhoto && (
+              <PhotoViewer
+                name={profile.name}
+                avatar={profile.avatar}
+                onClose={() => setViewPhoto(false)}
+                onChange={() => {
+                  setViewPhoto(false);
+                  setSheet("avatar");
+                }}
+              />
+            )}
+        </>
+      ) : (
+        <BackHeader href="/" backLabel="Today" title="Profile" hideLargeTitle />
+      )}
 
-      <div className="stagger space-y-4 px-5 pt-1">
+      <div className={campus ? "cp-sheet space-y-3 px-5 pb-4" : "stagger space-y-4 px-5 pt-1"}>
+        {campus ? (
+          <LookCard profile={profile} sessions={marks?.sessions ?? []} today={toDateStr()} since={termOf(toDateStr(), profile.semEnds).start} />
+        ) : (
+        <>
         {/* identity: the picture large, on a soft lavender wash */}
         <section className="relative -mx-5 px-5 pt-2 pb-3">
           <svg
@@ -386,11 +419,13 @@ export default function ProfilePage() {
           </ul>
           {profile.bio && <p className="border-t border-line py-3 text-[14px] text-muted">{profile.bio}</p>}
         </section>
+        </>
+        )}
 
         {/* DockIn 3 preview build only: the outpass */}
         {preview && (
           <section className="space-y-2.5" aria-label="DockIn 3 preview">
-            <p className="px-1 text-[12px] font-bold tracking-[0.08em] text-muted uppercase">DockIn 3 · test build</p>
+            {!campus && <p className="px-1 text-[12px] font-bold tracking-[0.08em] text-muted uppercase">DockIn 3 · test build</p>}
             <MenuRow icon={DoorOpen} title="Outpass" sub="Day out & leave, and your history" onClick={() => openOutpass("new")} />
           </section>
         )}
@@ -465,6 +500,15 @@ export default function ProfilePage() {
       </div>
 
       <Sheet open={sheet === "appearance"} onClose={close} title="Appearance">
+        {testBuild && (
+          <label className="mb-5 flex items-center gap-3 rounded-2xl bg-surface-2 px-4 py-3">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-bold">New look (test)</span>
+              <span className="block text-[13px] text-muted">Changes only this phone. Switch it off any time.</span>
+            </span>
+            <input type="checkbox" role="switch" checked={campus} onChange={(e) => setCampus(e.target.checked)} className="size-6 accent-[var(--safe)]" aria-label="New look" />
+          </label>
+        )}
         <p className="mb-1.5 text-[13px] font-medium text-muted">Theme</p>
         <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Theme">
           {THEMES.map(({ id, label, icon: Icon }) => (

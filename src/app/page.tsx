@@ -7,6 +7,10 @@ import { openWebCamu } from "@/components/camu/WebCamu";
 import { WhatsNew } from "@/components/WhatsNew";
 import { usePreview } from "@/lib/v3/flags";
 import { openOutpass } from "@/lib/v3/ui";
+import { useCampus } from "@/lib/campus/flag";
+import { outlook, outlookLine } from "@/lib/campus/semester";
+import { CampusToday } from "@/components/campus/Today";
+import { useKeepSemester, useSem } from "@/components/campus/useSem";
 import { useFlags } from "@/lib/telemetry";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -62,10 +66,15 @@ export default function TodayPage() {
   const { today, hm } = useNow();
   const [bell, setBell] = useState(false);
   const preview = usePreview();
+  const campus = useCampus();
   const flags = useFlags();
   const target = profile?.target ?? 75;
 
   const { data, camu, native } = useAttendanceData(target);
+  // Only the campus look asks which semester it is (null otherwise).
+  const sem = useSem(campus, profile ?? undefined, data, camu);
+  useKeepSemester(sem, profile ?? undefined);
+  const semDone = !!sem && sem.phase !== "live";
   const slots = useSlots();
   const tasks = useTasks();
   const events = useEvents();
@@ -105,15 +114,16 @@ export default function TodayPage() {
     const overdue = pending.filter((t) => bucketOf(t, today) === "overdue").length;
     const totalDue = pending.filter((t) => t.dueDate).length;
     const exam = pending.filter((t) => t.kind === "exam" && t.dueDate && t.dueDate >= today)[0];
-    return { soon, dueToday, overdue, totalDue, exam };
+    return { soon, dueToday, overdue, totalDue, exam, pending };
   }, [tasks, today]);
 
   const attention = useMemo(
     () =>
-      (data?.stats ?? [])
+      // A finished semester has nothing left to warn about.
+      (semDone ? [] : (data?.stats ?? []))
         .filter((s) => s.summary.state === "danger" || s.summary.state === "warn")
         .sort((a, b) => (a.summary.pct ?? 0) - (b.summary.pct ?? 0)),
-    [data],
+    [data, semDone],
   );
 
   const unmarkedPast = useMemo(() => {
@@ -128,8 +138,8 @@ export default function TodayPage() {
   // marks live on the phone (see lib/bell), so closing the sheet or the whole
   // app keeps them; a mark is pruned only once its alert has cleared.
   const bellRows = useMemo(
-    () => buildBellRows({ attention, overdue: work.overdue, exam: work.exam, today, unmarked: unmarkedPast }),
-    [attention, work.overdue, work.exam, today, unmarkedPast],
+    () => buildBellRows({ attention, overdue: work.overdue, exam: work.exam, today, unmarked: unmarkedPast, say: sem ? (id, a) => outlookLine(outlook(a.attended, a.total, sem.left ? (sem.left.by.get(id) ?? 0) : null, target), target, sem.phase) : undefined }),
+    [attention, work.overdue, work.exam, today, unmarkedPast, sem, target],
   );
   const [readKeys, setReadKeys] = useState<Set<string>>(() => loadReadKeys());
   const markRead = (keys: string[]) => {
@@ -160,6 +170,49 @@ export default function TodayPage() {
   const urgent = bellRows.some((r) => !readKeys.has(r.key));
   const greeting = greetingFor().replace(/\b\w/g, (c) => c.toUpperCase());
   const range = classes.length ? `${clock(classes[0].start)} – ${clock(classes[classes.length - 1].end)}` : "No classes";
+
+  if (campus)
+    return (
+      <>
+        <CampusToday
+          profile={profile}
+          data={data}
+          camu={camu}
+          native={native}
+          today={today}
+          classes={classes}
+          subjects={subjectById}
+          tasks={work.pending}
+          exam={work.exam}
+          holiday={dayOff[0]?.title ?? null}
+          sem={sem}
+          urgent={urgent}
+          onBell={() => setBell(true)}
+          hasSlots={(slots?.length ?? 0) > 0}
+          manual={
+            camu ? null : classes.length > 0 ? (
+              <section aria-label="Mark today's classes" className="px-5">
+                <h2 className="mb-3 text-[20px] font-bold tracking-[-0.02em]">Were you there?</h2>
+                <ol className="ml-1.5">
+                  {classes.map((s) => (
+                    <ScheduleRow key={s.id} session={s} subject={subjectById.get(s.subjectId)} camu={false} live={toMinutes(s.start) <= toMinutes(hm) && toMinutes(hm) < toMinutes(s.end)} past={toMinutes(s.end) <= toMinutes(hm)} />
+                  ))}
+                </ol>
+              </section>
+            ) : (slots?.length ?? 0) === 0 ? (
+              <div className="px-5">
+                <Link href="/attendance/timetable" className="btn-paper flex h-12 items-center justify-center rounded-full text-[15px]">
+                  Or set up your timetable by hand
+                </Link>
+              </div>
+            ) : null
+          }
+        />
+        <Sheet open={bell} onClose={() => setBell(false)} title="Updates">
+          <Updates rows={bellRows} read={readKeys} onMarkRead={markRead} onClose={() => setBell(false)} plain />
+        </Sheet>
+      </>
+    );
 
   return (
     <div className="page-wash stagger">
@@ -636,8 +689,10 @@ function buildBellRows(args: {
   exam: Task | undefined;
   today: string;
   unmarked: { count: number; latest: string | null };
+  /** Words for a subject that know how many classes are left (the campus look). */
+  say?: (id: string, s: AttendanceSummary) => string;
 }): BellRow[] {
-  const { attention, overdue, exam, today, unmarked } = args;
+  const { attention, overdue, exam, today, unmarked, say } = args;
   const rows: BellRow[] = [];
   for (const { subject, summary } of attention.slice(0, 5)) {
     rows.push({
@@ -645,7 +700,7 @@ function buildBellRows(args: {
       icon: TriangleAlert,
       tone: summary.state === "danger" ? "bg-danger-soft text-danger" : "bg-warn-soft text-warn",
       title: `${subject.name} · ${fmtPct(summary.pct)}`,
-      body: describe(summary),
+      body: say ? say(subject.id, summary) : describe(summary),
       href: "/attendance",
     });
   }
@@ -663,18 +718,21 @@ function Updates({
   read,
   onMarkRead,
   onClose,
+  plain,
 }: {
   rows: BellRow[];
   read: Set<string>;
   onMarkRead: (keys: string[]) => void;
   onClose: () => void;
+  /** No cap drawing (the campus look). */
+  plain?: boolean;
 }) {
   const unreadRows = rows.filter((r) => !read.has(r.key));
 
   if (rows.length === 0 || unreadRows.length === 0)
     return (
       <div className="pb-4 text-center">
-        <Cap3D size={72} className="mx-auto" />
+        {!plain && <Cap3D size={72} className="mx-auto" />}
         <p className="mt-2 text-[16px] font-extrabold">All caught up</p>
         <p className="mt-1 text-[13.5px] text-muted">{rows.length ? "Everything here is marked read." : "Every subject is above target and nothing is overdue."}</p>
       </div>

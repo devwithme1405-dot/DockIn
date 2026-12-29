@@ -1,0 +1,92 @@
+"use client";
+
+import { useEffect, useMemo } from "react";
+import { subjectOf, holidayOn, lastPublishedDate, type AttendanceData } from "@/lib/college";
+import { dayClosure } from "@/lib/calendar";
+import { nowHM, toDateStr, weekdayOf } from "@/lib/dates";
+import { appliesOn, saveProfile } from "@/lib/repo";
+import { useEvents, useSlots } from "@/lib/hooks";
+import type { CamuState } from "@/lib/native";
+import type { Profile } from "@/lib/types";
+import { classesLeft, keepSemester, nextTerm, phaseOf, termName, type PastSemester, type Phase, type Term } from "@/lib/campus/semester";
+
+export interface Sem {
+  /** The semester today is in. */
+  now: Term;
+  phase: Phase;
+  /** "Sem 4". */
+  name: string;
+  next: { name: string; start: string };
+  /** The college is still showing an earlier semester's figures. */
+  stale: boolean;
+  /** What is on screen as "this semester" is really this finished one. */
+  finished: PastSemester | null;
+  /** Classes still to come, by subject id. Null: this semester has no timetable yet. */
+  left: ReturnType<typeof classesLeft>;
+}
+
+/**
+ * This semester, from what the phone already has. `on` false costs nothing:
+ * the everyday look never needs it.
+ */
+export function useSem(on: boolean, profile: Profile | undefined, data: AttendanceData | undefined, camu: CamuState | null): Sem | null {
+  const events = useEvents();
+  const slots = useSlots();
+  const today = toDateStr();
+  // Which hour is enough: a class counts as gone once it has started.
+  const hour = nowHM().slice(0, 2);
+  return useMemo(() => {
+    if (!on || !profile || !data) return null;
+    const ends = profile.semEnds;
+    const published = camu ? lastPublishedDate(camu) : "";
+    let last: string | null = null;
+    if (camu) {
+      for (const s of data.sessions) if ((s.status === "present" || s.status === "absent") && (!last || s.date > last)) last = s.date;
+      // Totals but no class list yet: the timetable says roughly when.
+      if (!last && data.overall.total > 0) last = published && published < today ? published : today;
+    } else last = today; // marked by hand: always the one being kept
+    const { now, data: of, phase } = phaseOf(today, last, published, ends);
+    const who = { year: profile.year, roll: profile.roll };
+    const name = termName(now, who, today);
+    const stale = of.key !== now.key;
+    const nx = nextTerm(now, ends);
+    const finished: PastSemester | null =
+      camu && last && data.overall.total > 0 && (stale || phase === "over")
+        ? {
+            key: of.key,
+            label: termName(of, who, today),
+            present: data.overall.attended,
+            total: data.overall.total,
+            last,
+            subjects: data.stats.map((s) => ({ name: s.subject.name, code: s.subject.code, present: s.summary.attended, total: s.summary.total })),
+          }
+        : null;
+    const left =
+      phase === "over"
+        ? { total: 0, by: new Map<string, number>(), days: [] }
+        : classesLeft({
+            camu,
+            manual: (slots ?? []).length ? (d) => (slots ?? []).filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d)).map((s) => s.subjectId) : undefined,
+            subjectId: (p) => {
+              const s = camu ? subjectOf(p, camu.subjects ?? []) : undefined;
+              return s ? `camu:${s.id}` : null;
+            },
+            closed: (d) => !!dayClosure(events ?? [], d) || (!!camu && !!holidayOn(camu, d)),
+            from: today,
+            hm: `${hour}:00`,
+            term: now,
+          });
+    return { now, phase, name, next: { name: termName(nx, who, today), start: nx.start }, stale, finished, left };
+  }, [on, profile, data, camu, events, slots, today, hour]);
+}
+
+/** A finished semester is put away once, so it is still there when the college moves on. */
+export function useKeepSemester(sem: Sem | null, profile: Profile | undefined): void {
+  const done = sem?.finished ?? null;
+  useEffect(() => {
+    if (!done || !profile) return;
+    const next = keepSemester(profile.semesters, done);
+    if (next !== (profile.semesters ?? next)) void saveProfile({ semesters: next });
+    else if (!profile.semesters && next.length) void saveProfile({ semesters: next });
+  }, [done, profile]);
+}

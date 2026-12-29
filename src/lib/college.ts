@@ -423,6 +423,23 @@ function maybeRenewCamu() {
 
 export const collegeNow = () => current;
 
+/**
+ * A new semester has begun but Camu is still answering with the last one: the
+ * semester is part of what the phone saved at sign-in. Reading the sign-in
+ * again picks up the new one, and nothing has to be typed.
+ */
+export async function refreshSemester(): Promise<void> {
+  if (!isNativeApp()) return syncWebCamu(true);
+  if (renewing) return;
+  renewing = true;
+  try {
+    set(await DockIn.renewCamu());
+  } finally {
+    renewing = false;
+  }
+  await syncCollege(true);
+}
+
 /** Fetch now unless a fetch is already running. `full` also re-reads every class. */
 export function syncCollege(full = false): Promise<void> {
   if (!isNativeApp()) return Promise.resolve();

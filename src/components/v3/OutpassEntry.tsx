@@ -23,7 +23,7 @@ const day = (s: string) => fromDateStr(s).toLocaleDateString("en-IN", { weekday:
  * it opens the Outpass page. A pass that counts right now (or later) is shown
  * with a light running round its edge, so it's found at a glance at the gate.
  */
-export function OutpassEntry({ className }: { className?: string }) {
+export function OutpassEntry({ className, liveOnly }: { className?: string; /** Show only while there is a pass that counts (Today's map already leads to a new one). */ liveOnly?: boolean }) {
   const flags = useFlags();
   const native = isNativeApp();
   const on = usePreview() && flags.outpass;
@@ -72,6 +72,7 @@ export function OutpassEntry({ className }: { className?: string }) {
           files: 0,
         } satisfies CamuPass)
       : null);
+  if (liveOnly && !pass) return null;
   const now = new Date();
   const wall = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   const running = !!pass && `${pass.fromDate}T${pass.fromTime || "00:00"}` <= wall && wall < `${pass.toDate}T${pass.toTime || "23:59"}`;

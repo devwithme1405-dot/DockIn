@@ -8,7 +8,7 @@ import { AttendanceSkeleton } from "@/components/Skeleton";
 import { ArrowLeft, ChevronRight, PartyPopper, Search, Target, TrendingDown, TrendingUp } from "lucide-react";
 import { getProfile, saveProfile } from "@/lib/repo";
 import { useEvents, useSessionsOn } from "@/lib/hooks";
-import { classesOn, holidayLastDay, holidayOn, useAttendanceData } from "@/lib/college";
+import { classesOn, holidayLastDay, holidayOn, subjectOf, useAttendanceData } from "@/lib/college";
 import { monthKey } from "@/lib/money";
 import { WhatIf } from "@/components/WhatIf";
 import { CamuStatus, ConnectCamu } from "@/components/College";
@@ -20,6 +20,10 @@ import { countable, describe, fmtPct, ifYouMiss, weekChange } from "@/lib/attend
 import type { AttendanceState } from "@/lib/types";
 import { Chip, Sheet, cx, inputCls, useCountUp } from "@/components/ui";
 import { usePreview } from "@/lib/v3/flags";
+import { useCampus } from "@/lib/campus/flag";
+import { outlook, outlookLine } from "@/lib/campus/semester";
+import { CampusAttendance } from "@/components/campus/Attendance";
+import { useKeepSemester, useSem } from "@/components/campus/useSem";
 import { BookTile, InkBar, InkRing, Notebook, PaperIconButton, Segmented, SectionTitle, TrendPill } from "@/components/Paper";
 
 type Filter = "all" | "danger" | "warn" | "safe";
@@ -81,6 +85,9 @@ export default function AttendancePage() {
   const [view, setView] = useState<View>("overview");
   const [targetOpen, setTargetOpen] = useState(false);
   const v3 = usePreview();
+  const campus = useCampus();
+  const sem = useSem(campus, profile ?? undefined, data, camu);
+  useKeepSemester(sem, profile ?? undefined);
   const events = useEvents();
   const today = toDateStr();
   // Attendance already ignores holidays; this is the screen saying so.
@@ -133,6 +140,18 @@ export default function AttendancePage() {
     return total ? { pct: (present / total) * 100, present, total } : null;
   }, [data, today]);
 
+  const tomorrowBy = useMemo(() => {
+    const m = new Map<string, number>();
+    const ids = camu
+      ? classesOn(camu, tomorrow).map((p) => {
+          const sub = subjectOf(p, camu.subjects ?? []);
+          return sub ? `camu:${sub.id}` : null;
+        })
+      : (tomorrowSessions ?? []).filter((s) => s.status !== "cancelled" && s.status !== "holiday").map((s) => s.subjectId);
+    for (const id of ids) if (id) m.set(id, (m.get(id) ?? 0) + 1);
+    return m;
+  }, [camu, tomorrow, tomorrowSessions]);
+
   if (!profile || !data)
     return (
       <>
@@ -167,6 +186,74 @@ export default function AttendancePage() {
         )}
       </Notebook>
     ) : null;
+
+  const opened = stats.find((x) => x.subject.id === open);
+  const sheets = (
+    <>
+      {camu && (
+        <CamuHistorySheet
+          camu={camu}
+          stat={stats.find((x) => x.subject.id === open) ?? null}
+          target={target}
+          onClose={() => setOpen(null)}
+          line={
+            opened && sem
+              ? outlookLine(outlook(opened.summary.attended, opened.summary.total, sem.stale ? 0 : sem.left ? (sem.left.by.get(opened.subject.id) ?? 0) : null, target), target, sem.stale ? "over" : sem.phase)
+              : undefined
+          }
+        />
+      )}
+
+      <Sheet open={targetOpen} onClose={() => setTargetOpen(false)} title="Target attendance">
+        <p className="mb-4 text-sm text-muted">DockIn compares every subject against this number.</p>
+        <div className="flex flex-wrap gap-2.5 pb-2">
+          {(v3 ? [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100] : [60, 65, 70, 75, 80, 85, 90]).map((t) => (
+            <Chip
+              key={t}
+              active={target === t}
+              onClick={async () => {
+                await saveProfile({ target: t });
+                setTargetOpen(false);
+              }}
+            >
+              {t}%
+            </Chip>
+          ))}
+        </div>
+        {v3 && <CustomTarget current={target} onSave={async (t) => {
+          await saveProfile({ target: t });
+          setTargetOpen(false);
+        }} />}
+      </Sheet>
+    </>
+  );
+
+  if (campus && sem)
+    return (
+      <>
+        <CampusAttendance
+          profile={profile}
+          data={data}
+          camu={camu}
+          native={native}
+          today={today}
+          sem={sem}
+          monthly={monthly}
+          trend={trend}
+          tomorrow={tomorrowBy}
+          holiday={
+            onHoliday
+              ? { title: onHoliday.title, line: `Holiday today${spanDays(onHoliday) > 1 ? `, till ${fmtDay(onHoliday.endDate)}` : ""}. Nothing counts` }
+              : coming
+                ? { title: coming.title, line: `Next holiday, ${fmtDay(coming.date)}${spanDays(coming) > 1 ? `, ${spanDays(coming)} days` : ""}` }
+                : null
+          }
+          onTarget={() => setTargetOpen(true)}
+          onOpen={setOpen}
+        />
+        {sheets}
+      </>
+    );
 
   return (
     <div className="page-wash stagger">
@@ -386,36 +473,7 @@ export default function AttendancePage() {
         </div>
       )}
 
-      {camu && (
-        <CamuHistorySheet
-          camu={camu}
-          stat={stats.find((x) => x.subject.id === open) ?? null}
-          target={target}
-          onClose={() => setOpen(null)}
-        />
-      )}
-
-      <Sheet open={targetOpen} onClose={() => setTargetOpen(false)} title="Target attendance">
-        <p className="mb-4 text-sm text-muted">DockIn compares every subject against this number.</p>
-        <div className="flex flex-wrap gap-2.5 pb-2">
-          {(v3 ? [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100] : [60, 65, 70, 75, 80, 85, 90]).map((t) => (
-            <Chip
-              key={t}
-              active={target === t}
-              onClick={async () => {
-                await saveProfile({ target: t });
-                setTargetOpen(false);
-              }}
-            >
-              {t}%
-            </Chip>
-          ))}
-        </div>
-        {v3 && <CustomTarget current={target} onSave={async (t) => {
-          await saveProfile({ target: t });
-          setTargetOpen(false);
-        }} />}
-      </Sheet>
+      {sheets}
     </div>
   );
 }

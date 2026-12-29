@@ -188,7 +188,8 @@ export function InkBar({
   return (
     <div className={cx("groove relative h-2.5 w-full overflow-hidden rounded-full", className)}>
       <div
-        className="fill-grow h-full rounded-full transition-[width] duration-700 ease-out"
+        className="ink-fill fill-grow h-full rounded-full transition-[width] duration-700 ease-out"
+        data-state={state}
         style={{
           width: `${w}%`,
           backgroundImage: BAR[state],

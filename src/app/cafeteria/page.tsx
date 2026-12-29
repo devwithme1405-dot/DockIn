@@ -8,25 +8,20 @@ import { CalendarDays, Coffee, Cookie, Moon, Pencil, ScanLine, Soup, Sparkles, t
 import { HeroHeader } from "@/components/PageHeader";
 import { getProfile, saveProfile } from "@/lib/repo";
 import { MEALS, type Meal, currentMeal, dayHasFood, menuForDay } from "@/lib/mess";
+import { dishName, dishesOf, foodLines, mealWindow, tidyTime } from "@/lib/meals";
 import { useCollege, syncCollege } from "@/lib/college";
 import { ConnectCamu } from "@/components/College";
 import type { CamuMeal } from "@/lib/native";
 import type { MessDay } from "@/lib/types";
-import { toDateStr, fmtDayLong } from "@/lib/dates";
+import { toDateStr, fmtDayLong, fmtTime } from "@/lib/dates";
 import { TAB_SHOWN } from "@/lib/tabs";
 import { Sheet, cx } from "@/components/ui";
 import { SHOW_PASS, passRequested, takePassRequest } from "@/lib/messPass";
 import { isOffline } from "@/lib/net";
+import { useCampus } from "@/lib/campus/flag";
+import { CampusMess, type MessMeal } from "@/components/campus/Mess";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-/** Split Camu's one-blob menu text into clean lines. */
-function foodLines(items: string): string[] {
-  return items
-    .split("\n")
-    .map((l) => l.replace(/^["']|["']$/g, "").trim())
-    .filter(Boolean);
-}
 
 /** The lid, drawn rather than shipped as an image so it stays crisp on any screen. */
 function Cloche() {
@@ -62,6 +57,7 @@ function cachedPass(): { value: string; svg: string } | null {
 export default function CafeteriaPage() {
   const profile = useLiveQuery(() => getProfile(), []);
   const { state, native } = useCollege();
+  const campus = useCampus();
   const today = toDateStr();
   const weekday = new Date().getDay();
   // The clock, ticking each minute: this tab stays alive in the background, so
@@ -177,6 +173,47 @@ export default function CafeteriaPage() {
       window.removeEventListener(TAB_SHOWN, go);
     };
   }, []);
+
+  if (campus) {
+    const meals: MessMeal[] = fromCamu
+      ? camuMeals.map((m) => ({
+          name: m.meal || m.label,
+          window: mealWindow(m.label || ""),
+          time: tidyTime((m.label || "").replace(m.meal, "").trim()),
+          dishes: dishesOf(foodLines(m.items)),
+        }))
+      : hasManual
+        ? MEALS.filter((m) => todayManual[m.key]).map((m) => {
+            const from = Number(m.from.slice(0, 2)) * 60 + Number(m.from.slice(3));
+            const long = { breakfast: 210, lunch: 180, snacks: 90, dinner: 180 }[m.key as string] ?? 120;
+            return { name: m.label, window: [from, from + long] as [number, number], time: fmtTime(m.from), dishes: dishesOf([todayManual[m.key] as string]) };
+          })
+        : [];
+    return (
+      <>
+        <CampusMess
+          meals={meals}
+          facility={fromCamu ? caf?.facility : undefined}
+          loading={!fromCamu && pulling}
+          hasQr={!!qrValue}
+          svg={svg}
+          ownQr={!caf?.qr}
+          manual={!fromCamu}
+          top={
+            native && !fromCamu && !state.camu?.connected ? (
+              <div className="px-5">
+                <ConnectCamu />
+              </div>
+            ) : null
+          }
+          onQr={() => setQrSheet(true)}
+          onMenu={() => setMenuSheet(true)}
+        />
+        <QrSheet open={qrSheet} onClose={() => setQrSheet(false)} value={profile?.messQr ?? ""} />
+        <MenuSheet open={menuSheet} onClose={() => setMenuSheet(false)} menu={manualMenu} startDay={weekday} plain />
+      </>
+    );
+  }
 
   return (
     <div className="page-wash min-h-dvh">
@@ -367,22 +404,6 @@ function Corner({ className }: { className: string }) {
   );
 }
 
-/** "KADAI PANEER" / "kadai paneer" → "Kadai Paneer"; already-mixed case is left alone. */
-function dishName(raw: string): string {
-  const t = raw.replace(/\s+/g, " ").trim();
-  if (t !== t.toUpperCase() && t !== t.toLowerCase()) return t;
-  return t.toLowerCase().replace(/(^|[\s/(-])([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase());
-}
-/** "07:30 AM - 09:30 AM" → "7:30 – 9:30 AM". */
-function tidyTime(t: string): string {
-  const m = t.match(/(\d{1,2}):(\d{2})\s*(AM|PM)?\s*[-–]\s*(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
-  if (!m) return t;
-  const a = `${Number(m[1])}:${m[2]}`;
-  const b = `${Number(m[4])}:${m[5]}`;
-  const ap1 = (m[3] ?? "").toUpperCase();
-  const ap2 = (m[6] ?? "").toUpperCase();
-  return ap1 && ap1 !== ap2 ? `${a} ${ap1} – ${b} ${ap2}` : `${a} – ${b}${ap2 ? ` ${ap2}` : ""}`;
-}
 /** Each meal has its own colour and mark. */
 const MEAL_LOOK: Record<string, { icon: LucideIcon; tint: string; tint2: string }> = {
   breakfast: { icon: Coffee, tint: "#f0a23a", tint2: "#d9741f" },
@@ -454,22 +475,6 @@ function CamuMealRow({ meal, index, status }: { meal: CamuMeal; index: number; s
 
 type MealStatus = { now: true } | { soon: string } | null;
 
-/** "12:00 PM - 03:00 PM" → [720, 900] in minutes since midnight. */
-function mealWindow(label: string): [number, number] | null {
-  const m = label.match(/(\d{1,2}):(\d{2})\s*(AM|PM)?\s*[-–]\s*(\d{1,2}):(\d{2})\s*(AM|PM)?/i);
-  if (!m) return null;
-  const toMin = (h: string, mm: string, ap: string | undefined, fallback?: string) => {
-    let hr = Number(h) % 12;
-    const a = (ap || fallback || "").toUpperCase();
-    if (a === "PM") hr += 12;
-    if (!a && Number(h) === 12) hr = 12;
-    return hr * 60 + Number(mm);
-  };
-  const end = toMin(m[4], m[5], m[6]);
-  const start = toMin(m[1], m[2], m[3], m[6]);
-  return [start, end > start ? end : end + 12 * 60];
-}
-
 /** Serving right now only inside its own timing; "in 25 min" when it is next and close. */
 function camuStatus(meals: CamuMeal[], i: number, nowMin: number): MealStatus {
   const w = mealWindow(meals[i].label || "");
@@ -533,11 +538,14 @@ function MenuSheet({
   onClose,
   menu,
   startDay,
+  plain,
 }: {
   open: boolean;
   onClose: () => void;
   menu: Record<number, MessDay> | undefined;
   startDay: number;
+  /** No pictures beside the meal names (the campus look). */
+  plain?: boolean;
 }) {
   const [draft, setDraft] = useState<Record<number, MessDay>>({});
   const [day, setDay] = useState(startDay);
@@ -575,7 +583,7 @@ function MenuSheet({
         {MEALS.map(({ key, label, icon }) => (
           <label key={key} className="block">
             <span className="mb-1 flex items-center gap-1.5 text-[12.5px] font-bold text-muted">
-              <span>{icon}</span> {label}
+              {!plain && <span>{icon}</span>} {label}
             </span>
             <input
               value={d[key] ?? ""}

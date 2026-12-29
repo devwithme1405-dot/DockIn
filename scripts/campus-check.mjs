@@ -1,0 +1,429 @@
+/**
+ * The campus look (preview build only), page by page on a pretend phone with a
+ * full semester behind it: nothing from the everyday app is missing, no page
+ * scrolls sideways, and the everyday look is untouched when it is off.
+ *
+ *   node scripts/campus-check.mjs            # against a production build on :3000
+ *   SHOTS=/tmp/x ONLY=mid,over THEME=dark WIDTH=360 node scripts/campus-check.mjs
+ */
+import { chromium } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const BASE = process.env.BASE ?? "http://localhost:3000";
+const SHOTS = process.env.SHOTS ?? "/tmp/dockin-campus";
+const WIDTHS = (process.env.WIDTH ?? "390").split(",").map(Number);
+const THEMES = (process.env.THEME ?? "light").split(",");
+const ONLY = process.env.ONLY?.split(",");
+const EXE = process.env.CHROME;
+mkdirSync(SHOTS, { recursive: true });
+
+const pad = (n) => String(n).padStart(2, "0");
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const add = (s, n) => {
+  const d = new Date(`${s}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return ymd(d);
+};
+const wd = (s) => new Date(`${s}T12:00:00`).getDay();
+
+const SUBJECTS = [
+  ["dbms", "CSET202", "Database Management Systems", "P-LA-203", 0.66],
+  ["fsd", "CSET218", "Full Stack Development", "P-CC-315", 0.92],
+  ["os", "CSET209", "Operating Systems", "N-LA-004", 0.8],
+  ["dm", "CSET213", "Discrete Mathematical Structures", "P-LA-101", 0.76],
+  ["cn", "CSET207", "Computer Networks", "N-LH-107", 0.71],
+  ["ai", "CSET211", "Statistical Machine Learning", "P-LH-206", 1],
+];
+/** weekday → [subject, from, to] */
+const WEEK = {
+  1: [["dbms", "09:25", "10:20"], ["os", "10:25", "11:20"], ["fsd", "14:15", "15:10"], ["fsd", "15:15", "16:10"]],
+  2: [["dm", "09:25", "10:20"], ["dbms", "11:25", "12:20"], ["cn", "14:15", "15:10"], ["ai", "15:15", "16:10"]],
+  3: [["cn", "08:30", "09:20"], ["os", "10:25", "11:20"], ["dbms", "14:15", "15:10"], ["dbms", "15:15", "16:10"]],
+  4: [["ai", "09:25", "10:20"], ["dm", "10:25", "11:20"], ["fsd", "12:25", "13:20"]],
+  5: [["cn", "09:25", "10:20"], ["ai", "11:25", "12:20"], ["dm", "12:25", "13:20"], ["os", "15:15", "16:10"]],
+};
+
+/** The college as the phone stores it on `today`: classes from `start`, marked up to `until`, posted up to `posted`. */
+function college(start, until, posted, hm) {
+  const rate = Object.fromEntries(SUBJECTS.map((s) => [s[0], s[4]]));
+  const history = Object.fromEntries(SUBJECTS.map((s) => [`s-${s[0]}`, []]));
+  const periods = [];
+  let i = 0;
+  for (let d = start; d <= posted; d = add(d, 1)) {
+    for (const [id, from, to] of WEEK[wd(d)] ?? []) {
+      const s = SUBJECTS.find((x) => x[0] === id);
+      i++;
+      if (d < until.d || (d === until.d && to < hm)) history[`s-${id}`].push({ date: d, from, to, present: d === until.d ? true : (i * 37) % 100 < rate[id] * 100, leave: "" });
+      if (d >= add(until.d, -20)) periods.push({ date: d, from, to, name: `${s[2]} ( ${s[3]} )`, code: s[1], subId: `s-${id}`, room: s[3], teacher: "Divya Singh", kind: "LECTURE", status: "A" });
+    }
+  }
+  const subjects = SUBJECTS.map(([id, code, name]) => {
+    const h = history[`s-${id}`];
+    const present = h.filter((x) => x.present).length;
+    return { id: `s-${id}`, code, name, present, total: h.length, absent: h.length - present, leave: 0, duty: 0, pct: h.length ? (present / h.length) * 100 : 0 };
+  });
+  const present = subjects.reduce((a, s) => a + s.present, 0);
+  const total = subjects.reduce((a, s) => a + s.total, 0);
+  return {
+    connected: true,
+    overall: { pct: (present / total) * 100, present, total },
+    subjects,
+    periods,
+    holidays: [{ title: "Republic Day", start: "2027-01-26", end: "2027-01-27" }],
+    cafeteria: {
+      facility: "First Floor",
+      date: new Date().toISOString(),
+      qr: "663474b11dd0e9412a1f793f,6899a3e84245c98c34c20825,PERM_CAF_QRCODE,6af67386ab597b7312276d14,80dd59d1fe5aa7e965ee5d6fa655222d",
+      meals: [
+        { meal: "Breakfast", label: "Breakfast 07:30 AM - 09:30 AM", items: "Indori Poha\nBoiled Egg\nBanana\nTea / Coffee" },
+        { meal: "Lunch", label: "Lunch 12:00 PM - 03:00 PM", items: "Kadai Paneer\nRajma Masala\nSteamed Rice\nRoti\nBoondi Raita\nGreen Salad\nGulab Jamun" },
+        { meal: "Snack", label: "Snack 5:00 PM - 06:00 PM", items: "Jhal Muri\nTea" },
+        { meal: "Dinner", label: "Dinner 08:00 PM - 10:00 PM", items: "Aloo Gobhi\nHariyali Dal\nOnion Rice\nRoti" },
+      ],
+    },
+    history,
+  };
+}
+
+const SCENES = {
+  morning: { at: "2026-11-17T09:40:00", start: "2026-08-03", posted: "2026-11-27" },
+  mid: { at: "2026-11-17T13:05:00", start: "2026-08-03", posted: "2026-11-27" },
+  night: { at: "2026-11-17T20:20:00", start: "2026-08-03", posted: "2026-11-27" },
+  over: { at: "2026-12-29T10:40:00", start: "2026-08-03", posted: "2026-12-03", until: "2026-12-03" },
+  stale: { at: "2027-01-05T10:40:00", start: "2026-08-03", posted: "2026-12-03", until: "2026-12-03" },
+  sem4: { at: "2027-02-10T13:05:00", start: "2027-01-04", posted: "2027-02-19", past: true },
+  bare: { at: "2026-11-17T13:05:00", bare: true },
+};
+
+const REF = "qfwldkdwxkqjmscttlza";
+const uid = (n) => `00000000-0000-4000-8000-0000000000${pad(n)}`;
+const ME = uid(1);
+const PEOPLE = ["Yash Rajput", "Riya Sharma", "Kabir Singh", "Ananya Gupta", "Dev Malhotra", "Ishaan Khan", "Meher Kaur"].map((name, i) => ({ id: uid(i + 2), name }));
+
+const problems = [];
+let ok = 0;
+const browser = await chromium.launch(EXE ? { executablePath: EXE } : {});
+
+async function open({ scene, width, theme, ui = "campus", channel = "preview" }) {
+  const sc = SCENES[scene];
+  const today = sc.at.slice(0, 10);
+  const hm = sc.at.slice(11, 16);
+  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 1, colorScheme: theme });
+  const page = await ctx.newPage();
+  await page.clock.setFixedTime(new Date(sc.at));
+  const now = new Date(sc.at).getTime();
+  const session = { access_token: "fake", refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(now / 1000) + 360000, user: { id: ME, aud: "authenticated", role: "authenticated", email: "x@dockin.app", app_metadata: {}, user_metadata: {}, created_at: sc.at } };
+  const day = (classes) => ({ v: 1, at: now, target: 75, week: { [today]: classes } });
+  const sent = [];
+  const friendStats = PEOPLE.slice(0, 6).map((p, i) => ({
+    user_id: p.id,
+    updated_at: sc.at,
+    data: day(i % 3 === 1 ? [{ from: "09:25", to: "10:20", name: "Computer Networks" }, { from: "12:30", to: "13:30", name: "Operating Systems" }] : [{ from: "08:30", to: "09:20", name: "DBMS" }, { from: "15:15", to: "16:10", name: "Maths" }]),
+  }));
+  await ctx.route(/supabase\.co/, (route) => {
+    const u = new URL(route.request().url());
+    const json = (b, s = 200) => route.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b) });
+    if (u.pathname.includes("/auth/v1/user")) return json(session.user);
+    if (u.pathname.includes("/auth/v1/")) return json({});
+    if (u.pathname.endsWith("/rpc/my_people")) return json(sc.bare ? [] : PEOPLE.map((p) => ({ user_id: p.id, name: p.name, avatar: null, branch: "CSE", year: 2, section: "E1", bio: null, attendance_state: "safe", friend_status: "accepted", requested_by: ME, requested_at: now - 1e8, since: now - 1e8 })));
+    if (u.pathname.endsWith("/rpc/ensure_profile")) return json([{ user_id: ME, code: "SACH1234", name: "Sachin", avatar: null, share_attendance: false }]);
+    if (u.pathname.endsWith("/friend_stats") && !sc.bare) return json(friendStats);
+    if (u.pathname.endsWith("/messages") && route.request().method() === "POST") {
+      const b = JSON.parse(route.request().postData() || "{}");
+      sent.push(b);
+      return json([{ author: ME, created_at: new Date().toISOString(), deleted_at: null, data: null, reply_to: null, ...b }], 201);
+    }
+    if (u.pathname.endsWith("/identities")) {
+      const row = { user_id: ME, enrollment: "S25CSEU0155", verified_at: sc.at };
+      return json((route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object") ? row : [row]);
+    }
+    return json([]);
+  });
+  page.on("pageerror", (e) => problems.push(`${scene}: uncaught ${e.message}`));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !/Failed to load resource|net::ERR|WebSocket/.test(m.text())) problems.push(`${scene}: console ${m.text().slice(0, 200)}`);
+  });
+  const camu = sc.bare ? { connected: false } : { ...college(sc.start, { d: sc.until ?? today }, sc.posted, sc.until ? "23:59" : hm), syncedAt: now, historyAt: now };
+  await page.addInitScript(
+    ({ camu, ref, session, ui, channel }) => {
+      localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session));
+      localStorage.setItem("dockin-setup-v1", "1");
+      if (ui && !localStorage.getItem("dockin-ui")) localStorage.setItem("dockin-ui", ui);
+      const calls = [];
+      window.__calls = calls;
+      const state = { camu, lms: { connected: false } };
+      const m = {
+        status: () => ({ notifications: "granted", battery: true, sdk: 34, maker: "Pretend", version: "3.0", build: 100, exact: true }),
+        college: () => state,
+        syncCollege: () => state,
+        renewCamu: () => state,
+        checkUpdate: () => ({ current: 100, latest: 100, ready: false, canInstall: true }),
+        channel: () => ({ channel, speech: true }),
+        camuCanMakePass: () => ({ ok: false, connected: true, taught: false }),
+        camuIdentity: () => ({ connected: false, enrollment: "", stuId: "", name: "" }),
+        camuPasses: () => ({ items: "[]" }),
+      };
+      const names = ["appReady", "setLive", "scheduleReminders", "setWidgets", ...Object.keys(m)];
+      window.androidBridge = { postMessage() {} };
+      window.Capacitor = {
+        PluginHeaders: [{ name: "DockIn", methods: [...names.map((name) => ({ name, rtype: "promise" })), { name: "addListener", rtype: "callback" }, { name: "removeListener", rtype: "promise" }] }],
+        nativePromise(_p, method) {
+          calls.push(method);
+          return Promise.resolve((m[method] ?? (() => ({})))());
+        },
+        nativeCallback: () => "1",
+      };
+    },
+    { camu, ref: REF, session, ui, channel },
+  );
+  await page.goto(`${BASE}/onboarding`, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(1200);
+  await page.evaluate(
+    async ({ theme, today, bare, past, now }) => {
+      const add = (s, n) => {
+        const d = new Date(`${s}T12:00:00`);
+        d.setDate(d.getDate() + n);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      await new Promise((res) => {
+        const r = indexedDB.open("dockin");
+        r.onsuccess = () => {
+          const tx = r.result.transaction(["profile", "tasks"], "readwrite");
+          tx.objectStore("profile").put({
+            id: "me", name: bare ? "Aarav" : "Sachin Kumar", target: 75, theme, onboarded: true, createdAt: now - 1e10, updatedAt: now,
+            ...(bare ? {} : { branch: "BTech CSE", year: 2, roll: "S25CSEU0155", bio: "Building DockIn" }),
+            ...(past ? { semesters: [{ key: "2026-odd", label: "Sem 3", present: 214, total: 270, last: "2026-12-03", subjects: [{ name: "Database Management Systems", code: "CSET202", present: 41, total: 60 }, { name: "Full Stack Development", code: "CSET218", present: 52, total: 56 }] }] } : {}),
+          });
+          const t = (id, title, kind, due, extra = {}) => tx.objectStore("tasks").put({ id, title, notes: "", kind, subjectId: null, dueDate: due, dueTime: "23:59", room: "", priority: "normal", done: false, doneAt: null, subtasks: [], createdAt: now, updatedAt: now, deletedAt: null, ...extra });
+          if (!bare) {
+            t("t1", "DBMS normalisation assignment", "assignment", today);
+            t("t2", "OS scheduling lab record", "assignment", add(today, -1));
+            t("t3", "FSD project demo", "project", add(today, 3));
+            t("t4", "Computer Networks end term", "exam", add(today, 9), { room: "P-LH-206", dueTime: "10:00" });
+            t("t5", "ML lab 6", "assignment", add(today, 2), { source: "lms", url: "https://lms.example/1" });
+            t("t6", "Return library book", "assignment", add(today, -4), { done: true, doneAt: now });
+          }
+          tx.oncomplete = () => res();
+          tx.onerror = () => res();
+        };
+        r.onerror = () => res();
+      });
+    },
+    { theme, today, bare: !!sc.bare, past: !!sc.past, now },
+  );
+  await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(2600);
+  for (const name of ["Remind me later", "Maybe later", "Not now", "Later"]) {
+    const b = page.getByRole("button", { name, exact: true });
+    if (await b.count()) await b.first().click().catch(() => {});
+  }
+  await page.waitForTimeout(300);
+  page.setDefaultTimeout(5000);
+  return { ctx, page, sent };
+}
+
+async function step(name, fn, page) {
+  try {
+    await fn();
+    ok++;
+  } catch (e) {
+    problems.push(`${name}: ${e.message.split("\n")[0]}`);
+    await page?.screenshot({ path: `${SHOTS}/FAIL-${name.replace(/\W+/g, "-").slice(0, 50)}.png` }).catch(() => {});
+    console.log(`FAIL ${name}: ${e.message.split("\n")[0]}`);
+  }
+}
+
+const go = async (page, path) => {
+  await page.evaluate((p) => {
+    const a = document.createElement("a");
+    a.href = p;
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }, path);
+  await page.waitForTimeout(700);
+};
+/** The tab that is on screen (the others stay mounted, hidden). */
+const wide = (page) =>
+  page.evaluate(() => {
+    const over = document.documentElement.scrollWidth - window.innerWidth;
+    if (over <= 0) return null;
+    // Name what sticks out, unless something inside the page clips it.
+    const clipped = (e) => {
+      for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") return true;
+      return false;
+    };
+    const el = [...document.querySelectorAll("body *")].find((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && !clipped(e)) ?? [...document.querySelectorAll("body *")].sort((a, b) => b.scrollWidth - a.scrollWidth)[0];
+    return `${over}px: ${el ? `${el.tagName}.${el.getAttribute("class")}` : "?"}`;
+  });
+const PAGES = { today: "/", timetable: "/timetable", attendance: "/attendance", mess: "/cafeteria", friends: "/circle", tasks: "/tasks", profile: "/settings" };
+const see = (page, text) => page.getByText(text).filter({ visible: true }).first().waitFor({ timeout: 4000 });
+
+for (const theme of THEMES)
+  for (const width of WIDTHS)
+    for (const scene of Object.keys(SCENES)) {
+      if (ONLY && !ONLY.includes(scene)) continue;
+      const { ctx, page, sent } = await open({ scene, width, theme });
+      const tag = `${scene}-${theme}-${width}`;
+      for (const [name, path] of Object.entries(PAGES)) {
+        await step(`${tag} ${name}`, async () => {
+          await go(page, path);
+          await page.screenshot({ path: `${SHOTS}/${tag}-${name}.png`, fullPage: true });
+          const over = await wide(page);
+          if (over) throw new Error(`scrolls sideways by ${over}`);
+        }, page);
+      }
+      if (process.env.FLOWS !== "0" && !SCENES[scene].bare) await flows(page, tag, scene, sent);
+      await ctx.close();
+      console.log(`done ${tag}`);
+    }
+
+async function flows(page, tag, scene, sent) {
+  const vis = (role, name, exact = false) => page.getByRole(role, { name, exact }).filter({ visible: true }).first();
+  const over = SCENES[scene].until;
+  await step(`${tag} planner: a subject says where missing classes leaves it`, async () => {
+    await go(page, "/attendance");
+    await vis("tab", "Planner").click();
+    if (scene === "stale") return see(page, /planner starts working/);
+    await vis("button", /^One more Database/).click();
+    await vis("button", /^One more Database/).click();
+    await see(page, /2 classes missed/);
+    await see(page, "Trip calculator");
+    await page.screenshot({ path: `${SHOTS}/${tag}-planner.png`, fullPage: true });
+  }, page);
+  await step(`${tag} subjects, history and a subject's own list`, async () => {
+    await vis("tab", "Subjects").click();
+    if (scene !== "stale") {
+      await page.getByLabel("Search subject").filter({ visible: true }).fill("oper");
+      await vis("button", /Operating Systems/).click();
+      await page.getByRole("dialog").getByText(/attended/).first().waitFor({ timeout: 3000 });
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: `${SHOTS}/${tag}-subject.png` });
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(400);
+    }
+    await vis("tab", "History").click();
+    await see(page, /December 2026|November 2026|February 2027/);
+    await page.screenshot({ path: `${SHOTS}/${tag}-history.png` });
+  }, page);
+  if (!over)
+    await step(`${tag} slider and semester end`, async () => {
+      await vis("tab", "Overview").click();
+      const r = page.locator(".cp-range").filter({ visible: true });
+      await r.fill("4");
+      await see(page, /next 4, land at/);
+      await vis("button", /Last teaching day/).click();
+      await page.getByLabel("Last teaching day", { exact: true }).fill(scene === "sem4" ? "2027-04-23" : "2026-11-30");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("dialog").waitFor({ state: "detached" });
+      await page.waitForTimeout(300);
+      await see(page, /Skips are counted up to this day/);
+    }, page);
+  await step(`${tag} calendar and trip calculator`, async () => {
+    await go(page, "/timetable");
+    await vis("tab", "Calendar and trips").click();
+    await see(page, "Trip calculator");
+    await page.screenshot({ path: `${SHOTS}/${tag}-calendar.png`, fullPage: true });
+    await vis("tab", "Week").click();
+    await vis("button", "Next week").click();
+    await vis("button", "Previous week").click();
+  }, page);
+  await step(`${tag} chai sends a real message`, async () => {
+    await go(page, "/circle");
+    await vis("button", "Call them for chai").click();
+    await page.getByRole("checkbox", { name: /Yash/ }).click();
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: `${SHOTS}/${tag}-chai.png` });
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    for (let i = 0; i < 20 && !sent.length; i++) await page.waitForTimeout(200);
+    if (!sent.some((x) => /Chai/.test(x.body))) throw new Error("nothing was sent");
+  }, page);
+  await step(`${tag} character`, async () => {
+    await go(page, "/settings");
+    await vis("button", /Your character/).click();
+    await page.getByRole("radio", { name: "Curly" }).click();
+    await page.getByRole("radio", { name: "Hoodie 2" }).click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/${tag}-character.png` });
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    for (const t of ["Appearance", "College accounts", "Backup & Sync", "Updates", "About DockIn", "Log out", "Outpass"]) await see(page, t);
+  }, page);
+  await step(`${tag} appearance sheet`, async () => {
+    await vis("button", /^Appearance/).click();
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: `${SHOTS}/${tag}-appearance.png` });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(350);
+  }, page);
+  await step(`${tag} new task and a tick`, async () => {
+    await go(page, "/tasks");
+    await vis("button", "Add task").click();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/${tag}-newtask.png` });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    await vis("tab", /Exams/).click();
+    await see(page, "Computer Networks end term");
+    await vis("tab", /History/).click();
+    await see(page, "Return library book");
+    await page.getByLabel("Quick add a task").fill("DSA quiz monday");
+    await vis("button", "Add the task you typed").click();
+  }, page);
+  await step(`${tag} bell and outpass`, async () => {
+    await go(page, "/");
+    await vis("button", "Updates").click();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/${tag}-updates.png` });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    await vis("button", "Outpass").click();
+    await page.getByRole("dialog", { name: "Outpass" }).waitFor({ timeout: 3000 });
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: `${SHOTS}/${tag}-outpass-tour.png` });
+    await page.getByRole("button", { name: "Skip" }).last().click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${SHOTS}/${tag}-outpass.png` });
+    await page.getByRole("tab", { name: /^History/ }).last().click();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${SHOTS}/${tag}-outpass-history.png` });
+    await page.getByRole("dialog", { name: "Outpass" }).getByRole("button", { name: "Back" }).click();
+  }, page);
+}
+
+// Off means off: a stable phone never gets it, even with the switch left on, and
+// a preview phone keeps the everyday look until its owner turns the new one on.
+if (!ONLY) {
+  const look = (page) => page.evaluate(() => document.documentElement.dataset.ui ?? "");
+  const s = await open({ scene: "mid", width: 390, theme: "light", ui: "campus", channel: "stable" });
+  await step("everyday build keeps the everyday look", async () => {
+    if ((await look(s.page)) || (await s.page.locator(".cp-dock").count())) throw new Error("campus is on");
+    await s.page.getByRole("link", { name: "Cafeteria" }).first().waitFor({ timeout: 3000 });
+    await go(s.page, "/settings");
+    await s.page.getByRole("button", { name: /^Appearance/ }).filter({ visible: true }).click();
+    if (await s.page.getByRole("switch", { name: "New look" }).count()) throw new Error("the switch is there");
+  }, s.page);
+  await s.ctx.close();
+  const p = await open({ scene: "mid", width: 390, theme: "light", ui: "" });
+  await step("preview build: off until switched on, stays on, and goes back", async () => {
+    if (await look(p.page)) throw new Error("on without asking");
+    await go(p.page, "/settings");
+    await p.page.getByRole("button", { name: /^Appearance/ }).filter({ visible: true }).click();
+    await p.page.waitForTimeout(400);
+    await p.page.screenshot({ path: `${SHOTS}/switch.png` });
+    await p.page.getByRole("switch", { name: "New look" }).click();
+    await p.page.waitForTimeout(500);
+    if ((await look(p.page)) !== "campus") throw new Error("did not switch on");
+    await p.page.reload();
+    await p.page.locator(".cp-dock").waitFor();
+    await p.page.getByRole("button", { name: /^Appearance/ }).filter({ visible: true }).click();
+    await p.page.getByRole("switch", { name: "New look" }).click();
+    await p.page.waitForTimeout(500);
+    if ((await look(p.page)) || (await p.page.locator(".cp-dock").count())) throw new Error("did not switch off");
+  }, p.page);
+  await p.ctx.close();
+}
+
+await browser.close();
+console.log(`${ok} ok, ${problems.length} problems`);
+for (const p of problems) console.log(` - ${p}`);
+process.exit(problems.length ? 1 : 0);

@@ -80,6 +80,9 @@ export async function saveProfile(
       | "messMenu"
       | "shareStats"
       | "widgetTheme"
+      | "look"
+      | "semesters"
+      | "semEnds"
     >
   >,
 ): Promise<void> {

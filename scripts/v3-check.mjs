@@ -109,6 +109,8 @@ async function phone({ channel = "preview", theme = "light", direct = false, sig
     await page.addInitScript(([ref, v]) => localStorage.setItem(`sb-${ref}-auth-token`, v), [REF, JSON.stringify(session)]);
   }
   page.on("pageerror", (e) => problems.push(`uncaught: ${e.message}`));
+  // LOOK=campus runs it in the campus look (see scripts/campus-check.mjs).
+  await page.addInitScript((ui) => localStorage.setItem("dockin-ui", ui), process.env.LOOK ?? "classic");
   await page.addInitScript(
     ({ channel, camu, direct }) => {
       const phone = {

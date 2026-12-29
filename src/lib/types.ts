@@ -52,6 +52,12 @@ export interface Profile {
   messQr?: string;
   /** The weekly mess menu, keyed by weekday 0 (Sun) to 6 (Sat). */
   messMenu?: Record<number, MessDay>;
+  /** How your little campus character looks: indexes into components/campus/art. */
+  look?: { hair: number; skin: number; shirt: number };
+  /** Finished semesters, kept because the college shows only the running one. */
+  semesters?: import("./campus/semester").PastSemester[];
+  /** Last teaching day of a semester, by its key, where the student has set it. */
+  semEnds?: Record<string, string>;
   createdAt: number;
   updatedAt: number;
 }

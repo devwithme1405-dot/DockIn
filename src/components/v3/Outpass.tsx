@@ -87,6 +87,8 @@ import { useBlobUrl } from "./AskCards";
 import { useApproverState } from "@/lib/approver";
 import { ApproveNow, CamuPassSheet, CamuTicket, CancelPass, inCamu, VerifyCard } from "./CamuPasses";
 import { DockBot } from "./DockBot";
+import { useCampus } from "@/lib/campus/flag";
+import { GateHead } from "../campus/Gate";
 import { passDay, PassStatusChip, STATUS_LABEL } from "./passParts";
 
 const DEFAULT_REASON = "Outing";
@@ -167,6 +169,8 @@ function OutpassScreen({ start }: { start: NonNullable<ReturnType<typeof useV3Sc
   const approver = useApproverState();
   const approverOn = approver.saved || approver.hasCreds;
   const flags = useFlags();
+  const campus = useCampus();
+  const letsOut = !!camuList && liveCamu(camuList.items, toDateStr()).some((c) => c.state === "approved" || c.state === "out");
 
   // Switched off from DockIn Admin (a kill-switch while something is being fixed).
   if (!flags.outpass) {
@@ -190,6 +194,7 @@ function OutpassScreen({ start }: { start: NonNullable<ReturnType<typeof useV3Sc
         </div>
       </Sheet>
       <ApproverTour enabled={flags.self_approval && !showApprover} />
+      {!campus && (
       <header className="op-head relative z-10 overflow-hidden px-3 pt-[calc(var(--sat,0px)+0.5rem)] pb-3 text-white">
         <div className="relative flex items-center gap-2">
           <button type="button" onClick={closeOutpass} aria-label="Back" className="grid size-10 place-items-center rounded-full bg-white/15 text-white active:scale-95">
@@ -255,8 +260,25 @@ function OutpassScreen({ start }: { start: NonNullable<ReturnType<typeof useV3Sc
           })}
         </div>
       </header>
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {campus && (
+          <GateHead
+            open={!!saved || letsOut}
+            live={liveCount}
+            tab={tab}
+            count={count}
+            onTab={(k) => {
+              setTab(k);
+              setSaved(null);
+            }}
+            onBack={closeOutpass}
+            approver={flags.self_approval}
+            approverOn={approverOn}
+            onApprover={() => setShowApprover(true)}
+          />
+        )}
         {saved ? (
           <Saved
             id={saved}

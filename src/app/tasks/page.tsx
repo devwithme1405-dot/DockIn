@@ -33,10 +33,13 @@ import { EmptyState, Sheet, SubjectTile, cx, useToast } from "@/components/ui";
 import { TaskForm, TaskRow, KIND_ICON } from "@/components/TaskParts";
 import { ShareRow } from "@/components/ShareParts";
 import { TaskHistory } from "@/components/TaskHistory";
+import { useCampus } from "@/lib/campus/flag";
+import { DeskHead } from "@/components/campus/Desk";
 
 type Tab = "todo" | "exams" | "done";
 
 export default function TasksPage() {
+  const campus = useCampus();
   const tasks = useTasks();
   const subjects = useSubjects();
   const toast = useToast();
@@ -155,18 +158,8 @@ export default function TasksPage() {
 
   const open = (t: Task) => setEditing(t);
 
-  return (
+  const body = (
     <>
-    <div className="page-wash stagger">
-      <HeroHeader
-        title="Tasks"
-        icon={ClipboardCheck}
-        subtitle={
-          stats.pending === 0
-            ? "Nothing pending. Enjoy it."
-            : `${stats.pending} pending${stats.overdue ? `, ${stats.overdue} overdue` : ""}`
-        }
-      />
       <LmsLine />
 
       {/* One surface. Three coloured panels made these look like three separate
@@ -370,8 +363,35 @@ export default function TasksPage() {
 
         {tab === "done" && <TaskHistory tasks={list} subjects={subjectById} today={today} onOpen={open} />}
       </div>
+    </>
+  );
 
+  return (
+    <>
+    {campus ? (
+      <div>
+        <DeskHead
+          pending={stats.pending}
+          overdue={stats.overdue}
+          today={stats.today}
+          next={nextExam?.dueDate ? `${nextExam.title}, ${countdownText(daysBetween(today, nextExam.dueDate)).toLowerCase()}` : null}
+        />
+        <div className="cp-sheet">{body}</div>
       </div>
+    ) : (
+    <div className="page-wash stagger">
+      <HeroHeader
+        title="Tasks"
+        icon={ClipboardCheck}
+        subtitle={
+          stats.pending === 0
+            ? "Nothing pending. Enjoy it."
+            : `${stats.pending} pending${stats.overdue ? `, ${stats.overdue} overdue` : ""}`
+        }
+      />
+      {body}
+      </div>
+    )}
 
       {/* The button and the sheets sit outside the staggered page, so opening one
           never makes the browser restyle every task row behind it — that restyle
