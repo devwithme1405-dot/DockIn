@@ -14,7 +14,9 @@
   font-display: swap;
 }
 
-html[data-ui="campus"] {
+/* A chat can be light inside a dark app (or the other way): it carries its own theme. */
+html[data-ui="campus"],
+html[data-ui="campus"] [data-theme="light"] {
   --bg: #ffffff;
   --rule: transparent;
   --card: #f4f6f1;
@@ -77,7 +79,8 @@ html[data-ui="campus"] {
   --tray-a: #eef2f4;
   --tray-b: #d3dade;
 }
-html[data-ui="campus"][data-theme="dark"] {
+html[data-ui="campus"][data-theme="dark"],
+html[data-ui="campus"] [data-theme="dark"] {
   --bg: #121417;
   --card: #1d2024;
   --card-edge: #32373d;
@@ -87,7 +90,7 @@ html[data-ui="campus"][data-theme="dark"] {
   --muted: #a3a9a6;
   --line: #2a2f33;
   --accent: #ff9a5c;
-  --accent-soft: #3a2518;
+  --accent-soft: #2b2a29;
   --on-accent: #1d1008;
   --ink: #f1f3ee;
   --ink-2: #f1f3ee;
@@ -187,7 +190,8 @@ html[data-ui="campus"] .form-card { background: var(--card); border: 0; }
 html[data-ui="campus"] .form-label { text-transform: none; letter-spacing: 0; font-size: 14px; }
 html[data-ui="campus"] .field,
 html[data-ui="campus"] :where(input, textarea, select).bg-card,
-html[data-ui="campus"] :where(label, div).bg-card:has(> input) { background: var(--bg) !important; border: 1.5px solid var(--card-edge) !important; box-shadow: none; }
+html[data-ui="campus"] :where(label, div).bg-card:has(> input),
+html[data-ui="campus"] .solid-bar:has(> input) { background: var(--bg) !important; border: 1.5px solid var(--card-edge) !important; box-shadow: none; }
 html[data-ui="campus"] .field:focus { border-color: var(--text) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--text) 14%, transparent); }
 html[data-ui="campus"] .sunset { background: var(--accent-soft); border: 0; box-shadow: none; }
 html[data-ui="campus"] .blob { display: none; }
@@ -196,7 +200,7 @@ html[data-ui="campus"] .compare-tile :is(.cmp-eyebrow, .cmp-body) { display: non
 html[data-ui="campus"] :is(.lift-card, .slab) { background: var(--card); border: 0; box-shadow: none; }
 html[data-ui="campus"] .bg-\[\#d9772b\] { background: var(--ink); color: var(--on-ink); box-shadow: none; }
 html[data-ui="campus"] .tile-tint { background: color-mix(in srgb, var(--tint) 12%, var(--bg)); border: 0; box-shadow: none; }
-html[data-ui="campus"] .ring-spin { background: var(--card-edge); animation: none; }
+html[data-ui="campus"] .ring-spin { background: var(--card-edge); animation: none; box-shadow: none; }
 html[data-ui="campus"] :is(.anim-halo, .blur-xl, .blur-2xl) { display: none; }
 html[data-ui="campus"] :is(.anim-float, .hero-drift, .anim-pulse, .live-dot, .fab-ping, .bot-fab::after) { animation: none; }
 html[data-ui="campus"] .live-ring { background: var(--card-edge); animation: none; box-shadow: none; }
@@ -219,11 +223,47 @@ html[data-ui="campus"] .tab-show { animation: none; }
 html[data-ui="campus"][data-navved] .stagger > * { animation: none; }
 html[data-ui="campus"] main { max-width: 42rem; margin-inline: auto; }
 
+/* Colours written straight into the old screens, given their campus names. */
+html[data-ui="campus"] .bg-\[\#3b2416\] { background: var(--ink) !important; color: var(--on-ink) !important; }
+html[data-ui="campus"] .ring-\[\#d9772b\] { --tw-ring-color: var(--text); }
+html[data-ui="campus"] :is(.from-\[\#f5c590\], .from-\[\#fff1de\]) { background: var(--surface-2); color: var(--muted); }
+html[data-ui="campus"] .text-\[\#a07850\] { color: var(--muted); }
+html[data-ui="campus"] .bg-\[\#fffdf8\] { background: var(--ink) !important; box-shadow: none; }
+html[data-ui="campus"] .bg-\[\#fffdf8\] ~ [aria-selected="true"] { color: var(--on-ink); }
+html[data-ui="campus"][data-theme="dark"] .sunset { background: var(--card); }
+html[data-ui="campus"] .tile-icon { box-shadow: none; }
+html[data-ui="campus"] .bubble-out .tick-read { color: #9adfff; }
+html[data-ui="campus"] .chat-head { box-shadow: 0 1px 0 var(--line); }
+html[data-ui="campus"] .chat-accent-bg { color: var(--bg); }
+
+/* sign-in, name and setup */
+html[data-ui="campus"] .intro-paper { background: var(--bg); color: var(--text); }
+html[data-ui="campus"] .intro-paper .lift-card { margin-top: 0; }
+html[data-ui="campus"] .intro-paper :is(.-mt-10) { margin-top: -28px; }
+html[data-ui="campus"] .intro-paper .lift-card.-mt-10 { background: var(--bg); border-radius: 30px 30px 0 0; margin-inline: 0; padding: 22px 20px 4px; }
+html[data-ui="campus"] .intro-paper .lift-card:not(.-mt-10) { margin-top: 16px; padding: 18px; }
+html[data-ui="campus"] .intro-paper div.-mt-10:not(.lift-card) { background: var(--bg); border-radius: 30px 30px 0 0; padding-top: 22px; }
+html[data-ui="campus"] .intro-paper :is(.text-\[\#5b2d14\], .text-\[\#3b2414\]) { color: var(--text); }
+html[data-ui="campus"] .intro-paper :is(.text-\[\#6b4a33\], .text-\[\#8a5a35\], .text-\[\#8a6a52\]) { color: var(--muted); }
+html[data-ui="campus"] .intro-paper .bg-\[\#8a4520\] { background: var(--ink); border-color: var(--ink); box-shadow: none; color: var(--on-ink); }
+html[data-ui="campus"] .intro-paper .border-\[\#ead6b6\] { border-color: var(--card-edge); background: var(--bg); }
+html[data-ui="campus"] .intro-paper :is(.bg-\[\#fff1e0\]) { background: var(--accent-soft); color: var(--accent); }
+html[data-ui="campus"] .intro-paper .stroke-\[\#f0e2c8\] { stroke: var(--surface-2); }
+html[data-ui="campus"] .intro-paper .stroke-\[\#f0e2c8\] + circle { stroke: #ff7a33; }
+html[data-ui="campus"] .intro-paper .bg-gradient-to-t { background: var(--bg); padding-top: 12px; }
+
+/* contact and group info */
+.cp-info-bar { position: absolute; inset: 0 0 auto; z-index: 2; display: flex; align-items: center; gap: 10px; padding: calc(var(--sat) + 0.6rem) 16px 0; }
+.cp-info-bar > button { background: #fff; color: #15171c; }
+.cp-info-bar > p { flex: 1; font-size: 0; }
+
 /* ---------- scenes ---------- */
 .cp-scene { position: relative; overflow: hidden; }
 .cp-art { position: absolute; left: 0; bottom: 0; width: 100%; display: block; pointer-events: none; }
 .cp-art-fit { position: static; height: auto; overflow: hidden; }
-.cp-scene .cp-art-fit { overflow: visible; }
+.cp-scene .cp-art, section > .cp-art { overflow: visible; }
+.cp-art.cp-art-fit { overflow: hidden; }
+.cp-scene .cp-art.cp-art-fit { overflow: visible; }
 .cp-on { position: absolute; }
 .cp-sheet { position: relative; background: var(--bg); border-radius: 30px 30px 0 0; margin-top: -28px; padding-top: 20px; }
 

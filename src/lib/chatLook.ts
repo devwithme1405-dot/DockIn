@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore, type CSSProperties } from "react";
+import { isCampus } from "./campus/flag";
 
 /**
  * How chats look on this phone — Telegram-style: a colour theme, a wallpaper,
@@ -468,8 +469,51 @@ export async function setChatPhoto(file: File): Promise<void> {
   listeners.forEach((l) => l());
 }
 
+/** What "Auto" means in the campus look: a green classroom board and chalk. */
+const CAMPUS_DAY: Palette = {
+  name: "Campus",
+  dark: false,
+  bg: "#e6efe2",
+  wall: "#2f7a55",
+  wallAlpha: 0.13,
+  head: "#ffffff",
+  out: "#1f6b4e",
+  outText: "#ffffff",
+  outMeta: "rgb(255 255 255 / 0.78)",
+  outCard: "rgb(255 255 255 / 0.16)",
+  tick: "#ffd08a",
+  in: "#ffffff",
+  inText: "#15171c",
+  inMeta: "#5d636b",
+  inCard: "#f1f4ee",
+  accent: "#1f6b4e",
+  input: "#ffffff",
+  chip: "rgb(255 255 255 / 0.94)",
+};
+const CAMPUS_NIGHT: Palette = {
+  name: "Campus",
+  dark: true,
+  bg: "#101613",
+  wall: "#7fc5a0",
+  wallAlpha: 0.06,
+  head: "#1a1d20",
+  out: "#1f5f47",
+  outText: "#f1f8f3",
+  outMeta: "rgb(241 248 243 / 0.72)",
+  outCard: "rgb(0 0 0 / 0.22)",
+  tick: "#ffd08a",
+  in: "#22272b",
+  inText: "#f1f3ee",
+  inMeta: "#a3a9a6",
+  inCard: "rgb(255 255 255 / 0.06)",
+  accent: "#6fcf9f",
+  input: "#22272b",
+  chip: "rgb(34 39 43 / 0.94)",
+};
+
 /** "auto" follows the app: Mint by day, Night in dark mode. */
 export function paletteOf(theme: ChatThemeId, appDark: boolean): Palette {
+  if (theme === "auto" && isCampus()) return appDark ? CAMPUS_NIGHT : CAMPUS_DAY;
   if (theme === "auto") return appDark ? PALETTES.night : PALETTES.day;
   return PALETTES[theme];
 }
@@ -486,6 +530,19 @@ const DOODLES = `
 <path d="M86 162v-22l16-4v20M86 162a4 4 0 1 1-4-4M102 156a4 4 0 1 1-4-4"/>
 <circle cx="140" cy="150" r="9"/><path d="M136 150h8M140 146v8"/>
 <path d="M60 64h8M64 60v8M112 62l4 4M116 62l-4 4M10 72h6M44 132l6 2M118 128h6"/>`;
+
+// The same sheet for the campus look: college block, auto, kite, chai glass, samosa, bat and ball, tray.
+const CAMPUS_DOODLES = `
+<path d="M12 50V26h34v24zM8 26l21-13 21 13M26 50V38h7v12M18 32h4M36 32h4"/>
+<path d="M78 46c1-16 7-20 20-20h12c7 0 10 7 13 15v5zM92 26v15h-13M100 26v15h14"/><circle cx="88" cy="47" r="4"/><circle cx="115" cy="47" r="4"/>
+<path d="M146 14l13 16-13 18-11-18zM146 14v34M135 30h24M146 48c-6 5 4 8-2 13"/>
+<path d="M16 88h22l-4 27H20zM18 97h18M23 82c-3-4 3-6 0-10M31 82c-3-4 3-6 0-10"/>
+<path d="M72 114c4-15 11-25 17-30 7 5 14 15 18 30-9 6-26 6-35 0zM80 108c6 3 12 3 18 0"/>
+<path d="M134 112l20-26 6 5-20 26zM156 84l6-8"/><circle cx="130" cy="98" r="4"/>
+<circle cx="29" cy="149" r="15"/><path d="M29 134v30M29 149h15"/>
+<path d="M78 142h28v18H78zM78 148h28M84 154h8M92 142v-5"/>
+<path d="M134 158v-14l10-6 10 6v14zM140 158v-8h8v8"/>
+<path d="M60 66h7M63.500 62.500v7M120 128l3 3M123 128l-3 3M6 128h5"/>`;
 
 function svgUrl(body: string, size: number, color: string, alpha: number): string {
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 ${size} ${size}' fill='none' stroke='${color}' stroke-opacity='${alpha}' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'>${body}</svg>`;
@@ -522,7 +579,7 @@ function wallpaperOf(look: ChatLook, p: Palette, picture: string | null): { imag
       if (!picture) return { image: "none", size: "auto" };
       return { image: `linear-gradient(rgb(0 0 0 / ${look.dim}), rgb(0 0 0 / ${look.dim})), url("${picture}")`, size: "cover" };
     default:
-      return { image: svgUrl(DOODLES, 170, p.wall, a * 1.7), size: "170px 170px" };
+      return { image: svgUrl(isCampus() ? CAMPUS_DOODLES : DOODLES, 170, p.wall, a * 1.7), size: "170px 170px" };
   }
 }
 

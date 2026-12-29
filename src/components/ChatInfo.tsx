@@ -14,6 +14,8 @@ import { QrCode } from "./QrCode";
 import { useBackClose } from "@/lib/backClose";
 import { cropPhoto } from "./PhotoCropper";
 import { FriendsOf } from "./FriendsOf";
+import { useCampus } from "@/lib/campus/flag";
+import { PhotoScene } from "./campus/Welcome";
 
 /** A photo, full screen — tap anywhere to close (like WhatsApp's profile view). */
 export function PhotoViewer({
@@ -87,6 +89,7 @@ export function ChatInfo({
   onLeft: () => void;
 }) {
   const toast = useToast();
+  const campus = useCampus();
   const pref = useLiveQuery(() => db.chatReads.get(thread), [thread]);
   const friend = useLiveQuery(() => (friendId ? db.friends.get(friendId) : undefined), [friendId]);
   const files = useLiveQuery(
@@ -169,9 +172,34 @@ export function ChatInfo({
 
   const row = "flex w-full items-center gap-3.5 px-4 py-3.5 text-left text-[15px] font-semibold active:bg-surface-2/70";
 
+  const picture = (
+    <div className="relative">
+      <button onClick={() => setViewing(true)} aria-label="View photo" className="rounded-full">
+        {avatar || !group ? (
+          <Avatar name={title} avatar={avatar ?? undefined} size={116} />
+        ) : (
+          <span className="grid size-[116px] place-items-center rounded-full bg-mess-soft text-[54px]">{group?.emoji ?? title.charAt(0)}</span>
+        )}
+      </button>
+      {isOwner && (
+        <>
+          <input ref={photo} type="file" accept="image/*" className="hidden" onChange={(e) => { void savePhoto(e.target.files?.[0]); e.target.value = ""; }} />
+          <button
+            onClick={() => photo.current?.click()}
+            disabled={busy}
+            aria-label="Change group photo"
+            className="absolute right-0 bottom-0 grid size-10 place-items-center rounded-full bg-[#d9772b] text-white ring-4 ring-bg disabled:opacity-60"
+          >
+            <Camera size={18} />
+          </button>
+        </>
+      )}
+    </div>
+  );
+
   return (
     <div className="paper-page fixed inset-0 z-[60] flex flex-col [animation:sheet-in_220ms_cubic-bezier(.2,.9,.3,1)]" role="dialog" aria-label={`${title} info`}>
-      <header className="glass-bar flex items-center gap-1.5 px-1.5 pt-[max(0.4rem,var(--sat))] pb-1.5">
+      <header className={campus ? "cp-info-bar" : "glass-bar flex items-center gap-1.5 px-1.5 pt-[max(0.4rem,var(--sat))] pb-1.5"}>
         <button onClick={onClose} aria-label="Back" className="grid size-11 place-items-center rounded-full active:bg-surface-2">
           <ArrowLeft size={23} />
         </button>
@@ -184,29 +212,9 @@ export function ChatInfo({
       </header>
 
       <div className="flex-1 overflow-y-auto overscroll-contain pb-10">
-        <div className="flex flex-col items-center px-4 pt-5 pb-4">
-          <div className="relative">
-            <button onClick={() => setViewing(true)} aria-label="View photo" className="rounded-full">
-              {avatar || !group ? (
-                <Avatar name={title} avatar={avatar ?? undefined} size={116} />
-              ) : (
-                <span className="grid size-[116px] place-items-center rounded-full bg-mess-soft text-[54px]">{group?.emoji ?? title.charAt(0)}</span>
-              )}
-            </button>
-            {isOwner && (
-              <>
-                <input ref={photo} type="file" accept="image/*" className="hidden" onChange={(e) => { void savePhoto(e.target.files?.[0]); e.target.value = ""; }} />
-                <button
-                  onClick={() => photo.current?.click()}
-                  disabled={busy}
-                  aria-label="Change group photo"
-                  className="absolute right-0 bottom-0 grid size-10 place-items-center rounded-full bg-[#d9772b] text-white ring-4 ring-bg disabled:opacity-60"
-                >
-                  <Camera size={18} />
-                </button>
-              </>
-            )}
-          </div>
+        {campus && <PhotoScene>{picture}</PhotoScene>}
+        <div className={campus ? "cp-sheet flex flex-col items-center px-4 pb-4" : "flex flex-col items-center px-4 pt-5 pb-4"}>
+          {!campus && picture}
 
           {editing ? (
             <div className="mt-4 w-full space-y-2.5">

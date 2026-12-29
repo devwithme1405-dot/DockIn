@@ -112,7 +112,7 @@ export function CampusClasses({
             <span
               key={d.id}
               className="absolute -translate-x-1/2 truncate rounded-md bg-white px-0.5 text-center text-[clamp(9.5px,3vw,12px)] leading-[18px] tracking-[-0.02em] font-bold text-[#15171c]"
-              style={{ left: `${((55 + i * 90) / 390) * 100}%`, top: "34%", width: "17%" }}
+              style={{ left: `${((55 + i * 90) / 390) * 100}%`, top: `${(66 / H_HALL) * 100}%`, width: "17%" }}
             >
               {d.room || clock(d.a)}
             </span>

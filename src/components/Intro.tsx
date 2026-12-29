@@ -17,6 +17,8 @@ import {
   Zap,
 } from "lucide-react";
 import { cx } from "./ui";
+import { useCampus } from "@/lib/campus/flag";
+import { CampusIntro } from "./campus/Welcome";
 
 /** Tile colours [from, to] and the row's soft tint. */
 const TINT = {
@@ -74,6 +76,11 @@ function LeatherCorners() {
  * Swipe or tap; Skip goes straight to signing in.
  */
 export function IntroSlides({ onDone }: { onDone: () => void }) {
+  const campus = useCampus();
+  return campus ? <CampusIntro onDone={onDone} /> : <ClassicSlides onDone={onDone} />;
+}
+
+function ClassicSlides({ onDone }: { onDone: () => void }) {
   const [i, setI] = useState(0);
   const start = useRef<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState(0);

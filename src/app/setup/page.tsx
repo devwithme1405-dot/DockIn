@@ -56,6 +56,8 @@ export default function SetupPage() {
     <div className="intro-paper fixed inset-0 z-40 overflow-y-auto overscroll-contain">
       <div className="mx-auto w-full max-w-md pb-[calc(7.5rem+var(--sab))]">
         <HeroBand
+          place="hall"
+          ready={[done, steps.length]}
           title={all ? "You're all set!" : "Almost there!"}
           sub={all ? "Attendance and assignments now come in by themselves." : "Connect your college once — DockIn fills itself in after that."}
         >

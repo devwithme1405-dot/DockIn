@@ -170,11 +170,11 @@ export const stickerArt = (i: number) => `<g stroke="#fff" stroke-width="9" stro
 
 // ---------- indoors ----------
 
-export const H_HALL = 200;
+export const H_HALL = 224;
 /** The corridor: up to four doors, the open one is the class that is on. */
 export function hallArt(t: number, doors: { color: string; open: boolean; past: boolean }[], me: string, at: number): string {
   const list = doors.length ? doors : Array.from({ length: 4 }, () => ({ color: "var(--sc-door-off)", open: false, past: true }));
-  return `<path d="M-60 0h510v200H-60z" fill="var(--sc-hall)"/><path d="M-60 126h510v44H-60z" fill="var(--sc-hall-2)"/><path d="M-60 168h510v34H-60z" fill="var(--sc-floor)"/><path d="M-60 168h510v5H-60z" fill="#0002"/><path d="M-60 186h510" stroke="#0001" stroke-width="2"/>${list
+  return `<path d="M-60-300h510v500H-60z" fill="var(--sc-hall)"/><path d="M-60 126h510v44H-60z" fill="var(--sc-hall-2)"/><path d="M-60 168h510v90H-60z" fill="var(--sc-floor)"/><path d="M-60 168h510v5H-60z" fill="#0002"/><path d="M-60 186h510" stroke="#0001" stroke-width="2"/>${list
     .map((d, i) => {
       const x = 20 + i * 90;
       return `<path d="M${x - 4} 168V58h78v110z" fill="var(--sc-frame)"/><path d="M${x} 168V62h70v106z" fill="${d.open ? "#fff2ae" : d.past ? "var(--sc-door-off)" : d.color}"/>${
@@ -219,11 +219,11 @@ export function deskArt(t: number, left: number): string {
 }
 
 export const H_LAWN = 330;
-/** The lawn and the block behind it. People are placed on top by React. */
-export function lawnArt(t: number): string {
+/** The lawn and (unless `block` is off) the building behind it. People are placed on top by React. */
+export function lawnArt(t: number, block = true): string {
   const s = skyAt(t);
   const win = (x: number) => `<rect x="${x}" y="54" width="42" height="46" rx="7" fill="${s.night ? "#3a4a5c" : "#bfe0f2"}" stroke="#fff" stroke-width="4"/>`;
-  return `${orb(t, s, 60, 330, 60, 60)}<path d="M-60 146c40-22 130-14 180-24s90-12 140 0 90 2 190 10v60H-60z" fill="${s.far}" opacity=".5"/><path d="M14 36h216v150H14z" fill="${s.wall}"/><path d="M8 30h228v10H8z" fill="#c9502f"/><path d="M158 40h72v146h-72z" fill="#0000000f"/>${[25, 75, 125, 175].map(win).join("")}<path d="M-60 184c130-20 380-20 510 0v300H-60z" fill="${s.ground}"/>${tree(318, 212, 2.05, s)}${tree(374, 204, 0.9, s)}<ellipse cx="196" cy="280" rx="180" ry="34" fill="${s.groundDark}" opacity=".55"/>`;
+  return `${orb(t, s, 60, 330, 60, 60)}<path d="M-60 146c40-22 130-14 180-24s90-12 140 0 90 2 190 10v60H-60z" fill="${s.far}" opacity=".5"/>${block ? `<path d="M14 36h216v150H14z" fill="${s.wall}"/><path d="M8 30h228v10H8z" fill="#c9502f"/><path d="M158 40h72v146h-72z" fill="#0000000f"/>${[25, 75, 125, 175].map(win).join("")}` : ""}<path d="M-60 184c130-20 380-20 510 0v300H-60z" fill="${s.ground}"/>${tree(318, 212, 2.05, s)}${tree(374, 204, 0.9, s)}<ellipse cx="196" cy="280" rx="180" ry="34" fill="${s.groundDark}" opacity=".55"/>`;
 }
 
 export const H_GATE = 180;

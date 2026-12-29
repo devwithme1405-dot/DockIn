@@ -81,6 +81,7 @@ import { cleanReminders, describeReminder } from "@/lib/taskReminders";
 import { ChatInfo, PhotoViewer } from "./ChatInfo";
 import { Bone } from "./Skeleton";
 import { chatVars, useChatLook, useChatPhoto } from "@/lib/chatLook";
+import { isCampus } from "@/lib/campus/flag";
 import { ChatLookSheet } from "./ChatLook";
 import { ComparePanel } from "./ComparePanel";
 import { setOpenChat } from "@/lib/native";
@@ -539,7 +540,7 @@ export function ChatView({
         {msgs && rows.length === 0 && (
           <div className="mx-auto mt-10 max-w-[17rem] text-center">
             <p className="chat-chip inline-block rounded-2xl px-4 py-3 text-[13.5px] leading-snug">
-              {find ? "No messages match." : view !== "chat" ? `No ${view} here yet. Send one with the + button.` : isGroup ? "This is the start of the group. Say hi 👋" : `This is the start of your chat with ${title}. Say hi 👋`}
+              {find ? "No messages match." : view !== "chat" ? `No ${view} here yet. Send one with the + button.` : isGroup ? `This is the start of the group. Say hi${isCampus() ? "" : " 👋"}` : `This is the start of your chat with ${title}. Say hi${isCampus() ? "" : " 👋"}`}
             </p>
           </div>
         )}

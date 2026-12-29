@@ -118,7 +118,7 @@ export default function OnboardingPage() {
 
         {step === 2 && (
           <div key="about" className="step-in flex flex-1 flex-col">
-            <HeroBand step={2} of={2} onBack={() => setStep(1)} title={first ? `Hi ${first}!` : "Almost done!"} sub="Two quick things — you can change both later.">
+            <HeroBand place="lawn" step={2} of={2} onBack={() => setStep(1)} title={first ? `Hi ${first}!` : "Almost done!"} sub="Two quick things — you can change both later.">
               <span className="anim-pop mx-auto mb-2 grid size-16 place-items-center rounded-full bg-[#fff4e6] text-[28px] font-extrabold text-[#8a4520] shadow-[0_4px_0_rgb(60_20_5/0.35)]">
                 {first ? <span key={first[0]} className="anim-pop">{first[0].toUpperCase()}</span> : <span className="hero-wave">👋</span>}
               </span>

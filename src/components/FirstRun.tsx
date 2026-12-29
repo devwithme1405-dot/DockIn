@@ -4,6 +4,8 @@ import "@fontsource/kalam/latin-700.css";
 import type { ReactNode } from "react";
 import { ArrowLeft, BarChart3, BookOpen, CalendarDays, UtensilsCrossed, Users } from "lucide-react";
 import { cx } from "./ui";
+import { useCampus } from "@/lib/campus/flag";
+import { CampusBand, type Place } from "./campus/Welcome";
 
 /**
  * The top of every first-run screen after the welcome slides: a leather band
@@ -17,6 +19,8 @@ export function HeroBand({
   title,
   sub,
   children,
+  place = "gate",
+  ready,
 }: {
   step?: number;
   of?: number;
@@ -24,7 +28,13 @@ export function HeroBand({
   title: ReactNode;
   sub?: ReactNode;
   children?: ReactNode;
+  /** Where on campus this screen is (the campus look). */
+  place?: Place;
+  /** [done, out of], for a screen that counts things instead of steps (the campus look). */
+  ready?: [number, number];
 }) {
+  const campus = useCampus();
+  if (campus) return <CampusBand step={ready ? ready[0] : step} of={ready ? ready[1] : of} onBack={onBack} title={title} sub={sub} place={place} />;
   return (
     <div className="hero-band relative overflow-hidden rounded-b-[36px] px-5 pt-[max(0.75rem,calc(var(--sat)+0.5rem))] pb-14 text-[#fff4e6]">
       {/* drifting icons */}

@@ -104,7 +104,7 @@ const problems = [];
 let ok = 0;
 const browser = await chromium.launch(EXE ? { executablePath: EXE } : {});
 
-async function open({ scene, width, theme, ui = "campus", channel = "preview" }) {
+async function open({ scene, width, theme, ui = "campus", channel = "preview", fresh = false }) {
   const sc = SCENES[scene];
   const today = sc.at.slice(0, 10);
   const hm = sc.at.slice(11, 16);
@@ -145,9 +145,11 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview" })
   });
   const camu = sc.bare ? { connected: false } : { ...college(sc.start, { d: sc.until ?? today }, sc.posted, sc.until ? "23:59" : hm), syncedAt: now, historyAt: now };
   await page.addInitScript(
-    ({ camu, ref, session, ui, channel }) => {
-      localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session));
-      localStorage.setItem("dockin-setup-v1", "1");
+    ({ camu, ref, session, ui, channel, fresh }) => {
+      if (!fresh) {
+        localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session));
+        localStorage.setItem("dockin-setup-v1", "1");
+      }
       if (ui && !localStorage.getItem("dockin-ui")) localStorage.setItem("dockin-ui", ui);
       const calls = [];
       window.__calls = calls;
@@ -174,10 +176,17 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview" })
         nativeCallback: () => "1",
       };
     },
-    { camu, ref: REF, session, ui, channel },
+    { camu, ref: REF, session, ui, channel, fresh },
   );
   await page.goto(`${BASE}/onboarding`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1200);
+  if (fresh) {
+    // The phone says "preview" once and it is remembered: the next open paints the new look.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(1200);
+    page.setDefaultTimeout(5000);
+    return { ctx, page, sent };
+  }
   await page.evaluate(
     async ({ theme, today, bare, past, now }) => {
       const add = (s, n) => {
@@ -389,6 +398,76 @@ async function flows(page, tag, scene, sent) {
     await page.getByRole("dialog", { name: "Outpass" }).getByRole("button", { name: "Back" }).click();
   }, page);
 }
+
+// The screens inside the pages: chat, contact and group info, compare, friends, QR.
+for (const theme of THEMES)
+  for (const width of WIDTHS) {
+    if (ONLY && !ONLY.includes("inner")) continue;
+    const { ctx, page } = await open({ scene: "mid", width, theme });
+    const tag = `inner-${theme}-${width}`;
+    const vis = (role, name, exact = false) => page.getByRole(role, { name, exact }).filter({ visible: true }).first();
+    const shot = async (n) => {
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: `${SHOTS}/${tag}-${n}.png` });
+    };
+    const home = async () => {
+      await page.goto(`${BASE}/circle`, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(1800);
+    };
+    await home();
+    await step(`${tag} chat sends, and its info page opens and closes`, async () => {
+      await vis("button", /^Yash/).click();
+      await shot("chat-empty");
+      await page.getByLabel("Message", { exact: true }).fill("Kal DBMS lab hai?");
+      await page.getByLabel("Send").click();
+      await page.getByRole("dialog").getByText("Kal DBMS lab hai?").waitFor();
+      await shot("chat");
+      await page.getByRole("button", { name: "Yash Rajput info" }).click();
+      const info = page.getByRole("dialog", { name: "Yash Rajput info" });
+      for (const t of ["Files & documents", "Mute notifications", "Pin chat", "Clear chat", "Remove friend", "Block Yash Rajput"]) await info.getByText(t).waitFor();
+      await shot("contact");
+      await info.getByRole("button", { name: "Back", exact: true }).click();
+      await info.waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Chat menu" }).click();
+      await shot("chat-menu");
+    }, page);
+    for (const [n, name] of [["compare", /Compare with friends/], ["friends", "Friends"], ["newgroup", "New group"], ["qr", "My QR"], ["add", "Add friend"]])
+      await step(`${tag} ${n}`, async () => {
+        await home();
+        if (n === "friends") await page.locator("button", { hasText: /^Friends$/ }).filter({ visible: true }).last().click();
+        else await vis("button", name).click();
+        await shot(n);
+      }, page);
+    await ctx.close();
+
+    const f = await open({ scene: "bare", width, theme, fresh: true });
+    const fv = (role, name) => f.page.getByRole(role, { name }).filter({ visible: true }).first();
+    const fs = async (n) => {
+      await f.page.waitForTimeout(700);
+      await f.page.screenshot({ path: `${SHOTS}/${tag}-${n}.png` });
+    };
+    await step(`${tag} welcome, sign in, name, setup`, async () => {
+      await fs("w1");
+      await fv("button", "Get started").click();
+      await fs("w2");
+      await fv("button", "Next").click();
+      await fs("w3");
+      await fv("button", "Let's go").click();
+      await fs("signin");
+      await fv("tab", "Create account").click();
+      await fs("signup");
+      await fv("button", /Skip for now/).click();
+      await f.page.getByPlaceholder("Type your name here").fill("Aarav");
+      await fv("button", "80%").click();
+      await fs("name");
+      await fv("button", "Let's go").click();
+      await f.page.getByText(/Skip the rest for now|Start using DockIn/).waitFor({ timeout: 8000 });
+      await fs("setup");
+      await f.page.getByText(/Skip the rest for now|Start using DockIn/).click();
+      await f.page.locator(".cp-dock").waitFor({ timeout: 8000 });
+    }, f.page);
+    await f.ctx.close();
+  }
 
 // Off means off: a stable phone never gets it, even with the switch left on, and
 // a preview phone keeps the everyday look until its owner turns the new one on.
