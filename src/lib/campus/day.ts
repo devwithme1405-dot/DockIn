@@ -36,27 +36,6 @@ export function joinLabs(list: DayClassInfo[]): DayClassInfo[] {
 
 const GATE_CLOSES = 19 * 60;
 
-// ---------- the day, in order ----------
-
-export interface DayItem {
-  id: string;
-  kind: "class" | "meal";
-  title: string;
-  /** Room, or what is on the plate. */
-  sub: string;
-  from: number;
-  to: number;
-  status?: DayClassInfo["status"];
-}
-
-/** Classes and meals of a day as one list. */
-export function dayItems(list: DayClassInfo[], meals: MealNow[]): DayItem[] {
-  return [
-    ...joinLabs(list).map((c, i): DayItem => ({ id: `c${i}`, kind: "class", title: c.name, sub: c.room, from: c.from, to: c.to, status: c.status })),
-    ...meals.map((m): DayItem => ({ id: `m-${m.name}`, kind: "meal", title: m.name, sub: m.dishes.slice(0, 3).join(", "), from: m.from, to: m.to })),
-  ].sort((a, b) => a.from - b.from || a.to - b.to);
-}
-
 // ---------- the one thing that matters now ----------
 
 export type Go = "timetable" | "mess" | "friends" | "outpass" | "tasks" | "attendance" | "connect";

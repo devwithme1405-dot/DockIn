@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Bell, CalendarDays, Check, ChevronRight, ClipboardList, DoorOpen, GraduationCap, ListTodo, MessageCircle, QrCode, ShieldCheck, TriangleAlert, Utensils, X } from "lucide-react";
+import { Bell, CalendarDays, Check, ClipboardList, DoorOpen, ListTodo, MessageCircle, Plus, QrCode, ShieldCheck, X } from "lucide-react";
 import { AnnouncementBar } from "@/components/AccountNotices";
 import { CamuStatus, ConnectCamu } from "@/components/College";
 import { OfflineCard } from "@/components/Offline";
@@ -10,41 +10,28 @@ import { OutpassEntry } from "@/components/v3/OutpassEntry";
 import { WebNotify } from "@/components/WebNotify";
 import { WhatsNew } from "@/components/WhatsNew";
 import { openWebCamu } from "@/components/camu/WebCamu";
-import { Avatar, cx } from "@/components/ui";
+import { Avatar, cx, useToast } from "@/components/ui";
 import { classesOn, cleanName, type AttendanceData, type ViewSession } from "@/lib/college";
-import { clock, dayItems, moment, type DayClassInfo, type Go } from "@/lib/campus/day";
+import { clock, joinLabs, moment, type DayClassInfo, type Go } from "@/lib/campus/day";
 import { outlook, outlookLine } from "@/lib/campus/semester";
-import { addDays, fmtDay, fmtTime, toDateStr, toMinutes, weekdayOf } from "@/lib/dates";
-import { MEALS, dayHasFood, menuForDay } from "@/lib/mess";
-import { dishesOf, mealsOf, type MealNow } from "@/lib/meals";
+import { addDays, fmtDay, fmtTime, toMinutes } from "@/lib/dates";
 import { freeNow } from "@/lib/freeNow";
 import { useFriendStats } from "@/lib/friendStats";
 import { useFriends } from "@/lib/hooks";
 import { showMessPass } from "@/lib/messPass";
+import { addTask, setTaskDone } from "@/lib/repo";
+import { dueLabel, parseQuick } from "@/lib/tasks";
 import { goTab } from "@/lib/tabs";
 import { useFlags } from "@/lib/telemetry";
 import { openOutpass } from "@/lib/v3/ui";
 import type { CamuState } from "@/lib/native";
 import type { Profile, Subject, Task } from "@/lib/types";
 import { H2, pctText } from "./bits";
-import { DayRuler, WeekBars } from "./Day";
+import { WeekBars } from "./Day";
+import { PassSheet, usePassSvg } from "./MessPass";
 import { H_SKYLINE, skylineArt } from "./art";
 import { Art, SceneBar, skyVars, useMinute } from "./Scene";
 import type { Sem } from "./useSem";
-
-/** The mess day: Camu's own timings, else the week the student typed. */
-export function useMeals(camu: CamuState | null, profile: Profile | undefined): MealNow[] {
-  const meals = camu?.cafeteria?.meals;
-  const wd = weekdayOf(toDateStr());
-  return useMemo(() => {
-    const real = mealsOf(meals);
-    if (real.length) return real;
-    const day = menuForDay(profile?.messMenu, wd);
-    if (!dayHasFood(day)) return [];
-    const till: Record<string, number> = { breakfast: 570, lunch: 870, snacks: 1080, dinner: 1290 };
-    return MEALS.filter((m) => day[m.key]).map((m) => ({ name: m.label, from: toMinutes(m.from), to: till[m.key], dishes: dishesOf([day[m.key] as string]) }));
-  }, [meals, profile?.messMenu, wd]);
-}
 
 const ICON: Record<Go, typeof Bell> = { timetable: CalendarDays, mess: QrCode, friends: MessageCircle, outpass: DoorOpen, tasks: ListTodo, attendance: ClipboardList, connect: ShieldCheck };
 
@@ -86,7 +73,7 @@ export function CampusToday({
 }) {
   const t = useMinute();
   const flags = useFlags();
-  const meals = useMeals(camu, profile);
+  const toast = useToast();
   const friends = useFriends();
   const stats = useFriendStats();
 
@@ -106,7 +93,7 @@ export function CampusToday({
       }),
     [classes, subjects],
   );
-  const items = useMemo(() => dayItems(day, meals), [day, meals]);
+  const list = useMemo(() => joinLabs(day), [day]);
 
   // Who shares their day and has no class this minute.
   const free = useMemo(() => {
@@ -129,7 +116,7 @@ export function CampusToday({
     t,
     name,
     classes: day,
-    meals,
+    meals: [],
     free,
     holiday,
     semOver: sem?.phase === "over" || !!sem?.soon,
@@ -167,9 +154,6 @@ export function CampusToday({
       </Link>
     </>
   );
-  const overdue = tasks.filter((x) => x.dueDate && x.dueDate < today).length;
-  const dueN = tasks.filter((x) => x.dueDate === today).length;
-
   const target = profile.target ?? 75;
   const zero = !!sem?.stale;
   const running = !zero && sem?.phase === "live";
@@ -178,18 +162,18 @@ export function CampusToday({
   const pct = o.pct;
   const line = pct === null ? (sem?.soon ? `Starts ${fmtDay(sem.soon)}, counting from zero` : "Counts from your first marked class") : outlookLine(o, target, sem?.phase);
 
-  const nClass = items.filter((x) => x.kind === "class").length;
-  const ends = items.reduce((x, i) => (i.kind === "class" ? Math.max(x, i.to) : x), 0);
-  // What is on and what is still to come; the rest of the day is one tap away.
-  const ahead = items.filter((x) => x.to > t);
-  const rows = (ahead.length ? ahead : items).slice(0, 5);
-  const needs: { key: string; icon: typeof Bell; tone: string; title: string; sub: string; href: string }[] = [];
-  if (exam && examDays !== null && examDays <= 14)
-    needs.push({ key: "exam", icon: GraduationCap, tone: "text-run bg-run-soft", title: exam.title, sub: `Exam ${examDays === 0 ? "today" : examDays === 1 ? "tomorrow" : `in ${examDays} days`}${exam.room ? `, ${exam.room}` : ""}`, href: "/tasks" });
-  if (overdue || dueN)
-    needs.push({ key: "due", icon: ListTodo, tone: "text-danger bg-danger-soft", title: [overdue && `${overdue} overdue`, dueN && `${dueN} due today`].filter(Boolean).join(", "), sub: (tasks.find((x) => x.dueDate && x.dueDate <= today)?.title ?? "Tasks"), href: "/tasks" });
-  if (low.length)
-    needs.push({ key: "low", icon: TriangleAlert, tone: "text-warn bg-warn-soft", title: low.length === 1 ? `${low[0].subject.name} is below ${target}%` : `${low.length} subjects below ${target}%`, sub: low.length === 1 ? pctText((low[0].summary.attended / low[0].summary.total) * 100, target) : low.map((x) => x.subject.code || x.subject.name).slice(0, 3).join(", "), href: "/attendance" });
+  const ends = list.reduce((x, c) => Math.max(x, c.to), 0);
+  const [pass, setPass] = useState(false);
+  const svg = usePassSvg((camu?.cafeteria?.qr || profile.messQr || "").trim());
+  const [quick, setQuick] = useState("");
+  const allSubjects = useMemo(() => [...subjects.values()], [subjects]);
+  async function add() {
+    const draft = quick.trim() ? parseQuick(quick, allSubjects, today) : null;
+    if (!draft?.title) return;
+    setQuick("");
+    await addTask(draft);
+    toast.show(`Added: ${draft.title}`);
+  }
 
   return (
     <div>
@@ -240,72 +224,133 @@ export function CampusToday({
 
         <OutpassEntry liveOnly />
 
-        {items.length > 0 && (
-          <section aria-label="Your day">
+        <div className={cx("grid gap-2.5 px-5", flags.outpass ? "grid-cols-2" : "grid-cols-1")}>
+          <button type="button" className="cp-short bg-[#0f4d49] text-white" onClick={() => (svg ? setPass(true) : showMessPass())}>
+            <QrCode size={26} strokeWidth={2.1} />
+            <span>
+              <b>Mess QR</b>
+              <small>{svg ? "Tap to show" : "Add your pass"}</small>
+            </span>
+          </button>
+          {flags.outpass && (
+            <button type="button" className="cp-short bg-[#ffd9bd] text-[#3a1c06]" onClick={() => openOutpass("new")}>
+              <DoorOpen size={26} strokeWidth={2.1} />
+              <span>
+                <b>Outpass</b>
+                <small>Make a new one</small>
+              </span>
+            </button>
+          )}
+        </div>
+
+        {(list.length > 0 || camu || hasSlots) && (
+          <section aria-label="Today's classes">
             <H2
               right={
                 <Link href="/timetable" className="shrink-0 py-1 text-[14.5px] font-semibold text-muted">
-                  Full day
+                  Timetable
                 </Link>
               }
             >
-              {nClass ? `${nClass} ${nClass === 1 ? "class" : "classes"}, done by ${clock(ends)}` : "No classes today"}
+              Today&apos;s classes
             </H2>
-            <DayRuler items={items} t={t} />
-            <ul className="mt-2 px-5">
-              {rows.map((i) => {
-                const now = t >= i.from && t < i.to;
-                return (
-                  <li key={i.id} className="ruled-row">
-                    <button type="button" onClick={() => go(i.kind === "meal" ? "mess" : "timetable")} className="flex w-full items-center gap-3.5 py-3 text-left">
-                      <span className="w-[62px] shrink-0">
-                        <span className="block text-[16px] font-bold tnum">{clock(i.from)}</span>
-                        <span className="block text-[13px] text-muted tnum">{clock(i.to)}</span>
-                      </span>
-                      <span className={cx("w-1 shrink-0 self-stretch rounded-full", now ? "bg-orange" : i.kind === "meal" ? "bg-[var(--mess-soft)]" : "bg-surface-2")} aria-hidden />
-                      <span className="min-w-0 flex-1">
-                        <span className="line-clamp-2 text-[16px] leading-tight font-bold">{i.title}</span>
-                        {i.sub && <span className="mt-0.5 block truncate text-[14px] text-muted">{i.sub}</span>}
-                      </span>
-                      {i.kind === "meal" ? (
-                        <Utensils size={18} className="shrink-0 text-mess" aria-hidden />
-                      ) : i.status === "present" ? (
-                        <Check size={20} strokeWidth={2.8} className="shrink-0 text-safe" aria-label="Present" />
-                      ) : i.status === "absent" ? (
-                        <X size={20} strokeWidth={2.8} className="shrink-0 text-danger" aria-label="Absent" />
-                      ) : now ? (
-                        <span className="shrink-0 text-[14px] font-bold text-accent">Now</span>
-                      ) : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            {list.length ? (
+              <>
+                <p className="mt-0.5 px-5 text-[14.5px] text-muted">
+                  {t >= ends ? "All done for today" : `${list.length} ${list.length === 1 ? "class" : "classes"}, done by ${clock(ends, true)}`}
+                </p>
+                <ul className="mt-1.5 px-5">
+                  {list.map((c, i) => {
+                    const now = t >= c.from && t < c.to;
+                    const past = t >= c.to;
+                    return (
+                      <li key={i} className="ruled-row">
+                        <button type="button" onClick={() => go("timetable")} className="flex w-full items-center gap-3.5 py-3 text-left">
+                          <span className="w-[56px] shrink-0">
+                            <span className={cx("block text-[16px] font-bold tnum", past && "text-muted")}>{clock(c.from)}</span>
+                            <span className="block text-[13px] text-muted tnum">{clock(c.to)}</span>
+                          </span>
+                          <span className={cx("w-1 shrink-0 self-stretch rounded-full", now ? "bg-orange" : past ? "bg-surface-2" : "bg-run")} aria-hidden />
+                          <span className="min-w-0 flex-1">
+                            <span className={cx("line-clamp-2 text-[16px] leading-tight font-bold", past && "text-muted")}>{c.name}</span>
+                            {c.room && <span className="mt-0.5 block truncate text-[14px] text-muted">{c.room}</span>}
+                          </span>
+                          {c.status === "present" ? (
+                            <Check size={20} strokeWidth={2.8} className="shrink-0 text-safe" aria-label="Present" />
+                          ) : c.status === "absent" ? (
+                            <X size={20} strokeWidth={2.8} className="shrink-0 text-danger" aria-label="Absent" />
+                          ) : now ? (
+                            <span className="shrink-0 text-[14px] font-bold text-accent">Now</span>
+                          ) : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            ) : (
+              <p className="mt-0.5 px-5 text-[15px] text-muted">
+                {holiday ? `None. It is ${holiday}` : sem?.soon ? `None. ${sem.name} starts ${fmtDay(sem.soon)}` : tomorrow ? `None. Tomorrow starts at ${clock(tomorrow.from, true)}` : "None today"}
+              </p>
+            )}
           </section>
         )}
         {manual}
 
-        {needs.length > 0 && (
-          <section aria-label="Needs you">
-            <H2>Needs you</H2>
-            <ul className="mt-1 px-5">
-              {needs.map(({ key, icon: I, tone, title, sub, href }) => (
-                <li key={key} className="ruled-row">
-                  <Link href={href} className="flex items-center gap-3.5 py-3">
-                    <span className={cx("grid size-11 shrink-0 place-items-center rounded-2xl", tone)}>
-                      <I size={20} strokeWidth={2.2} />
+        <section aria-label="To-dos">
+          <H2
+            right={
+              <Link href="/tasks" className="shrink-0 py-1 text-[14.5px] font-semibold text-muted">
+                {tasks.length > 5 ? `All ${tasks.length}` : "Tasks"}
+              </Link>
+            }
+          >
+            To-dos
+          </H2>
+          <ul className="mt-1 px-5">
+            {tasks.slice(0, 5).map((x) => {
+              const late = !!x.dueDate && x.dueDate < today;
+              return (
+                <li key={x.id} className="ruled-row flex items-center gap-1">
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={false}
+                    aria-label={`Done: ${x.title}`}
+                    onClick={() => {
+                      void setTaskDone(x.id, true);
+                      toast.show(`Done: ${x.title}`, () => void setTaskDone(x.id, false));
+                    }}
+                    className="group -ml-2 grid size-11 shrink-0 place-items-center"
+                  >
+                    <span className="grid size-6 place-items-center rounded-full border-2 border-muted text-transparent group-active:border-safe group-active:bg-safe group-active:text-bg">
+                      <Check size={14} strokeWidth={3.5} />
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[16px] font-bold">{title}</span>
-                      <span className="block truncate text-[14px] text-muted">{sub}</span>
+                  </button>
+                  <Link href="/tasks" className="min-w-0 flex-1 py-3">
+                    <span className="block truncate text-[16px] font-bold">{x.title}</span>
+                    <span className={cx("block truncate text-[14px]", late ? "font-semibold text-danger" : x.dueDate === today ? "font-semibold text-warn" : "text-muted")}>
+                      {x.kind === "exam" ? "Exam, " : ""}
+                      {dueLabel(x, today).replace(" · ", ", ")}
                     </span>
-                    <ChevronRight size={18} className="shrink-0 text-muted" />
                   </Link>
                 </li>
-              ))}
-            </ul>
-          </section>
-        )}
+              );
+            })}
+          </ul>
+          <form
+            className="mx-5 mt-2 flex items-center gap-2 rounded-full bg-card py-1.5 pr-1.5 pl-5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void add();
+            }}
+          >
+            <input value={quick} onChange={(e) => setQuick(e.target.value)} placeholder="Add a to-do, like DBMS quiz friday" aria-label="Add a to-do" enterKeyHint="done" className="h-10 min-w-0 flex-1 bg-transparent text-[15.5px] outline-none placeholder:text-muted" />
+            <button type="submit" disabled={!quick.trim()} aria-label="Add" className="grid size-10 shrink-0 place-items-center rounded-full bg-ink text-on-ink disabled:opacity-30">
+              <Plus size={20} />
+            </button>
+          </form>
+        </section>
 
         <section aria-label="Attendance" className="px-5">
           <Link href="/attendance" className="block rounded-3xl bg-card px-5 py-4">
@@ -316,12 +361,16 @@ export function CampusToday({
               </span>
               <span className={cx("cp-num shrink-0 text-[32px]", pct !== null && (pct + 1e-9 < target ? "text-danger" : "text-safe"))}>{pct === null ? "0%" : pctText(pct, target)}</span>
             </span>
+            {low.length > 0 && (
+              <span className="mt-2 block text-[14.5px] font-semibold text-danger">{low.length === 1 ? `${low[0].subject.name} is below ${target}%` : `${low.length} subjects are below ${target}%`}</span>
+            )}
             {!zero && <WeekBars sessions={data.sessions} today={today} />}
           </Link>
         </section>
         <WebNotify />
         {camu && <CamuStatus camu={camu} />}
       </div>
+      <PassSheet open={pass} onClose={() => setPass(false)} svg={svg} name={profile.name} />
     </div>
   );
 }

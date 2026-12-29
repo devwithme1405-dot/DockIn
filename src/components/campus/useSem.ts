@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { subjectOf, holidayOn, lastPublishedDate, type AttendanceData } from "@/lib/college";
 import { dayClosure } from "@/lib/calendar";
 import { nowHM, toDateStr, weekdayOf } from "@/lib/dates";
 import { appliesOn, saveProfile } from "@/lib/repo";
 import { useEvents, useSlots } from "@/lib/hooks";
-import type { CamuState } from "@/lib/native";
+import { DockIn, isNativeApp, type CamuState, type CamuSubject } from "@/lib/native";
 import type { Profile } from "@/lib/types";
-import { classesLeft, keepSemester, nextTerm, phaseOf, termName, type PastSemester, type Phase, type Term } from "@/lib/campus/semester";
+import { classesLeft, keepSemester, nextTerm, phaseOf, termName, termsBefore, type PastSemester, type Phase, type Term } from "@/lib/campus/semester";
 
 export interface Sem {
   /** The semester today is in. */
@@ -97,4 +97,76 @@ export function useKeepSemester(sem: Sem | null, profile: Profile | undefined): 
     if (next !== (profile.semesters ?? next)) void saveProfile({ semesters: next });
     else if (!profile.semesters && next.length) void saveProfile({ semesters: next });
   }, [done, profile]);
+}
+
+/** What the phone learned from MyCamu's own attendance page (CamuSems.java). */
+interface LearnedSem {
+  sem: string;
+  name: string;
+  /** 1–8; 0 when MyCamu's name for it didn't say. */
+  n: number;
+  present: number;
+  total: number;
+  subjects: CamuSubject[];
+}
+
+/** Those figures, as finished semesters. Anything that can't be placed is left out. */
+export function placeSemesters(raw: string, before: { term: Term; label: string }[]): PastSemester[] {
+  let items: LearnedSem[] = [];
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (Array.isArray(v)) items = v as LearnedSem[];
+  } catch {
+    return [];
+  }
+  return items.flatMap((x) => {
+    const at = before.find((b) => b.label === `Sem ${x.n}`);
+    if (!at || !(x.total > 0) || x.present > x.total) return [];
+    return [
+      {
+        key: at.term.key,
+        label: at.label,
+        present: x.present,
+        total: x.total,
+        last: at.term.end,
+        subjects: (x.subjects ?? []).filter((s) => s.total > 0).map((s) => ({ name: s.name, code: s.code, present: s.present, total: s.total })),
+      },
+    ];
+  });
+}
+
+/** Puts semesters MyCamu told the phone about into the profile, now and whenever another arrives. */
+export function useCamuSemesters(on: boolean, sem: Sem | null, profile: Profile | undefined): void {
+  const today = toDateStr();
+  const [raw, setRaw] = useState("");
+  useEffect(() => {
+    if (!on || !isNativeApp()) return;
+    let gone = false;
+    let off: (() => void) | undefined;
+    const read = () =>
+      void DockIn.camuSemesters()
+        .then((r) => !gone && setRaw(r.items))
+        .catch(() => {});
+    read();
+    void DockIn.addListener("semesters", read)
+      .then((h) => (gone ? void h.remove() : (off = () => void h.remove())))
+      .catch(() => {});
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, [on]);
+  const now = sem?.now;
+  useEffect(() => {
+    if (!raw || !now || !profile) return;
+    let list = profile.semesters ?? [];
+    const was = list;
+    for (const s of placeSemesters(raw, termsBefore(now, { year: profile.year, roll: profile.roll }, today))) {
+      // The one DockIn watched itself has every class behind it: keep that.
+      const had = list.find((x) => x.key === s.key);
+      if (had && !had.typed && had.total >= s.total) continue;
+      list = keepSemester(list, s);
+    }
+    if (list !== was) void saveProfile({ semesters: list });
+  }, [raw, now, profile, today]);
 }

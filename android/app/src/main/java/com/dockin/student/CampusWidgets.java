@@ -38,22 +38,27 @@ final class CampusWidgets {
 
     // ---------------------------------------------------------------- colours
 
-    /** The same palette as src/app/campus.css. */
+    /**
+     * Each widget has a colour of its own, so they are told apart across the
+     * room; the ink is whatever reads on it.
+     */
     static final class Look {
-        final boolean dark;
         final int bg, ink, muted, line, safe, warn, danger, run, orange;
 
-        Look(boolean dark) {
-            this.dark = dark;
-            bg = dark ? 0xFF121417 : 0xFFFFFFFF;
-            ink = dark ? 0xFFF1F3EE : 0xFF15171C;
-            muted = dark ? 0xFFA3A9A6 : 0xFF5D636B;
-            line = dark ? 0xFF2A2E33 : 0xFFE8ECE3;
-            safe = dark ? 0xFF6FCF9F : 0xFF1F7A54;
-            warn = dark ? 0xFFF0BD5D : 0xFF8F5600;
-            danger = dark ? 0xFFFF8D7F : 0xFFBD3427;
-            run = dark ? 0xFF8BBCF0 : 0xFF2467AB;
-            orange = 0xFFFF7A33;
+        private Look(int bg, boolean onDark) {
+            this.bg = bg;
+            ink = onDark ? 0xFFFFFFFF : 0xFF15171C;
+            muted = onDark ? 0xCCFFFFFF : 0xB315171C;
+            line = onDark ? 0x2EFFFFFF : 0x2415171C;
+            safe = onDark ? 0xFF8FE3BA : 0xFF14603F;
+            warn = onDark ? 0xFFFFD27A : 0xFF6B4300;
+            danger = onDark ? 0xFFFFA99E : 0xFFA3230F;
+            run = onDark ? 0xFFFFFFFF : 0xFF2467AB;
+            orange = 0xFFFFA061;
+        }
+
+        static Look of(Context c, JSONObject d, int light, boolean lightIsDeep, int dark) {
+            return Widgets.dark(c, d) ? new Look(dark, true) : new Look(light, lightIsDeep);
         }
 
         int tone(String t) {
@@ -168,12 +173,12 @@ final class CampusWidgets {
             int a = Widgets.minutes(x.optString("from")), b = Widgets.minutes(x.optString("to"));
             pill(k, (a - from) * per, 21, (b - from) * per - 1.5f, 25, 2, b <= now ? fade(l.orange) : l.orange);
         }
-        if (now > from && now < to) pill(k, (now - from) * per - 1.25f, 0, (now - from) * per + 1.25f, 30, 1.25f, l.ink);
+        if (now > from && now < to) pill(k, (now - from) * per - 1.5f, 0, (now - from) * per + 1.5f, 30, 1.5f, 0xFFFFD56B);
         return out;
     }
 
     private static int fade(int color) {
-        return (color & 0x00FFFFFF) | 0x59000000;
+        return (color & 0x00FFFFFF) | 0x66000000;
     }
 
     /** The sky over campus by the minute: the same keys as src/lib/campus/sky.ts (minute, top, low, far). */
@@ -257,19 +262,20 @@ final class CampusWidgets {
     // ---------------------------------------------------------------- attendance
 
     static RemoteViews attendance(Context c, JSONObject d, int w, int h) {
-        Look l = new Look(Widgets.dark(c, d));
-        RemoteViews v = start(c, R.layout.cw_attendance, l.dark ? 0xFF18211D : 0xFFE3EFE6);
-        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/attendance", 101));
         JSONObject a = d.optJSONObject("att");
+        // Green while it is fine, red once it is under the target.
+        boolean low = a != null && "danger".equals(a.optString("tone"));
+        Look l = Look.of(c, d, low ? 0xFF9C2F20 : 0xFF1C6B4A, true, low ? 0xFF4A1D16 : 0xFF123D2B);
+        RemoteViews v = start(c, R.layout.cw_attendance, l.bg);
+        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/attendance", 101));
         double pct = a == null ? 0 : a.optDouble("pct", 0);
         int target = a == null ? 75 : a.optInt("target", 75);
-        int color = a == null ? l.ink : l.tone(a.optString("tone"));
         say(v, R.id.w_label, "Attendance", l.ink);
         say(v, R.id.w_hsub, a == null || w < 130 || (w < 230 && !a.optString("sem").startsWith("Sem")) ? "" : a.optString("sem"), l.muted);
         show(v, R.id.w_head, h >= 100);
-        say(v, R.id.w_big, Math.round(pct) + "%", color);
+        say(v, R.id.w_big, Math.round(pct) + "%", l.ink);
         v.setTextViewTextSize(R.id.w_big, TypedValue.COMPLEX_UNIT_SP, h >= 150 ? 42 : 32);
-        v.setImageViewBitmap(R.id.w_gauge, gauge(c, Math.max(60, w - 32), pct, target, color, l.dark ? 0xFF33403A : 0xFFC9D8CE, l.ink));
+        v.setImageViewBitmap(R.id.w_gauge, gauge(c, Math.max(60, w - 32), pct, target, 0xFFFFFFFF, 0x40FFFFFF, l.orange));
         show(v, R.id.w_gauge, h >= 120);
         v.setInt(R.id.w_sub, "setMaxLines", h < 135 ? 1 : 2);
         say(v, R.id.w_sub, a == null ? "Open DockIn to set this up" : a.optString("line"), l.ink);
@@ -338,7 +344,7 @@ final class CampusWidgets {
     // ---------------------------------------------------------------- today
 
     static RemoteViews today(Context c, JSONObject d, int w, int h) {
-        Look l = new Look(Widgets.dark(c, d));
+        Look l = Look.of(c, d, 0xFF1D4E89, true, 0xFF132F50);
         RemoteViews v = start(c, R.layout.cw_list, l.bg);
         v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/timetable", 103));
         JSONArray all = d.optJSONArray("classes"), mine = new JSONArray(), ahead = new JSONArray();
@@ -381,7 +387,7 @@ final class CampusWidgets {
     // ---------------------------------------------------------------- tasks
 
     static RemoteViews tasks(Context c, JSONObject d, int w, int h) {
-        Look l = new Look(Widgets.dark(c, d));
+        Look l = Look.of(c, d, 0xFFFFD56B, false, 0xFF453610);
         RemoteViews v = start(c, R.layout.cw_list, l.bg);
         v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/tasks", 104));
         show(v, R.id.w_gauge, false);
@@ -417,9 +423,9 @@ final class CampusWidgets {
     // ---------------------------------------------------------------- mess
 
     static RemoteViews mess(Context c, JSONObject d, int w, int h) {
-        Look l = new Look(Widgets.dark(c, d));
-        int warm = l.dark ? 0xFFFFAB70 : 0xFFA3450A;
-        RemoteViews v = start(c, R.layout.cw_mess, l.dark ? 0xFF33261C : 0xFFFFEBDB);
+        Look l = Look.of(c, d, 0xFFFF9B5E, false, 0xFF55290F);
+        int warm = l.ink;
+        RemoteViews v = start(c, R.layout.cw_mess, l.bg);
         v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/cafeteria", 105));
         JSONObject mess = d.optJSONObject("mess");
         JSONArray meals = mess == null || !Widgets.today().equals(mess.optString("date")) ? null : mess.optJSONArray("meals");
@@ -460,24 +466,26 @@ final class CampusWidgets {
     // ---------------------------------------------------------------- mess pass
 
     static RemoteViews messPass(Context c, JSONObject d, int w, int h) {
-        RemoteViews v = start(c, R.layout.cw_pass, Widgets.dark(c, d) ? 0xFF123D3A : 0xFF0F4D49);
+        // Wide: the QR keeps to its corner and the words stand beside it.
+        boolean wide = w >= 230;
+        RemoteViews v = start(c, wide ? R.layout.cw_pass_wide : R.layout.cw_pass, Widgets.dark(c, d) ? 0xFF123D3A : 0xFF0F4D49);
         Intent open = new Intent(c, PassActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(c, 106, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         Bitmap qr = d.isNull("pass") ? null : Widgets.image(d.optString("pass"));
         show(v, R.id.w_qr, qr != null);
         if (qr != null) {
-            int side = Math.round(150 * Widgets.density(c));
+            int side = Math.round(120 * Widgets.density(c));
             v.setImageViewBitmap(R.id.w_qr, Bitmap.createScaledBitmap(qr, side, side, false));
         }
-        say(v, R.id.w_empty, qr == null ? "Open Mess in DockIn once to add your pass" : "", 0xFFFFFFFF);
-        say(v, R.id.w_label, h >= 120 && qr != null ? "Mess pass" : "", 0xFFFFFFFF);
+        say(v, R.id.w_empty, qr == null ? "Open Mess in DockIn once to add your pass" : wide ? "Tap to show it at the counter" : "", wide && qr != null ? 0xFFC5DEDB : 0xFFFFFFFF);
+        say(v, R.id.w_label, wide || (h >= 120 && qr != null) ? "Mess pass" : "", 0xFFFFFFFF);
         return v;
     }
 
     // ---------------------------------------------------------------- friends
 
     static RemoteViews friends(Context c, JSONObject d, int w, int h) {
-        Look l = new Look(Widgets.dark(c, d));
+        Look l = Look.of(c, d, 0xFFFFC2CC, false, 0xFF4A1F2A);
         RemoteViews v = start(c, R.layout.cw_list, l.bg);
         v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/circle", 107));
         show(v, R.id.w_gauge, false);
@@ -487,7 +495,7 @@ final class CampusWidgets {
         say(v, R.id.w_label, "Friends", l.ink);
         // Who is free is worked out in the app; an old answer is worse than none.
         String free = f == null || Math.abs(System.currentTimeMillis() - d.optLong("at")) > 45 * 60_000L ? "" : f.optString("free", "");
-        say(v, R.id.w_hsub, unread > 0 ? unread + " unread" : "", l.safe);
+        say(v, R.id.w_hsub, unread > 0 ? unread + " unread" : "", l.danger);
         boolean showFree = !free.isEmpty() && h >= 130;
         int fit = Math.max(1, Math.min(3, (h - 32 - 22 - (showFree ? 22 : 0)) / 46));
         int n = 0;
@@ -499,14 +507,14 @@ final class CampusWidgets {
             RemoteViews r = new RemoteViews(c.getPackageName(), R.layout.cw_chat);
             r.setImageViewBitmap(R.id.w_ring, Widgets.avatar(c, k.optString("name"), k.isNull("photo") ? null : k.optString("photo", null)));
             say(r, R.id.w_name, k.optString("name"), l.ink);
-            say(r, R.id.w_when, w < 230 ? "" : Widgets.ago(k.optLong("at")).toUpperCase(Locale.ROOT).replace("YESTERDAY", "Yesterday"), un > 0 ? l.safe : l.muted);
+            say(r, R.id.w_when, w < 230 ? "" : Widgets.ago(k.optLong("at")).toUpperCase(Locale.ROOT).replace("YESTERDAY", "Yesterday"), un > 0 ? l.ink : l.muted);
             say(r, R.id.w_items, k.optString("last"), un > 0 ? l.ink : l.muted);
             Widgets.text(r, R.id.w_chip, un > 0 ? (un > 99 ? "99+" : String.valueOf(un)) : null);
             r.setOnClickPendingIntent(R.id.w_row, Widgets.open(c, "/circle?chat=" + android.net.Uri.encode(k.optString("thread")), 170 + n));
             v.addView(R.id.w_rows, r);
             n++;
         }
-        say(v, R.id.w_empty, n == 0 ? (f == null ? "Sign in to Friends in DockIn" : "No chats yet") : showFree ? free : "", n == 0 ? l.muted : l.safe);
+        say(v, R.id.w_empty, n == 0 ? (f == null ? "Sign in to Friends in DockIn" : "No chats yet") : showFree ? free : "", n == 0 ? l.muted : l.ink);
         return v;
     }
 }

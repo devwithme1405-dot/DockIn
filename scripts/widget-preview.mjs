@@ -110,7 +110,7 @@ const cut = await page.evaluate(
           i.src = v;
           Object.assign(i.style, { width: "100%", height: "100%", objectFit: e.dataset.fit === "fitXY" ? "fill" : "contain", display: "block" });
           if (e.dataset.id === "w_bg") e.style.background = "none";
-          if (e.dataset.id === "w_qr") Object.assign(e.style, { width: "auto", aspectRatio: "1", maxWidth: "100%" });
+          if (e.dataset.id === "w_qr" && !/px/.test(e.style.width)) Object.assign(e.style, { width: "auto", aspectRatio: "1", maxWidth: "100%" });
           e.replaceChildren(i);
         } else bad.push(`unknown ${op}`);
       }

@@ -65,6 +65,7 @@ final class Camu {
     static void forget(Context c) {
         Vault.remove(c, V_COOKIE);
         prefs(c).edit().remove(K_IDS).apply();
+        CamuSems.forget(c);
     }
 
     static JSONObject ids(Context c) {
@@ -80,7 +81,11 @@ final class Camu {
 
     /** Overall and per-subject attendance, exactly as Camu's attendance page shows it. */
     static JSONObject attendance(Context c) throws IOException, Expired, JSONException {
-        JSONObject id = need(c);
+        return attendance(c, need(c));
+    }
+
+    /** The same for another of the student's semesters (see CamuSems). */
+    static JSONObject attendance(Context c, JSONObject id) throws IOException, Expired, JSONException {
         JSONObject body = new JSONObject()
                 .put("InId", id.optString("InId"))
                 .put("PrID", id.optString("PrID"))

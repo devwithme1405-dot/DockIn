@@ -23,7 +23,7 @@ import { usePreview } from "@/lib/v3/flags";
 import { useCampus } from "@/lib/campus/flag";
 import { outlook, outlookLine } from "@/lib/campus/semester";
 import { CampusAttendance } from "@/components/campus/Attendance";
-import { useKeepSemester, useSem } from "@/components/campus/useSem";
+import { useCamuSemesters, useKeepSemester, useSem } from "@/components/campus/useSem";
 import { BookTile, InkBar, InkRing, Notebook, PaperIconButton, Segmented, SectionTitle, TrendPill } from "@/components/Paper";
 
 type Filter = "all" | "danger" | "warn" | "safe";
@@ -87,6 +87,7 @@ export default function AttendancePage() {
   const v3 = usePreview();
   const campus = useCampus();
   const sem = useSem(campus, profile ?? undefined, data, camu);
+  useCamuSemesters(campus, sem, profile ?? undefined);
   useKeepSemester(sem, profile ?? undefined);
   const events = useEvents();
   const today = toDateStr();

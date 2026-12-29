@@ -183,6 +183,9 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
         camuCanMakePass: () => ({ ok: false, connected: true, taught: false }),
         camuIdentity: () => ({ connected: false, enrollment: "", stuId: "", name: "" }),
         camuPasses: () => ({ items: JSON.stringify(passes) }),
+        // Sem 2, as MyCamu's own page would have told it.
+        camuSemesters: () => ({ items: JSON.stringify([{ sem: "x2", name: "Semester II", n: 2, present: 251, total: 300, subjects: [{ id: "p", code: "CSET106", name: "Discrete Structures", present: 44, total: 50 }] }]) }),
+        openCamu: () => ({}),
       };
       const names = ["appReady", "setLive", "scheduleReminders", "setWidgets", ...Object.keys(m)];
       window.androidBridge = { postMessage() {} };
@@ -302,7 +305,7 @@ for (const theme of THEMES)
   for (const width of WIDTHS)
     for (const scene of Object.keys(SCENES)) {
       if (ONLY && !ONLY.includes(scene)) continue;
-      const { ctx, page, sent } = await open({ scene, width, theme });
+      const { ctx, page } = await open({ scene, width, theme });
       const tag = `${scene}-${theme}-${width}`;
       for (const [name, path] of Object.entries(PAGES)) {
         await step(`${tag} ${name}`, async () => {
@@ -328,12 +331,12 @@ for (const theme of THEMES)
         if (d.ui !== "campus") throw new Error("the summary does not say campus");
         if (SCENES[scene].until && !(d.att.pct === 0 && d.att.sem === "Sem 4")) throw new Error(`attendance widget is not at zero: ${d.att.sem} ${d.att.pct}`);
       }, page);
-      if (process.env.FLOWS !== "0" && !SCENES[scene].bare) await flows(page, tag, scene, sent);
+      if (process.env.FLOWS !== "0" && !SCENES[scene].bare) await flows(page, tag, scene);
       await ctx.close();
       console.log(`done ${tag}`);
     }
 
-async function flows(page, tag, scene, sent) {
+async function flows(page, tag, scene) {
   const vis = (role, name, exact = false) => page.getByRole(role, { name, exact }).filter({ visible: true }).first();
   const over = SCENES[scene].until;
   await step(`${tag} planner: a subject says where missing classes leaves it`, async () => {
@@ -371,9 +374,13 @@ async function flows(page, tag, scene, sent) {
       await see(page, "Sem 3 subjects");
       await page.screenshot({ path: `${SHOTS}/${tag}-sem3.png` });
     }
+    await vis("tab", "Sem 2").click();
+    await see(page, "251 of 300");
+    await see(page, "Discrete Structures");
     await vis("tab", "Sem 1").click();
     await page.screenshot({ path: `${SHOTS}/${tag}-sem1.png` });
-    await vis("button", "Add Sem 1").click();
+    await vis("button", "Get it from MyCamu").waitFor();
+    await vis("button", "Type it").click();
     await page.getByLabel("Classes attended").fill("212");
     await page.getByLabel("Classes held").fill("180");
     await see(page, /can't be more than held/);
@@ -407,15 +414,21 @@ async function flows(page, tag, scene, sent) {
     await vis("button", "Next week").click();
     await vis("button", "Previous week").click();
   }, page);
-  await step(`${tag} chai sends a real message`, async () => {
-    await go(page, "/circle");
-    await vis("button", "Call them for chai").click();
-    await page.getByRole("checkbox", { name: /Yash/ }).click();
+  await step(`${tag} today: a to-do in, a to-do done, and the mess pass`, async () => {
+    await go(page, "/");
+    await page.getByLabel("Add a to-do").fill("DBMS quiz friday");
+    await page.getByRole("button", { name: "Add", exact: true }).filter({ visible: true }).click();
+    await see(page, /Added: DBMS quiz/);
+    await vis("checkbox", "Done: OS scheduling lab record").click();
+    await page.waitForTimeout(400);
+    if (await page.getByRole("checkbox", { name: "Done: OS scheduling lab record" }).filter({ visible: true }).count()) throw new Error("still on the list");
+    await vis("button", /^Mess QR/).click();
+    await page.waitForTimeout(500);
+    const box = await page.getByRole("dialog").getByRole("img", { name: "Mess pass QR code" }).boundingBox();
+    if (!box || box.width > 260 || box.width < 170) throw new Error(`the QR is ${box?.width}px wide`);
+    await page.screenshot({ path: `${SHOTS}/${tag}-messqr.png` });
+    await page.keyboard.press("Escape");
     await page.waitForTimeout(350);
-    await page.screenshot({ path: `${SHOTS}/${tag}-chai.png` });
-    await page.getByRole("button", { name: "Send", exact: true }).click();
-    for (let i = 0; i < 20 && !sent.length; i++) await page.waitForTimeout(200);
-    if (!sent.some((x) => /Chai/.test(x.body))) throw new Error("nothing was sent");
   }, page);
   await step(`${tag} character`, async () => {
     await go(page, "/settings");
@@ -485,14 +498,18 @@ async function flows(page, tag, scene, sent) {
     await see(page, "Going out");
     await page.screenshot({ path: `${SHOTS}/${tag}-outpass-read.png`, fullPage: true });
     await say("5 baje kar do");
-    await vis("button", /^Going out, 5:00 pm/i).click();
-    await vis("button", "3 PM", true).click();
-    await vis("button", ":30", true).click();
-    await vis("button", "5 minutes later").click();
-    await page.waitForTimeout(250);
+    const out = page.getByLabel("Going out time").filter({ visible: true });
+    if ((await out.inputValue()) !== "5:00") throw new Error(`going out is ${await out.inputValue()}`);
+    await out.click();
+    await out.pressSequentially("335");
+    await page.waitForTimeout(200);
     await page.screenshot({ path: `${SHOTS}/${tag}-outpass-time.png` });
-    await vis("button", "Set 3:35 PM").click();
-    await vis("button", /^Going out, 3:35 pm/i).waitFor();
+    await out.press("Enter");
+    if ((await out.inputValue()) !== "3:35") throw new Error(`typed 335, got ${await out.inputValue()}`);
+    await vis("radiogroup", "Going out, AM or PM").getByRole("radio", { name: "AM" }).click();
+    await see(page, /gate is open for passes/);
+    await vis("radiogroup", "Going out, AM or PM").getByRole("radio", { name: "PM" }).click();
+    if (await page.getByText(/gate is open for passes/).filter({ visible: true }).count()) throw new Error("3:35 PM refused");
     await say("sunday ko ghar jaana hai");
     await see(page, "When are you coming back?");
     if ((await vis("radio", /^Leave/).getAttribute("aria-checked")) !== "true") throw new Error("leave not picked");
@@ -534,7 +551,7 @@ for (const theme of THEMES)
       await page.getByRole("button", { name: "Chat menu" }).click();
       await shot("chat-menu");
     }, page);
-    for (const [n, name] of [["compare", "Compare"], ["friends", "All friends"], ["newgroup", "New group"], ["qr", "My QR"], ["add", "Add"]])
+    for (const [n, name] of [["compare", /Compare with friends/], ["friends", "All friends"], ["newgroup", "New group"], ["qr", "My QR"], ["add", "Add friend"]])
       await step(`${tag} ${n}`, async () => {
         await home();
         await vis("button", name).click();

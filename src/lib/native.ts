@@ -169,7 +169,9 @@ interface DockInPlugin {
   /** A page of HTML as an A4 PDF (base64), with no dialog. Added in the solution-sharing build. */
   htmlToPdf(options: { html: string }): Promise<{ data: string }>;
   /** Open Camu, signed in, at a path, with a note in the top bar. */
-  openCamu(options: { path?: string; note?: string; proofData?: string; proofName?: string }): Promise<void>;
+  openCamu(options: { path?: string; note?: string; proofData?: string; proofName?: string; /** Learn earlier semesters' attendance while it is open; the one asked for. */ sem?: number }): Promise<void>;
+  /** Attendance of earlier semesters, as learned from MyCamu's own page (JSON). An older app rejects. */
+  camuSemesters(): Promise<{ items: string }>;
   /**
    * Self-approval (preview APK): opens a fresh MyCamu sign-in for the college's
    * approval login at a path, so the student signs in once and approves — DockIn
@@ -235,7 +237,7 @@ interface DockInPlugin {
   /** "preview" on the DockIn 3 test APK; missing on builds before it. */
   channel(): Promise<{ channel: string; speech?: boolean }>;
   /** Listen once in a language ("en-IN", "hi-IN"…): results come as "speech" events. Rejects MIC_DENIED / NO_SPEECH. */
-  listen(options: { lang: string }): Promise<void>;
+  listen(options: { lang: string; hints?: string[] }): Promise<void>;
   /** Done talking: keep what was heard. */
   finishListening(): Promise<void>;
   stopListening(): Promise<void>;
@@ -245,6 +247,7 @@ interface DockInPlugin {
   addListener(event: "speak", fn: (e: { type: "start" | "done" | "error" }) => void): Promise<PluginListenerHandle>;
   addListener(event: "share", fn: () => void): Promise<PluginListenerHandle>;
   addListener(event: "open", fn: (d: { path: string }) => void): Promise<PluginListenerHandle>;
+  addListener(event: "semesters", fn: () => void): Promise<PluginListenerHandle>;
   addListener(event: "resume", fn: () => void): Promise<PluginListenerHandle>;
   addListener(event: "college", fn: (s: CollegeState) => void): Promise<PluginListenerHandle>;
   addListener(event: "updateProgress", fn: (p: { percent: number }) => void): Promise<PluginListenerHandle>;

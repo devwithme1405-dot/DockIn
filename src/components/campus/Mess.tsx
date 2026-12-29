@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pencil, ScanLine } from "lucide-react";
 import { Bone } from "@/components/Skeleton";
 import { cx } from "@/components/ui";
 import { clock, span } from "@/lib/campus/day";
+import { SHOW_PASS, passRequested } from "@/lib/messPass";
 import { H_MESS, dishArt, messArt } from "./art";
 import { H2 } from "./bits";
+import { PassQr, PassSheet } from "./MessPass";
 import { Art, SceneBar, useMinute } from "./Scene";
 
 export interface MessMeal {
@@ -46,6 +48,16 @@ export function CampusMess({
   onMenu: () => void;
 }) {
   const t = useMinute();
+  const [big, setBig] = useState(false);
+  // Asked for from somewhere else: up it comes.
+  useEffect(() => {
+    const go = () => {
+      if (hasQr && window.location.pathname === "/cafeteria" && passRequested()) window.setTimeout(() => setBig(true));
+    };
+    go();
+    window.addEventListener(SHOW_PASS, go, true);
+    return () => window.removeEventListener(SHOW_PASS, go, true);
+  }, [hasQr]);
   const scene = useMemo(() => messArt(), []);
   const timed = meals.filter((m) => m.window);
   const on = timed.find((m) => t >= m.window![0] && t < m.window![1]);
@@ -79,27 +91,22 @@ export function CampusMess({
         {top}
         <section id="mess-pass" aria-label="Mess pass" className="scroll-mt-[calc(var(--sat)+4.5rem)] px-5">
           {hasQr ? (
-            <div className="mx-auto flex max-w-[330px] flex-col items-center rounded-[32px] bg-[#1e7f7b] p-5 text-white">
-              <div className="w-full rounded-[20px] bg-white p-3">
-                {svg ? (
-                  <div
-                    role="img"
-                    aria-label="Mess pass QR code"
-                    className="aspect-square w-full [&_svg]:block [&_svg]:h-full [&_svg]:w-full"
-                    // qrcode returns a self-contained SVG; it carries no script.
-                    dangerouslySetInnerHTML={{ __html: svg }}
-                  />
-                ) : (
-                  <div className="aspect-square w-full rounded-xl bg-black/5" />
+            <div className="flex items-center gap-4 rounded-[28px] bg-[#0f4d49] p-4 text-white">
+              <button type="button" onClick={() => setBig(true)} aria-label="Show the mess pass bigger" className="shrink-0 active:scale-[0.97]">
+                {svg ? <PassQr svg={svg} className="size-[124px] rounded-2xl p-2" /> : <span className="block size-[124px] rounded-2xl bg-white/20" />}
+              </button>
+              <div className="min-w-0 flex-1">
+                <p className="text-[19px] font-bold">Mess pass</p>
+                <p className="mt-0.5 text-[14.5px] text-[#c5dedb]">Show it at the counter</p>
+                <button type="button" onClick={() => setBig(true)} className="mt-3 h-10 rounded-full bg-white px-5 text-[14.5px] font-bold text-[#0f4d49]">
+                  Open
+                </button>
+                {ownQr && (
+                  <button type="button" onClick={onQr} className="ml-1 h-10 rounded-full px-3 text-[14px] font-bold">
+                    Change
+                  </button>
                 )}
               </div>
-              <p className="mt-3.5 text-[18px] font-bold">Mess pass</p>
-              <p className="text-[14.5px] opacity-90">Hold it up at the counter</p>
-              {ownQr && (
-                <button type="button" onClick={onQr} className="mt-3 h-10 rounded-full bg-white/20 px-5 text-[14px] font-bold">
-                  Change pass
-                </button>
-              )}
             </div>
           ) : (
             <div className="rounded-[28px] bg-mess-soft px-5 py-6 text-center">
@@ -166,6 +173,7 @@ export function CampusMess({
           </div>
         )}
       </div>
+      <PassSheet open={big} onClose={() => setBig(false)} svg={svg} />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { after, classesLeft, keepSemester, nextTerm, outlook, outlookLine, phaseOf, seatsOf, term, termName, termOf, termsBefore } from "@/lib/campus/semester";
-import { dayItems, moment, stickerFor, type DayClassInfo, type MomentInput } from "@/lib/campus/day";
+import { joinLabs, moment, stickerFor, type DayClassInfo, type MomentInput } from "@/lib/campus/day";
 import { skyAt } from "@/lib/campus/sky";
 import { mealsOf } from "@/lib/meals";
 import type { CamuPeriod, CamuState } from "@/lib/native";
@@ -135,17 +135,13 @@ const MEALS = mealsOf([
   { meal: "Dinner", label: "Dinner 08:00 PM - 10:00 PM", items: "", color: "" },
 ]);
 
-describe("the day as a list", () => {
-  it("joins labs and puts meals between classes", () => {
-    const items = dayItems([c(565, 625, "P-LA-203"), c(630, 690, "P-CC-315"), c(690, 750, "P-CC-315")], MEALS);
-    const classes = items.filter((i) => i.kind === "class");
-    expect(classes.map((i) => [i.from, i.to])).toEqual([
+describe("labs", () => {
+  it("joins back-to-back periods of one class in one room", () => {
+    expect(joinLabs([c(565, 625, "P-LA-203"), c(630, 690, "P-CC-315"), c(690, 750, "P-CC-315")]).map((x) => [x.from, x.to])).toEqual([
       [565, 625],
       [630, 750],
     ]);
-    expect(items.map((i) => i.from)).toEqual([...items.map((i) => i.from)].sort((x, y) => x - y));
-    expect(items.filter((i) => i.kind === "meal")).toHaveLength(MEALS.length);
-    expect(dayItems([], [])).toEqual([]);
+    expect(joinLabs([c(1, 2, "A", "x"), c(3, 4, "A", "y")])).toHaveLength(2);
   });
 });
 

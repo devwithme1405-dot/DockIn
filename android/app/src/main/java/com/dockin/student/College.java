@@ -160,7 +160,7 @@ final class College {
         }
     }
 
-    private static JSONArray subjects(JSONObject att) throws JSONException {
+    static JSONArray subjects(JSONObject att) throws JSONException {
         JSONArray list = att.optJSONArray("aSubjectList");
         if (list == null) list = att.optJSONArray("subjectList");
         JSONArray out = new JSONArray();

@@ -1,40 +1,8 @@
 "use client";
 
-import { memo, useMemo } from "react";
+import { useMemo } from "react";
 import type { ViewSession } from "@/lib/college";
 import { addDays, WEEKDAYS_SHORT, weekdayOf } from "@/lib/dates";
-import type { DayItem } from "@/lib/campus/day";
-
-const hourName = (m: number) => `${(m / 60) % 12 || 12}`;
-
-/** The whole day to scale: classes on the rail, meals under it, and where you are. */
-export const DayRuler = memo(function DayRuler({ items, t }: { items: DayItem[]; t: number }) {
-  const from = Math.min(480, ...items.map((i) => Math.floor(i.from / 60) * 60));
-  const to = Math.max(1080, ...items.map((i) => Math.ceil(i.to / 60) * 60));
-  const at = (m: number) => `${((m - from) / (to - from)) * 100}%`;
-  const wide = (i: DayItem) => `calc(${((i.to - i.from) / (to - from)) * 100}% - 2px)`;
-  const step = to - from > 720 ? 180 : 120;
-  const hours: number[] = [];
-  for (let h = Math.ceil(from / 60) * 60; h < to; h += step) hours.push(h);
-  return (
-    <div className="cp-ruler" aria-hidden>
-      <div className="cp-rail">
-        {items.map((i) => (
-          <i key={i.id} data-k={i.kind} data-s={i.status ?? (t >= i.to ? "past" : t >= i.from ? "now" : "next")} style={{ left: at(i.from), width: wide(i) }} />
-        ))}
-        {t > from && t < to && <b style={{ left: at(t) }} />}
-      </div>
-      <div className="relative mt-1.5 h-4 text-[12px] text-muted tnum">
-        {hours.map((h) => (
-          <span key={h} className="absolute" style={{ left: at(h) }}>
-            {hourName(h)}
-            {h === hours[0] ? " am" : h === 720 ? " pm" : ""}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-});
 
 /** This week, a bar a day: how many of its classes you were at. Nothing when there were none. */
 export function WeekBars({ sessions, today }: { sessions: ViewSession[]; today: string }) {

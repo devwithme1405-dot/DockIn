@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Bell, ChartNoAxesColumn, Check, Coffee, QrCode, ScanLine, Search, UserPlus, UserRound, Users } from "lucide-react";
-import { Avatar, Sheet, cx, useToast } from "@/components/ui";
-import { directThread, sendMessage } from "@/lib/chat";
+import { useEffect, useMemo } from "react";
+import { Bell, QrCode, ScanLine, Search, UserPlus, UserRound, Users } from "lucide-react";
+import { Avatar, cx } from "@/components/ui";
 import { toDateStr } from "@/lib/dates";
-import { freeNow, type FreeRow } from "@/lib/freeNow";
+import { freeNow } from "@/lib/freeNow";
 import { pullFriendStats, useFriendStats, type FriendStatsData } from "@/lib/friendStats";
 import { clock } from "@/lib/campus/day";
 import { isOffline } from "@/lib/net";
@@ -28,7 +27,6 @@ export function PeopleHead({
   onBell,
   onSearch,
   onScan,
-  onAdd,
   onChat,
 }: {
   friends: Friend[];
@@ -40,12 +38,10 @@ export function PeopleHead({
   onBell: () => void;
   onSearch: () => void;
   onScan: () => void;
-  onAdd: () => void;
   onChat: (id: string) => void;
 }) {
   const t = useMinute();
   const stats = useFriendStats();
-  const [chai, setChai] = useState(false);
   useEffect(() => {
     if (!me || isOffline() || Date.now() - pulledAt < 5 * 60_000) return;
     pulledAt = Date.now();
@@ -94,7 +90,7 @@ export function PeopleHead({
       </header>
       {!searching && (
         <>
-          <ul className="mt-4 flex gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none]" aria-label="Your friends">
+          {friends.length > 0 && <ul className="mt-4 flex gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none]" aria-label="Your friends">
             {[...free, ...busy, ...rest].map((r) => {
               const n = unread(r.p.f.id);
               const on = r.current;
@@ -113,100 +109,20 @@ export function PeopleHead({
                 </li>
               );
             })}
-            <li>
-              <button type="button" onClick={onAdd} className="flex w-[84px] flex-col items-center rounded-2xl py-1.5 active:bg-surface-2">
-                <span className="grid size-14 place-items-center rounded-full bg-surface-2">
-                  <UserPlus size={21} />
-                </span>
-                <span className="mt-1.5 text-[13.5px] font-semibold">Add</span>
-              </button>
-            </li>
-          </ul>
-          {friends.length > 0 && (
-            <div className="mt-2 px-5">
-              <button type="button" className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-safe-soft text-[15.5px] font-bold text-safe active:scale-[0.98]" onClick={() => setChai(true)}>
-                <Coffee size={19} /> Call them for chai
-              </button>
-            </div>
-          )}
+          </ul>}
         </>
       )}
-      {chai && me && <Chai me={me} rows={free} friends={friends} onClose={() => setChai(false)} />}
     </>
   );
 }
 
-/** Sends a real message to the friends you pick. They get it as a normal chat, and answer there. */
-function Chai({ me, rows, friends, onClose }: { me: string; rows: FreeRow<P>[]; friends: Friend[]; onClose: () => void }) {
-  const toast = useToast();
-  const freeIds = useMemo(() => new Set(rows.map((r) => r.p.f.id)), [rows]);
-  const sorted = useMemo(() => [...friends].sort((a, b) => Number(freeIds.has(b.id)) - Number(freeIds.has(a.id)) || a.name.localeCompare(b.name)), [friends, freeIds]);
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(friends.length === 1 ? [friends[0].id] : []));
-  const [text, setText] = useState("Chai? I'm free right now");
-  const [busy, setBusy] = useState(false);
-  async function send() {
-    setBusy(true);
-    try {
-      for (const id of picked) await sendMessage(directThread(me, id), text);
-      toast.show(picked.size === 1 ? "Sent" : `Sent to ${picked.size} friends`);
-      onClose();
-    } catch (e) {
-      toast.show(e instanceof Error ? e.message : "Could not send that.");
-      setBusy(false);
-    }
-  }
-  return (
-    <Sheet open onClose={onClose} title="Call them for chai">
-      <label className="block">
-        <span className="mb-1.5 block text-[14px] font-semibold text-muted">Your message</span>
-        <input value={text} maxLength={200} onChange={(e) => setText(e.target.value)} className="field h-12 w-full rounded-2xl px-4 text-[16px]" />
-      </label>
-      <p className="mt-4 mb-1 text-[14px] font-semibold text-muted">Send to</p>
-      <ul className="max-h-[42vh] overflow-y-auto">
-        {sorted.map((f) => {
-          const on = picked.has(f.id);
-          return (
-            <li key={f.id}>
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={on}
-                onClick={() =>
-                  setPicked((p) => {
-                    const n = new Set(p);
-                    if (!n.delete(f.id)) n.add(f.id);
-                    return n;
-                  })
-                }
-                className="flex w-full items-center gap-3 py-2 text-left"
-              >
-                <Avatar name={f.name} avatar={f.avatar} size={42} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[16px] font-bold">{f.name}</span>
-                  {freeIds.has(f.id) && <span className="block text-[13.5px] text-safe">Free now</span>}
-                </span>
-                <span className={cx("grid size-6 place-items-center rounded-full border-2 text-[13px] font-bold", on ? "border-safe bg-safe text-bg" : "border-card-edge")} aria-hidden>
-                  {on && <Check size={14} strokeWidth={3.5} />}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <button type="button" disabled={!picked.size || !text.trim() || busy} onClick={() => void send()} className="btn-leather mt-4 mb-2 h-12 w-full rounded-full text-[16px] disabled:opacity-45">
-        {picked.size > 1 ? `Send to ${picked.size}` : "Send"}
-      </button>
-    </Sheet>
-  );
-}
-
-/** New group, my QR, everyone, compare. */
-export function PeopleActions({ onGroup, onQr, onAll, onCompare }: { onGroup: () => void; onQr: () => void; onAll: () => void; onCompare: () => void }) {
+/** Add, new group, my QR, everyone. */
+export function PeopleActions({ onAdd, onGroup, onQr, onAll }: { onAdd: () => void; onGroup: () => void; onQr: () => void; onAll: () => void }) {
   return (
     <div className="mt-3 grid grid-cols-4 gap-2 px-5">
       {(
         [
-          ["Compare", ChartNoAxesColumn, onCompare],
+          ["Add friend", UserPlus, onAdd],
           ["New group", Users, onGroup],
           ["My QR", QrCode, onQr],
           ["All friends", UserRound, onAll],

@@ -503,7 +503,6 @@ function Circle() {
           onBell={() => setBell(true)}
           onSearch={() => setSearching((v) => !v)}
           onScan={() => setScanning(true)}
-          onAdd={() => setSheet("add")}
           onChat={(id) => me && openChat(directThread(me, id))}
         />
       ) : (
@@ -595,7 +594,7 @@ function Circle() {
 
       {campus && !searching && (
         <PeopleActions
-          onCompare={() => setCompareOpen(true)}
+          onAdd={() => setSheet("add")}
           onGroup={() => {
             setProblem(null);
             setNewGroupOpen(true);
@@ -664,7 +663,7 @@ function Circle() {
         </>
       )}
 
-      {!searching && !campus && (
+      {!searching && (
         <button
           onClick={() => setCompareOpen(true)}
           className="compare-tile anim-pop mx-4 mt-3 block w-[calc(100%-2rem)] overflow-hidden rounded-3xl p-4 text-left active:scale-[0.99]"

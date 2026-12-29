@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronRight, Minus, PartyPopper, Plus, RefreshCw, RotateCcw, Search, Target } from "lucide-react";
+import { CalendarDays, ChevronRight, Download, Minus, PartyPopper, Plus, RefreshCw, RotateCcw, Search, Target } from "lucide-react";
 import { AttendanceLog } from "@/components/AttendanceViews";
 import { BunkCalculator } from "@/components/Calendar";
 import { CamuStatus, ConnectCamu } from "@/components/College";
@@ -12,7 +12,7 @@ import { refreshSemester, type AttendanceData, type ViewSession } from "@/lib/co
 import { dayClosure } from "@/lib/calendar";
 import { addDays, fmtDay } from "@/lib/dates";
 import { useEvents } from "@/lib/hooks";
-import type { CamuState } from "@/lib/native";
+import { DockIn, type CamuState } from "@/lib/native";
 import { saveProfile } from "@/lib/repo";
 import type { AttendanceState, Profile } from "@/lib/types";
 import { after, outlook, outlookLine, seatsOf, termsBefore, type PastSemester, type Seat, type Term } from "@/lib/campus/semester";
@@ -328,6 +328,7 @@ export function CampusAttendance({
   const old = past.find((s) => s.key === picked) ?? null;
   const missing = !old && picked !== "now" ? (termsBefore(sem.now, { year: profile.year, roll: profile.roll }, today).find((b) => b.term.key === picked) ?? null) : null;
   const [typing, setTyping] = useState(false);
+  const fromCamu = native && !!camu;
 
   const over = sem.phase === "over";
   // The college is still showing last semester: this one is at zero.
@@ -447,10 +448,26 @@ export function CampusAttendance({
         {missing && (
           <div className="mt-5">
             <p className="text-[19px] font-bold">{headline.line}</p>
-            <p className="mt-1 text-[15px] leading-snug text-muted">DockIn only has what it read from MyCamu while you used it. Type the final numbers once and they stay here.</p>
-            <button type="button" onClick={() => setTyping(true)} className="btn-leather mt-4 inline-flex h-12 items-center gap-2 rounded-full px-6 text-[15.5px]">
-              <Plus size={18} /> Add {missing.label}
-            </button>
+            <p className="mt-1 text-[15px] leading-snug text-muted">
+              {fromCamu ? `MyCamu still has it. Open its attendance page here, choose ${missing.label}, and DockIn saves what it shows.` : "Type the final numbers once and they stay here."}
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {fromCamu && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const n = Number(missing.label.slice(4));
+                    void DockIn.openCamu({ path: "/", sem: n, note: `Open Attendance and choose Semester ${n}. DockIn saves it by itself.` }).catch((e: Error) => toast.show(e.message || "Could not open MyCamu"));
+                  }}
+                  className="btn-leather inline-flex h-12 items-center gap-2 rounded-full px-5 text-[15.5px]"
+                >
+                  <Download size={18} /> Get it from MyCamu
+                </button>
+              )}
+              <button type="button" onClick={() => setTyping(true)} className={cx("inline-flex h-12 items-center gap-2 rounded-full px-5 text-[15.5px] font-bold", fromCamu ? "bg-bg" : "btn-leather")}>
+                {fromCamu ? "Type it" : `Add ${missing.label}`}
+              </button>
+            </div>
           </div>
         )}
         {missing ? null : old ? (

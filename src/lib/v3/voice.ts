@@ -70,6 +70,15 @@ function bestGuess(top: string, altsJson?: string): string {
   return best;
 }
 
+function guessesOf(top: string, altsJson?: string): string[] {
+  try {
+    const alts: unknown = JSON.parse(altsJson || "[]");
+    return [...new Set([top, ...(Array.isArray(alts) ? alts.map(String) : [])])].filter((s) => s.trim());
+  } catch {
+    return [top];
+  }
+}
+
 /** Minimal shape of the browser's own SpeechRecognition (desktop Chrome), for testing outside the app. */
 interface WebRec {
   lang: string;
@@ -109,18 +118,20 @@ const ERRORS: Record<string, string> = {
  * laptop). Live words while speaking, a sound level for the waveform, and the
  * final text handed to `onFinal`.
  */
-export function useVoice(onFinal: (text: string) => void) {
+export function useVoice(onFinal: (text: string) => void, opts?: { hints?: string[]; /** Chooses between the phone's guesses. */ pick?: (guesses: string[]) => string }) {
   const [state, setState] = useState<VoiceState>("idle");
   const [partial, setPartial] = useState("");
   const [level, setLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const final = useRef(onFinal);
+  const options = useRef(opts);
   const heard = useRef("");
   const web = useRef<WebRec | null>(null);
   const handle = useRef<PluginListenerHandle | null>(null);
 
   useEffect(() => {
     final.current = onFinal;
+    options.current = opts;
   });
 
   const done = useCallback((text: string) => {
@@ -153,7 +164,7 @@ export function useVoice(onFinal: (text: string) => void) {
           setState("hearing");
           break;
         case "final":
-          done(bestGuess(e.text || heard.current, e.alts));
+          done(options.current?.pick ? options.current.pick(guessesOf(e.text || heard.current, e.alts)) : bestGuess(e.text || heard.current, e.alts));
           break;
         case "error":
           setLevel(0);
@@ -184,7 +195,7 @@ export function useVoice(onFinal: (text: string) => void) {
       setState("starting");
       if (isNativeApp()) {
         try {
-          await DockIn.listen({ lang });
+          await DockIn.listen(options.current?.hints ? { lang, hints: options.current.hints } : { lang });
           setState((s) => (s === "starting" ? "listening" : s));
         } catch (e) {
           const code = (e as { code?: string }).code ?? "";

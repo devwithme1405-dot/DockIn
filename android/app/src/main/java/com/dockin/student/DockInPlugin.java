@@ -395,6 +395,20 @@ public class DockInPlugin extends Plugin {
         }
     }
 
+    /** An earlier semester's attendance was just learned: open screens read it with camuSemesters(). */
+    static void semsFound() {
+        DockInPlugin p = live.get();
+        if (p != null) p.notifyListeners("semesters", new JSObject());
+    }
+
+    /** Attendance of earlier semesters, as learned from MyCamu's own page (JSON text). */
+    @PluginMethod
+    public void camuSemesters(PluginCall call) {
+        JSObject o = new JSObject();
+        o.put("items", CamuSems.items(getContext()).toString());
+        call.resolve(o);
+    }
+
     /** Opens Camu, signed in, at a path (the leave / gate-pass form), with a note on top. */
     @PluginMethod
     public void openCamu(PluginCall call) {
@@ -406,6 +420,8 @@ public class DockInPlugin extends Plugin {
                 .putExtra(CamuLoginActivity.EXTRA_BROWSE, true)
                 .putExtra(CamuLoginActivity.EXTRA_PATH, call.getString("path", "/"))
                 .putExtra(CamuLoginActivity.EXTRA_NOTE, call.getString("note", ""));
+        Integer sem = call.getInt("sem");
+        if (sem != null) i.putExtra(CamuLoginActivity.EXTRA_SEM, sem.intValue());
         // The leave's parent-approval screenshot: kept ready so Camu's own upload
         // button can be handed this exact image with one tap.
         String proof = call.getString("proofData");
@@ -1354,13 +1370,16 @@ public class DockInPlugin extends Plugin {
 
     private void startListening(PluginCall call) {
         final String lang = call.getString("lang", "en-IN");
+        final java.util.ArrayList<String> hints = new java.util.ArrayList<>();
+        JSArray words = call.getArray("hints");
+        for (int i = 0; words != null && i < words.length() && i < 200; i++) hints.add(words.optString(i));
         getActivity().runOnUiThread(() -> {
             if (!Voice.canListen(getContext())) {
                 call.reject("This phone has no speech recognition (Google app missing or off).", "NO_SPEECH");
                 return;
             }
             try {
-                voice().listen(lang);
+                voice().listen(lang, hints);
                 call.resolve();
             } catch (RuntimeException e) {
                 call.reject("Couldn't start listening.", "ERROR");

@@ -70,6 +70,8 @@ public class CamuLoginActivity extends Activity {
      * open are noted (see {@link #CAPTURE}) so DockIn can learn Camu's forms.
      */
     static final String EXTRA_BROWSE = "browse";
+    /** With browse: learn earlier semesters' attendance (see CamuSems). The value is the one asked for, e.g. 1. */
+    static final String EXTRA_SEM = "sem";
     /**
      * The self-approval login: a different MyCamu account (username + password,
      * not Microsoft), signed in fresh so it never touches the student's own
@@ -389,6 +391,21 @@ public class CamuLoginActivity extends Activity {
             note.setText(n == null || n.isEmpty() ? "Signed in as you." : n);
             close.setText("Done");
             web.addJavascriptInterface(new Capture(getApplicationContext()), "DockInCapture");
+            if (getIntent().hasExtra(EXTRA_SEM)) {
+                final int sem = getIntent().getIntExtra(EXTRA_SEM, 0);
+                web.addJavascriptInterface(new CamuSems.Bridge(getApplicationContext(), sem, new CamuSems.Heard() {
+                    @Override
+                    public void found(final int n) {
+                        handler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                note.setText(n == 1 ? "Saved one semester. Pick another, or tap Done." : "Saved " + n + " semesters. Tap Done.");
+                                DockInPlugin.semsFound();
+                            }
+                        });
+                    }
+                }), "DockInSems");
+            }
             String path = getIntent().getStringExtra(EXTRA_PATH);
             web.loadUrl(Camu.BASE + (path == null || path.isEmpty() ? "/" : path));
             return;
@@ -472,6 +489,7 @@ public class CamuLoginActivity extends Activity {
                     return;
                 }
                 if (browse) {
+                    if (getIntent().hasExtra(EXTRA_SEM)) view.evaluateJavascript(CamuSems.WATCH, null);
                     view.evaluateJavascript(CAPTURE, null);
                     return;
                 }

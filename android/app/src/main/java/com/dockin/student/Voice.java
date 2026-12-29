@@ -44,8 +44,8 @@ final class Voice {
         return SpeechRecognizer.isRecognitionAvailable(c);
     }
 
-    /** Start listening. `lang` is a BCP-47 tag like "en-IN" or "hi-IN". Main thread only. */
-    void listen(String lang) {
+    /** Start listening. `lang` is a BCP-47 tag like "en-IN" or "hi-IN"; `hints` are words to expect. Main thread only. */
+    void listen(String lang, ArrayList<String> hints) {
         stopListening();
         recognizer = SpeechRecognizer.createSpeechRecognizer(context);
         recognizer.setRecognitionListener(new RecognitionListener() {
@@ -115,7 +115,10 @@ final class Voice {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 10);
+        // The words a student says here, so "day out" isn't heard as "they out".
+        // (RecognizerIntent.EXTRA_BIASING_STRINGS, Android 13+; older phones ignore it.)
+        if (hints != null && !hints.isEmpty()) i.putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", hints);
         // A student pauses mid-sentence ("kal… 3 baje… day out"): give them a moment.
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);

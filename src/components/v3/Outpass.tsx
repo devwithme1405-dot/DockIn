@@ -80,7 +80,7 @@ import {
 import { v3db, type PassRecord, type PassStatus } from "@/lib/v3/store";
 import { passProblem, savePass } from "@/lib/v3/tools";
 import { closeOutpass, openOutpass, useV3Screens } from "@/lib/v3/ui";
-import { canListen, savedVoiceLang, useVoice } from "@/lib/v3/voice";
+import { canListen, saveVoiceLang, savedVoiceLang, useVoice } from "@/lib/v3/voice";
 import { track, useFlags } from "@/lib/telemetry";
 import { Sheet, cx, inputCls, useToast } from "../ui";
 import { useBlobUrl } from "./AskCards";
@@ -93,6 +93,7 @@ import { PassHead } from "../campus/PassHead";
 import { PassTicket } from "../campus/PassTicket";
 import { When } from "../campus/When";
 import { backChoices, understand } from "@/lib/campus/passWords";
+import { PASS_WORDS, pickHeard } from "@/lib/campus/voicePick";
 import { passDay, PassStatusChip, STATUS_LABEL } from "./passParts";
 
 const DEFAULT_REASON = "Outing";
@@ -381,8 +382,11 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
   const campus = useCampus();
   /** Bumped to open the going-out time (the new look's picker). */
   const [askTime, setAskTime] = useState(0);
+  const fillSeq = useRef(0);
   const [needBack, setNeedBack] = useState(false);
   const [changed, setChanged] = useState(false);
+  /** The last line it read, to put back in the box and fix a word. */
+  const [spoken, setSpoken] = useState("");
   const [line, setLine] = useState("");
   const [reading, setReading] = useState<Reading | null>(null);
   const [writing, setWriting] = useState(false);
@@ -403,7 +407,8 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
   const fromTimeBox = useRef<HTMLInputElement>(null);
   const proofUrl = useBlobUrl(proof ?? undefined);
   const today = toDateStr();
-  const voice = useVoice((text) => void fill(romanise(text)));
+  const voice = useVoice((text) => void fill(campus ? text : romanise(text)), campus ? { hints: PASS_WORDS, pick: (g) => pickHeard(g, new Date(), reading ? d : null) } : undefined);
+  const [lang, setLang] = useState(savedVoiceLang);
 
   useEffect(() => {
     let gone = false;
@@ -418,6 +423,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
 
   function patch(p: Partial<PassDraft>) {
     setRefusal(null);
+    if (campus) fillSeq.current++;
     setD((cur) => {
       const next = { ...cur, ...p };
       if (next.kind === "dayout") {
@@ -437,7 +443,6 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
     }
   }
 
-  const fillSeq = useRef(0);
   function apply(r: ReturnType<typeof readPass>) {
     setRefusal(null);
     setD(r.draft);
@@ -456,16 +461,29 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
       apply(u);
       setNeedBack(u.needBack);
       setChanged(u.edited);
+      setSpoken(words);
       setLine("");
       // Day, time and reason were all there: no second opinion needed.
-      if (u.sure) return;
-    } else apply(readPass(words));
+      if (u.sure || u.edited) return;
+      // The AI may only fill in what the words didn't settle, and only while the form is untouched.
+      const mine = ++fillSeq.current;
+      void parsePassAi(words).then((ai) => {
+        if (!ai || mine !== fillSeq.current) return;
+        const merged: PassDraft = {
+          ...u.draft,
+          ...(u.said.day ? {} : { fromDate: ai.draft.fromDate, toDate: u.draft.kind === "dayout" ? ai.draft.fromDate : ai.draft.toDate }),
+          ...(u.said.time || ai.draft.kind !== u.draft.kind ? {} : { fromTime: ai.draft.fromTime, toTime: ai.draft.toTime }),
+          ...(u.said.reason || /^outing$/i.test(ai.draft.reason) ? {} : { reason: ai.draft.reason }),
+        };
+        setD(merged);
+        setWriting(!!merged.reason && !REASONS[merged.kind].includes(merged.reason));
+      });
+      return;
+    }
+    apply(readPass(words));
     const seq = ++fillSeq.current;
     void parsePassAi(words).then((ai) => {
-      if (ai && seq === fillSeq.current) {
-        apply(ai);
-        setNeedBack(false);
-      }
+      if (ai && seq === fillSeq.current) apply(ai);
     });
   }
 
@@ -607,14 +625,31 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
             className="block min-h-[96px] w-full resize-none bg-transparent px-4 pt-3 pb-12 text-[17px] leading-snug font-semibold outline-none placeholder:font-medium placeholder:text-muted/70"
           />
           <div className="absolute right-2 bottom-2 left-3 flex items-center gap-2">
-            <span className="flex-1 truncate text-[11.5px] text-muted">{listening ? "Speak now — Hindi, English or both" : "Hindi, English, Hinglish — all fine"}</span>
+            {campus && !listening && canListen() && flags.voice ? (
+              <span className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = lang === "en-IN" ? "hi-IN" : "en-IN";
+                    setLang(next);
+                    saveVoiceLang(next);
+                  }}
+                  aria-label={`Mic listens for ${lang === "en-IN" ? "English" : "Hindi and English"}. Tap to change`}
+                  className="h-9 max-w-full truncate rounded-full bg-surface-2 px-3 text-[13px] font-semibold"
+                >
+                  Mic: {lang === "en-IN" ? "English" : "Hinglish"}
+                </button>
+              </span>
+            ) : (
+              <span className="flex-1 truncate text-[11.5px] text-muted">{listening ? "Speak now — Hindi, English or both" : "Hindi, English, Hinglish — all fine"}</span>
+            )}
             {canListen() && flags.voice && (
               <button
                 type="button"
                 onClick={() => {
                   if (listening) return voice.finish();
                   track("outpass.voice");
-                  void voice.start(savedVoiceLang());
+                  void voice.start(campus ? lang : savedVoiceLang());
                 }}
                 aria-label={listening ? "Stop listening" : "Say it"}
                 className={cx("grid size-10 place-items-center rounded-full transition", listening ? "op-mic-live bg-danger text-white" : "bg-accent-soft text-accent")}
@@ -639,6 +674,12 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
         {/* what it understood */}
         {reading && (
           <div key={reading.n} className="mt-3 border-t border-dashed border-line pt-3">
+            {campus && spoken && (
+              <button type="button" onClick={() => setLine(spoken)} className="mb-2.5 flex w-full items-center gap-2 text-left text-[14px] text-muted" aria-label="Put your words back in the box to fix them">
+                <span className="min-w-0 flex-1 truncate">You said: {spoken}</span>
+                <span className="shrink-0 font-bold text-text">Edit</span>
+              </button>
+            )}
             <p className="mb-1.5 flex items-center gap-1 text-[11.5px] font-bold tracking-[0.08em] text-safe uppercase">
               <Sparkles size={13} /> {campus && changed ? "Changed" : "Got it"}{open ? ` · ${open} quick ${open === 1 ? "question" : "questions"}` : ""}
             </p>
