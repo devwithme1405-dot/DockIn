@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mess pass: the QR, ready to scan. Colours are set in CampusWidgets.java. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/w_root"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/w_bg" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:src="@drawable/cw_round" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+        android:padding="12dp" android:gravity="center">
+        <ImageView android:id="@+id/w_qr" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_gravity="center"
+            android:background="@drawable/cw_qr" android:padding="4dp" android:scaleType="fitCenter" android:adjustViewBounds="true" android:contentDescription="Mess pass QR" />
+        <TextView android:id="@+id/w_label" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="9dp"
+            android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:includeFontPadding="false" />
+        <TextView android:id="@+id/w_empty" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="14sp" android:textStyle="bold" android:maxLines="4" android:ellipsize="end" android:gravity="center" android:includeFontPadding="false" />
+    </LinearLayout>
+</FrameLayout>

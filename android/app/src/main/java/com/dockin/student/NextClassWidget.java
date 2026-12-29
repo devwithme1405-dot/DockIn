@@ -10,6 +10,11 @@ import org.json.JSONObject;
 /** The class on now (with how far through it is) or the next one, and the one after. */
 public class NextClassWidget extends Widgets.Base {
     @Override
+    RemoteViews campus(Context c, JSONObject d, int w, int h) {
+        return CampusWidgets.nextClass(c, d, w, h);
+    }
+
+    @Override
     RemoteViews draw(Context c, JSONObject d, int heightDp) {
         RemoteViews v = new RemoteViews(c.getPackageName(), Widgets.layout(c, d, R.layout.widget_next_class, R.layout.widget_next_class_dark));
         v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/timetable", 102));

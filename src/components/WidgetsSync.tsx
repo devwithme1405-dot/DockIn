@@ -5,10 +5,13 @@ import { useLiveQuery } from "dexie-react-hooks";
 import QRCode from "qrcode";
 import { db } from "@/lib/db";
 import { appliesOn, getProfile } from "@/lib/repo";
-import { projectedClassesOn, useAttendanceData, useCollege } from "@/lib/college";
+import { cleanName, projectedClassesOn, useAttendanceData, useCollege } from "@/lib/college";
 import { LAST_TEACHING_DAY } from "@/lib/academic";
 import { describe } from "@/lib/attendance";
-import { addDays, toDateStr, weekdayOf } from "@/lib/dates";
+import { addDays, fmtDay, toDateStr, weekdayOf } from "@/lib/dates";
+import { useCampus } from "@/lib/campus/flag";
+import { outlook, outlookLine } from "@/lib/campus/semester";
+import { useSem } from "./campus/useSem";
 import { MEALS, menuForDay } from "@/lib/mess";
 import { setWidgets } from "@/lib/native";
 import { chatMe, otherIn, usePeople, useThreads, type ChatMessage } from "@/lib/chat";
@@ -46,9 +49,12 @@ function useSmallPhotos(photos: string[]): [Map<string, string>, number] {
   return [small, version];
 }
 
-function gist(m: ChatMessage, me: string | null, name: (id: string) => string, group: boolean): string {
+function gist(m: ChatMessage, me: string | null, name: (id: string) => string, group: boolean, plain: boolean): string {
   const who = m.author === me ? "You: " : group ? `${name(m.author).split(" ")[0]}: ` : "";
   if (m.deleted) return "Message deleted";
+  // The new look has no emoji of its own.
+  if (plain && (m.kind === "task" || m.kind === "poll" || m.kind === "file"))
+    return who + (m.kind === "task" ? `Task: ${m.data?.title ?? ""}` : m.kind === "poll" ? `Poll: ${m.data?.question ?? ""}` : (m.data?.name ?? "Document"));
   if (m.kind === "task") return `${who}📌 ${m.data?.title ?? "Task"}`;
   if (m.kind === "poll") return `${who}📊 ${m.data?.question ?? "Poll"}`;
   if (m.kind === "file") return `${who}📄 ${m.data?.name ?? "Document"}`;
@@ -80,6 +86,9 @@ export function WidgetsSync() {
   const { data } = useAttendanceData(target);
   const { state } = useCollege();
   const camu = state.camu?.connected ? state.camu : undefined;
+  // The new look's widgets (CampusWidgets.java) know which semester it is; null otherwise.
+  const campus = useCampus();
+  const sem = useSem(campus, profile ?? undefined, data, camu ?? null);
   const slots = useLiveQuery(() => db.slots.filter((s) => !s.deletedAt).toArray(), []);
   const subjects = useLiveQuery(() => db.subjects.filter((s) => !s.deletedAt).toArray(), []);
   const tasks = useLiveQuery(() => db.tasks.filter((t) => !t.deletedAt && !t.done).toArray(), []);
@@ -124,8 +133,23 @@ export function WidgetsSync() {
       .map((s) => ({ name: s.subject.code || s.subject.name, pct: s.summary.pct as number, tone: s.summary.state }))
       .sort((a, b) => a.pct - b.pct)
       .slice(0, 3);
-    const att =
+    let att: { pct: number; tone: string; line: string; present: number; total: number; target: number; subjects: typeof subjectsAt; sem?: string } | null =
       o && o.pct !== null ? { pct: o.pct, tone: o.state, line: describe(o), present: o.attended, total: o.total, target, subjects: subjectsAt } : null;
+
+    if (sem) {
+      const zero = sem.stale || !o || o.pct === null;
+      const out = outlook(zero ? 0 : o.attended, zero ? 0 : o.total, sem.left?.total ?? null, target);
+      att = {
+        pct: out.pct ?? 0,
+        tone: out.pct === null ? "none" : out.pct + 1e-9 < target ? "danger" : "safe",
+        line: out.pct !== null ? outlookLine(out, target, sem.phase) : sem.soon ? `Starts ${fmtDay(sem.soon)}` : "Nothing marked yet",
+        present: zero ? 0 : o.attended,
+        total: zero ? 0 : o.total,
+        target,
+        subjects: zero ? [] : subjectsAt,
+        sem: sem.name,
+      };
+    }
 
     // Friends: the latest chats, unread, and who is free right now.
     const me = chatMe();
@@ -143,7 +167,7 @@ export function WidgetsSync() {
               name: g ? g.name : other ? nameOf(other) : "Chat",
               emoji: g && !g.photo && g.emoji ? `${g.emoji} ` : "",
               photo: smallPhotos.get(photo) || null,
-              last: gist(t.last, me, nameOf, !!gid).slice(0, 80),
+              last: gist(t.last, me, nameOf, !!gid, campus).slice(0, 80),
               at: t.last.createdAt,
               unread: t.muted ? 0 : t.unread,
             };
@@ -173,7 +197,7 @@ export function WidgetsSync() {
     for (let i = 0; i < 7; i++) {
       const d = addDays(today, i);
       const list = camu
-        ? projectedClassesOn(camu, d, LAST_TEACHING_DAY).map((p) => ({ date: d, from: p.from, to: p.to, name: p.name, room: p.room ?? "" }))
+        ? projectedClassesOn(camu, d, LAST_TEACHING_DAY).map((p) => ({ date: d, from: p.from, to: p.to, name: campus ? cleanName(p.name) : p.name, room: p.room ?? "" }))
         : (slots ?? [])
             .filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d))
             .sort((a, b) => a.start.localeCompare(b.start))
@@ -202,8 +226,15 @@ export function WidgetsSync() {
       }
     }
 
+    const over = sem && (sem.soon || sem.phase === "over");
     return {
       v: 1,
+      ...(campus
+        ? {
+            ui: "campus",
+            break: over && sem ? `${sem.soon ? sem.name : sem.next.name} starts ${fmtDay(sem.soon ?? sem.next.start)}` : "",
+          }
+        : {}),
       // Light unless chosen otherwise (Profile → Appearance).
       theme: profile?.widgetTheme ?? "light",
       att,
@@ -218,13 +249,14 @@ export function WidgetsSync() {
       passPlace: camu?.cafeteria?.facility || "Cafeteria",
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tick: re-work "free now" as time passes
-  }, [profile, tasks, data, target, subjects, slots, camu, today, pass, qrValue, threads, recent, people, groups, friendRows, stats, smallPhotos, photoVersion, tick]);
+  }, [profile, tasks, data, target, subjects, slots, camu, today, pass, qrValue, threads, recent, people, groups, friendRows, stats, smallPhotos, photoVersion, tick, campus, sem]);
 
   useEffect(() => {
     if (!summary) return;
-    const t = window.setTimeout(() => setWidgets(summary), 1500);
+    // `at`: when "free now" was worked out, to the ten minutes, so an old answer can be dropped.
+    const t = window.setTimeout(() => setWidgets(campus ? { ...summary, at: Math.floor(Date.now() / 600_000) * 600_000 } : summary), 1500);
     return () => window.clearTimeout(t);
-  }, [summary]);
+  }, [summary, campus]);
 
   return null;
 }

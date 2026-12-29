@@ -22,13 +22,13 @@ public class PassActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        setContentView(R.layout.activity_pass);
+        JSONObject d = Widgets.data(this);
+        setContentView(CampusWidgets.on(d) ? R.layout.activity_pass_campus : R.layout.activity_pass);
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = 1f; // scanners need a bright screen
         getWindow().setAttributes(lp);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-        JSONObject d = Widgets.data(this);
         Bitmap qr = Widgets.image(d.optString("pass", null));
         ImageView img = findViewById(R.id.p_qr);
         TextView empty = findViewById(R.id.p_empty);

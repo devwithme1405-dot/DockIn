@@ -23,6 +23,11 @@ public class AttendanceWidget extends Widgets.Base {
     };
 
     @Override
+    RemoteViews campus(Context c, JSONObject d, int w, int h) {
+        return CampusWidgets.attendance(c, d, w, h);
+    }
+
+    @Override
     RemoteViews draw(Context c, JSONObject d, int heightDp) {
         RemoteViews v = new RemoteViews(c.getPackageName(), Widgets.layout(c, d, R.layout.widget_attendance, R.layout.widget_attendance_dark));
         v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/attendance", 101));

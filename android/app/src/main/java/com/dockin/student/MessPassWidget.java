@@ -15,6 +15,11 @@ import org.json.JSONObject;
  */
 public class MessPassWidget extends Widgets.Base {
     @Override
+    RemoteViews campus(Context c, JSONObject d, int w, int h) {
+        return CampusWidgets.messPass(c, d, w, h);
+    }
+
+    @Override
     RemoteViews draw(Context c, JSONObject d, int heightDp) {
         RemoteViews v = new RemoteViews(c.getPackageName(), Widgets.layout(c, d, R.layout.widget_mess_pass, R.layout.widget_mess_pass_dark));
         Intent open = new Intent(c, PassActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);

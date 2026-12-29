@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mess pass, full screen, in the new look. Same ids as activity_pass. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#0F4D49" android:fitsSystemWindows="true" android:orientation="vertical" android:gravity="center_horizontal"
+    android:paddingLeft="24dp" android:paddingRight="24dp" android:paddingTop="12dp" android:paddingBottom="24dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Mess pass"
+            android:textColor="#FFFFFF" android:textSize="28sp" android:textStyle="bold" />
+        <TextView android:id="@+id/p_close" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center"
+            android:paddingLeft="12dp" android:paddingRight="4dp" android:text="Close" android:textSize="16sp" android:textStyle="bold" android:textColor="#FFFFFF" />
+    </LinearLayout>
+    <TextView android:id="@+id/p_place" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#C5DEDB" android:textSize="16sp" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="16dp">
+        <ImageView android:id="@+id/p_qr" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center"
+            android:background="@drawable/cw_qr_big" android:padding="12dp" android:adjustViewBounds="true" android:scaleType="fitCenter"
+            android:contentDescription="Mess pass QR" />
+        <TextView android:id="@+id/p_empty" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center"
+            android:gravity="center" android:text="No pass saved yet.\nOpen Mess in DockIn once. After that it opens here, even offline."
+            android:textColor="#FFFFFF" android:textSize="17sp" android:visibility="gone" />
+    </FrameLayout>
+    <TextView android:id="@+id/p_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp"
+        android:textColor="#FFFFFF" android:textSize="23sp" android:textStyle="bold" />
+    <TextView android:id="@+id/p_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+        android:textColor="#C5DEDB" android:textSize="16sp" />
+    <TextView android:id="@+id/p_open" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="22dp"
+        android:gravity="center" android:background="@drawable/cw_button" android:text="Open Mess in DockIn"
+        android:textColor="#15171C" android:textSize="16sp" android:textStyle="bold" />
+</LinearLayout>

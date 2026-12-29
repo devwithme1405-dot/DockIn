@@ -8,5 +8,8 @@ public class RemoteViews {
   public void setImageViewBitmap(int id, android.graphics.Bitmap b) {}
   public void setInt(int id, String method, int v) {}
   public void setProgressBar(int id, int max, int progress, boolean indeterminate) {}
+  public void setTextViewTextSize(int id, int unit, float size) {}
+  public void addView(int id, RemoteViews v) {}
+  public void removeAllViews(int id) {}
   public void setImageViewResource(int id, int res) {}
 }

@@ -17,6 +17,11 @@ public class TodayWidget extends Widgets.Base {
     static final int[] ROOMS = {R.id.w_b1, R.id.w_b2, R.id.w_b3, R.id.w_b4, R.id.w_b5, R.id.w_b6};
 
     @Override
+    RemoteViews campus(Context c, JSONObject d, int w, int h) {
+        return CampusWidgets.today(c, d, w, h);
+    }
+
+    @Override
     RemoteViews draw(Context c, JSONObject d, int heightDp) {
         RemoteViews v = new RemoteViews(c.getPackageName(), Widgets.layout(c, d, R.layout.widget_today, R.layout.widget_today_dark));
         v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/timetable", 103));

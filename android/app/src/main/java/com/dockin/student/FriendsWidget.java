@@ -20,6 +20,11 @@ public class FriendsWidget extends Widgets.Base {
     static final int[] UNREAD = {R.id.w_u1, R.id.w_u2, R.id.w_u3};
 
     @Override
+    RemoteViews campus(Context c, JSONObject d, int w, int h) {
+        return CampusWidgets.friends(c, d, w, h);
+    }
+
+    @Override
     RemoteViews draw(Context c, JSONObject d, int heightDp) {
         RemoteViews v = new RemoteViews(c.getPackageName(), Widgets.layout(c, d, R.layout.widget_friends, R.layout.widget_friends_dark));
         v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/circle", 107));

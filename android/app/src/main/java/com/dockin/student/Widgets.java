@@ -250,6 +250,17 @@ final class Widgets {
         }
     }
 
+    /** How wide it is, held upright (dp). */
+    static int widthDp(AppWidgetManager m, int id) {
+        try {
+            Bundle o = m.getAppWidgetOptions(id);
+            int w = o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+            return w > 0 ? w : 250;
+        } catch (RuntimeException e) {
+            return 250;
+        }
+    }
+
     /**
      * The attendance ring: the track, the coloured arc, a tick at the target,
      * the percentage in the middle and "of N" under it.
@@ -390,6 +401,9 @@ final class Widgets {
     abstract static class Base extends AppWidgetProvider {
         abstract RemoteViews draw(Context c, JSONObject d, int heightDp);
 
+        /** The same widget in the new look (see CampusWidgets). */
+        abstract RemoteViews campus(Context c, JSONObject d, int widthDp, int heightDp);
+
         @Override
         public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
             JSONObject d = data(c);
@@ -405,7 +419,7 @@ final class Widgets {
 
         private void redraw(Context c, AppWidgetManager m, int id, JSONObject d) {
             try {
-                m.updateAppWidget(id, draw(c, d, heightDp(m, id)));
+                m.updateAppWidget(id, CampusWidgets.on(d) ? campus(c, d, widthDp(m, id), heightDp(m, id)) : draw(c, d, heightDp(m, id)));
             } catch (RuntimeException ignored) {
                 // A widget that can't draw keeps its last picture.
             }

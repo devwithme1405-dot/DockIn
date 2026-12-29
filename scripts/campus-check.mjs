@@ -7,7 +7,7 @@
  *   SHOTS=/tmp/x ONLY=mid,over THEME=dark WIDTH=360 node scripts/campus-check.mjs
  */
 import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
 const SHOTS = process.env.SHOTS ?? "/tmp/dockin-campus";
@@ -188,8 +188,9 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
       window.androidBridge = { postMessage() {} };
       window.Capacitor = {
         PluginHeaders: [{ name: "DockIn", methods: [...names.map((name) => ({ name, rtype: "promise" })), { name: "addListener", rtype: "callback" }, { name: "removeListener", rtype: "promise" }] }],
-        nativePromise(_p, method) {
+        nativePromise(_p, method, options) {
           calls.push(method);
+          if (method === "setWidgets") window.__widgets = options?.data;
           return Promise.resolve((m[method] ?? (() => ({})))());
         },
         nativeCallback: () => "1",
@@ -319,6 +320,14 @@ for (const theme of THEMES)
           if (over) throw new Error(`scrolls sideways by ${over}`);
         }, page);
       }
+      // What the home-screen widgets were handed, for scripts/widget-preview.mjs.
+      await step(`${tag} widgets get the new look`, async () => {
+        const w = await page.evaluate(() => window.__widgets ?? "");
+        writeFileSync(`${SHOTS}/${scene}-widgets.json`, w);
+        const d = JSON.parse(w);
+        if (d.ui !== "campus") throw new Error("the summary does not say campus");
+        if (SCENES[scene].until && !(d.att.pct === 0 && d.att.sem === "Sem 4")) throw new Error(`attendance widget is not at zero: ${d.att.sem} ${d.att.pct}`);
+      }, page);
       if (process.env.FLOWS !== "0" && !SCENES[scene].bare) await flows(page, tag, scene, sent);
       await ctx.close();
       console.log(`done ${tag}`);
@@ -569,6 +578,7 @@ if (!ONLY) {
   const s = await open({ scene: "mid", width: 390, theme: "light", ui: "campus", channel: "stable" });
   await step("everyday build keeps the everyday look", async () => {
     if ((await look(s.page)) || (await s.page.locator(".cp-dock").count())) throw new Error("campus is on");
+    if (/"ui":/.test(await s.page.evaluate(() => window.__widgets ?? ""))) throw new Error("the widgets were told to change");
     await s.page.getByRole("link", { name: "Cafeteria" }).first().waitFor({ timeout: 3000 });
     await go(s.page, "/settings");
     await s.page.getByRole("button", { name: /^Appearance/ }).filter({ visible: true }).click();

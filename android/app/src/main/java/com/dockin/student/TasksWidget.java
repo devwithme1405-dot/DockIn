@@ -24,6 +24,11 @@ public class TasksWidget extends Widgets.Base {
     }
 
     @Override
+    RemoteViews campus(Context c, JSONObject d, int w, int h) {
+        return CampusWidgets.tasks(c, d, w, h);
+    }
+
+    @Override
     RemoteViews draw(Context c, JSONObject d, int heightDp) {
         RemoteViews v = new RemoteViews(c.getPackageName(), Widgets.layout(c, d, R.layout.widget_tasks, R.layout.widget_tasks_dark));
         v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/tasks", 104));

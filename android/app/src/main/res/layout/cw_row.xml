@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One class or one task. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="28dp"
+    android:orientation="horizontal" android:gravity="center_vertical">
+    <TextView android:id="@+id/w_when" android:layout_width="46dp" android:layout_height="wrap_content"
+            android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+    <ImageView android:id="@+id/w_bar" android:layout_width="4dp" android:layout_height="18dp"
+        android:src="@drawable/cw_bar" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <TextView android:id="@+id/w_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp"
+            android:textSize="14.5sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+    <TextView android:id="@+id/w_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
+            android:textSize="13sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+</LinearLayout>
