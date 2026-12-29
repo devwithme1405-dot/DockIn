@@ -62,7 +62,7 @@ export function LookCard({ profile, sessions, today, since }: { profile: Profile
         <Bust look={look} size={58} />
         <span className="min-w-0 flex-1">
           <span className="block text-[16.5px] font-bold">Your character</span>
-          <span className="block text-[14px] text-muted">Walks your day on Today</span>
+          <span className="block text-[14px] text-muted">You, on the Classes page</span>
         </span>
         <Shirt size={21} className="text-muted" />
       </button>

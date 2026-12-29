@@ -95,6 +95,25 @@ const SCENES = {
   bare: { at: "2026-11-17T13:05:00", bare: true },
 };
 
+/** Gate passes the way MyCamu lists them: day outs with the gate's own out and in times, a leave, a cancelled one, one still waiting. */
+function gatePasses(today, now) {
+  const pass = (id, back, out, inn, more = {}) => {
+    const d = add(today, -back);
+    // Pass times are Indian clock time with a "Z"; the gate's own are real UTC.
+    const gate = (hm) => (hm ? new Date(`${d}T${hm}:00+05:30`).toISOString() : undefined);
+    return { _id: `gate-${id}`, passTyCode: "DOP", passTyNme: "Day Out Pass", frdt: `${d}T16:00:00.000Z`, todt: `${d}T19:00:00.000Z`, rson: ["Movie with friends", "Market", "Haircut"][id % 3], prntAp: "APPRVD", status: "CMPT", isCOut: true, isCIn: true, cOutDt: gate(out), cInDt: gate(inn), ...more };
+  };
+  const leave = add(today, -16);
+  return [
+    ...(now ? [pass(0, 0, null, null, { status: "", isCOut: false, isCIn: false })] : []),
+    pass(1, 3, "16:10", "18:40"),
+    pass(2, 9, "16:30", "18:55"),
+    pass(3, 38, "15:50", "18:20"),
+    pass(4, 40, null, null, { status: "CNCL", isCOut: false, isCIn: false }),
+    pass(5, 16, "16:30", null, { passTyCode: "LEAVEOUT", passTyNme: "Leave Out Pass", frdt: `${leave}T17:00:00.000Z`, todt: `${add(leave, 3)}T18:00:00.000Z`, rson: "Going home", cInDt: new Date(`${add(leave, 3)}T17:20:00+05:30`).toISOString() }),
+  ];
+}
+
 const REF = "qfwldkdwxkqjmscttlza";
 const uid = (n) => `00000000-0000-4000-8000-0000000000${pad(n)}`;
 const ME = uid(1);
@@ -145,7 +164,7 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
   });
   const camu = sc.bare ? { connected: false } : { ...college(sc.start, { d: sc.until ?? today }, sc.posted, sc.until ? "23:59" : hm), syncedAt: now, historyAt: now };
   await page.addInitScript(
-    ({ camu, ref, session, ui, channel, fresh }) => {
+    ({ camu, ref, session, ui, channel, fresh, passes }) => {
       if (!fresh) {
         localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session));
         localStorage.setItem("dockin-setup-v1", "1");
@@ -163,7 +182,7 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
         channel: () => ({ channel, speech: true }),
         camuCanMakePass: () => ({ ok: false, connected: true, taught: false }),
         camuIdentity: () => ({ connected: false, enrollment: "", stuId: "", name: "" }),
-        camuPasses: () => ({ items: "[]" }),
+        camuPasses: () => ({ items: JSON.stringify(passes) }),
       };
       const names = ["appReady", "setLive", "scheduleReminders", "setWidgets", ...Object.keys(m)];
       window.androidBridge = { postMessage() {} };
@@ -176,7 +195,7 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
         nativeCallback: () => "1",
       };
     },
-    { camu, ref: REF, session, ui, channel, fresh },
+    { camu, ref: REF, session, ui, channel, fresh, passes: sc.bare ? [] : gatePasses(today, scene === "mid") },
   );
   await page.goto(`${BASE}/onboarding`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1200);
@@ -275,7 +294,7 @@ const gaps = (page) =>
     }
     return "";
   });
-const PAGES = { today: "/", timetable: "/timetable", attendance: "/attendance", mess: "/cafeteria", friends: "/circle", tasks: "/tasks", profile: "/settings" };
+const PAGES = { today: "/", timetable: "/timetable", attendance: "/attendance", mess: "/cafeteria", friends: "/circle", tasks: "/tasks", outpass: "/outpass", profile: "/settings" };
 const see = (page, text) => page.getByText(text).filter({ visible: true }).first().waitFor({ timeout: 4000 });
 
 for (const theme of THEMES)
@@ -287,6 +306,12 @@ for (const theme of THEMES)
       for (const [name, path] of Object.entries(PAGES)) {
         await step(`${tag} ${name}`, async () => {
           await go(page, path);
+          if (name === "outpass") {
+            await page.waitForTimeout(900);
+            await page.screenshot({ path: `${SHOTS}/${tag}-outpass-tour.png` });
+            const skip = page.getByRole("button", { name: "Skip" }).last();
+            if (await skip.count()) await skip.click();
+          }
           await page.screenshot({ path: `${SHOTS}/${tag}-${name}.png`, fullPage: true });
           const over = await wide(page);
           const gap = await gaps(page);
@@ -305,7 +330,7 @@ async function flows(page, tag, scene, sent) {
   await step(`${tag} planner: a subject says where missing classes leaves it`, async () => {
     await go(page, "/attendance");
     await vis("tab", "Planner").click();
-    if (scene === "stale") return see(page, /planner starts working/);
+    if (over) return see(page, /planner starts working/);
     await vis("button", /^One more Database/).click();
     await vis("button", /^One more Database/).click();
     await see(page, /2 classes missed/);
@@ -314,7 +339,7 @@ async function flows(page, tag, scene, sent) {
   }, page);
   await step(`${tag} subjects, history and a subject's own list`, async () => {
     await vis("tab", "Subjects").click();
-    if (scene !== "stale") {
+    if (!over) {
       await page.getByLabel("Search subject").filter({ visible: true }).fill("oper");
       await vis("button", /Operating Systems/).click();
       await page.getByRole("dialog").getByText(/attended/).first().waitFor({ timeout: 3000 });
@@ -324,8 +349,32 @@ async function flows(page, tag, scene, sent) {
       await page.waitForTimeout(400);
     }
     await vis("tab", "History").click();
-    await see(page, /December 2026|November 2026|February 2027/);
+    if (over) await see(page, /No Sem 4 classes yet/);
+    else await see(page, /December 2026|November 2026|February 2027/);
     await page.screenshot({ path: `${SHOTS}/${tag}-history.png` });
+  }, page);
+  await step(`${tag} every semester has its tab, and one from before DockIn can be typed`, async () => {
+    await go(page, "/attendance");
+    await vis("tab", scene === "sem4" || over ? "Sem 4" : "Sem 3").waitFor();
+    if (over) {
+      await see(page, /0 of 0/);
+      await vis("tab", "Sem 3").click();
+      await see(page, "Sem 3 subjects");
+      await page.screenshot({ path: `${SHOTS}/${tag}-sem3.png` });
+    }
+    await vis("tab", "Sem 1").click();
+    await page.screenshot({ path: `${SHOTS}/${tag}-sem1.png` });
+    await vis("button", "Add Sem 1").click();
+    await page.getByLabel("Classes attended").fill("212");
+    await page.getByLabel("Classes held").fill("180");
+    await see(page, /can't be more than held/);
+    await page.getByLabel("Classes held").fill("260");
+    await see(page, "81.5%");
+    await page.waitForTimeout(350);
+    await page.screenshot({ path: `${SHOTS}/${tag}-sem1-type.png` });
+    await vis("button", "Save", true).click();
+    await see(page, "212 of 260");
+    await vis("tab", scene === "sem4" || over ? "Sem 4" : "Sem 3").click();
   }, page);
   if (!over)
     await step(`${tag} slider and semester end`, async () => {
@@ -398,18 +447,49 @@ async function flows(page, tag, scene, sent) {
     await page.screenshot({ path: `${SHOTS}/${tag}-updates.png` });
     await page.keyboard.press("Escape");
     await page.waitForTimeout(400);
-    await vis("button", "Outpass").click();
-    await page.getByRole("dialog", { name: "Outpass" }).waitFor({ timeout: 3000 });
-    await page.waitForTimeout(700);
-    await page.screenshot({ path: `${SHOTS}/${tag}-outpass-tour.png` });
-    await page.getByRole("button", { name: "Skip" }).last().click();
-    await page.waitForTimeout(300);
-    await page.screenshot({ path: `${SHOTS}/${tag}-outpass.png` });
-    if (await gaps(page)) throw new Error(await gaps(page));
-    await page.getByRole("tab", { name: /^History/ }).last().click();
+    await vis("link", "Outpass").click();
     await page.waitForTimeout(500);
-    await page.screenshot({ path: `${SHOTS}/${tag}-outpass-history.png` });
-    await page.getByRole("dialog", { name: "Outpass" }).getByRole("button", { name: "Back" }).click();
+    if (await vis("tab", "New pass").getAttribute("aria-selected") !== "true") throw new Error("did not open on New pass");
+    await vis("tab", /^History/).click();
+    await see(page, /Movie with friends|Market/);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOTS}/${tag}-outpass-history.png`, fullPage: true });
+    await vis("button", /Going home/).click();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${SHOTS}/${tag}-outpass-one.png` });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    // Away and back: a new pass again, not wherever it was left.
+    await vis("link", /^Tasks/).click();
+    await vis("link", "Outpass").click();
+    await page.waitForTimeout(300);
+    if (await vis("tab", "New pass").getAttribute("aria-selected") !== "true") throw new Error("came back on History");
+  }, page);
+  await step(`${tag} outpass: a line, a correction, and the time picker`, async () => {
+    const line = page.locator("textarea").filter({ visible: true }).first();
+    const say = async (t) => {
+      await line.fill(t);
+      await vis("button", /^(Fill|Fill it|Go|Fill the form)/).click();
+      await page.waitForTimeout(500);
+    };
+    await say("kal 4 baje market jaana hai");
+    await see(page, "Going out");
+    await page.screenshot({ path: `${SHOTS}/${tag}-outpass-read.png`, fullPage: true });
+    await say("5 baje kar do");
+    await vis("button", /^Going out, 5:00 pm/i).click();
+    await vis("button", "3 PM", true).click();
+    await vis("button", ":30", true).click();
+    await vis("button", "5 minutes later").click();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: `${SHOTS}/${tag}-outpass-time.png` });
+    await vis("button", "Set 3:35 PM").click();
+    await vis("button", /^Going out, 3:35 pm/i).waitFor();
+    await say("sunday ko ghar jaana hai");
+    await see(page, "When are you coming back?");
+    if ((await vis("radio", /^Leave/).getAttribute("aria-checked")) !== "true") throw new Error("leave not picked");
+    await page.screenshot({ path: `${SHOTS}/${tag}-outpass-leave.png`, fullPage: true });
+    const over = await wide(page);
+    if (over) throw new Error(`scrolls sideways by ${over}`);
   }, page);
 }
 
@@ -445,11 +525,10 @@ for (const theme of THEMES)
       await page.getByRole("button", { name: "Chat menu" }).click();
       await shot("chat-menu");
     }, page);
-    for (const [n, name] of [["compare", /Compare with friends/], ["friends", "Friends"], ["newgroup", "New group"], ["qr", "My QR"], ["add", "Add friend"]])
+    for (const [n, name] of [["compare", "Compare"], ["friends", "All friends"], ["newgroup", "New group"], ["qr", "My QR"], ["add", "Add"]])
       await step(`${tag} ${n}`, async () => {
         await home();
-        if (n === "friends") await page.locator("button", { hasText: /^Friends$/ }).filter({ visible: true }).last().click();
-        else await vis("button", name).click();
+        await vis("button", name).click();
         await shot(n);
       }, page);
     await ctx.close();

@@ -13,6 +13,9 @@ import { v3db, type PassRecord } from "@/lib/v3/store";
 import { openOutpass } from "@/lib/v3/ui";
 import { track, useFlags } from "@/lib/telemetry";
 import { Sheet, cx, useToast } from "../ui";
+import { useCampus } from "@/lib/campus/flag";
+import { outFor } from "@/lib/campus/passStats";
+import { PassTicket } from "../campus/PassTicket";
 
 const day = (s: string) => (s ? fromDateStr(s).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }) : "—");
 const clock = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }) : "");
@@ -76,7 +79,22 @@ function Steps({ c, big }: { c: CamuPass; big?: boolean }) {
 
 /** One pass from MyCamu, as a ticket. */
 export function CamuTicket({ c, onClick }: { c: CamuPass; onClick?: () => void }) {
+  const campus = useCampus();
   const Icon = c.kind === "dayout" ? Sun : House;
+  if (campus)
+    return (
+      <PassTicket
+        onClick={onClick}
+        p={{
+          ...c,
+          title: c.kind === "dayout" ? "Day out" : c.kind === "leave" ? "Leave" : c.type,
+          status: c.state === "applied" ? "Waiting" : CAMU_STATE[c.state].label,
+          tone: c.state === "applied" ? "wait" : c.state === "out" ? "live" : c.state === "rejected" || c.state === "cancelled" ? "off" : "ok",
+          out: outFor(c),
+          note: c.state === "applied" ? (c.parent === "approved" ? "Parent said yes" : "Parent's approval left") : undefined,
+        }}
+      />
+    );
   return (
     <button
       type="button"

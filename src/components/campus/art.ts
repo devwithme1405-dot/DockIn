@@ -1,5 +1,4 @@
 import { skyAt, type Sky } from "@/lib/campus/sky";
-import type { StopKind } from "@/lib/campus/day";
 
 /**
  * The drawings, as SVG text.
@@ -115,37 +114,13 @@ export function campusArt(t: number): string {
   return `${orb(t, s)}<path d="M-60 206c30-22 88-12 144-24s52-20 88-4 54-14 92-6 74-6 186 22v106H-60z" fill="${s.far}" opacity=".55"/><g transform="translate(97 0)"><path d="M168 96h54v170h-54z" fill="${s.wall}"/><path d="M204 96h18v170h-18z" fill="${shade}"/><path d="M160 98l35-30 35 30z" fill="${n ? "#7a3324" : "#d9502a"}"/><path d="M195 68l35 30h-26z" fill="#0002"/><g transform="translate(195 128)"><circle r="18" fill="#fff"/>${hands(t, 18)}</g></g><path d="M24 164h342v102H24z" fill="${s.wall}"/><path d="M24 164h342v6H24z" fill="#fff" opacity="${n ? 0.12 : 0.6}"/><path d="M222 170h144v96H222z" fill="${shade}" opacity=".45"/>${w}<path d="M174 266v-40a21 21 0 0 1 42 0v40z" fill="${n ? "#ffd76a" : "#15344a"}"/><path d="M194 206h2v60h-2z" fill="${s.wall}"/><path d="M-60 262h510v40H-60z" fill="${s.ground}"/><path d="M180 262h30l-1 40h-28z" fill="${s.path}"/>${tree(14, 272, 1, s)}${tree(62, 276, 0.66, s)}${tree(374, 274, 1.08, s)}${tree(322, 277, 0.62, s)}`;
 }
 
-// ---------- the day map ----------
+// ---------- the skyline behind Today ----------
 
-function stopArt(kind: StopKind, i: number, night: boolean): string {
-  const win = night ? "#ffd76a" : "#cfe9f8";
-  switch (kind) {
-    case "cup":
-      return `<path d="M-21-26h34v16c0 6-4 10-9 10h-16c-5 0-9-4-9-10z" fill="#fff"/><path d="M13-22c12-3 12 13-1 12" stroke="#fff" stroke-width="4" fill="none"/><path d="M-19-26h30v4h-30z" fill="#a8683a"/><path d="M-11-34c-4-5 4-7 0-13M1-34c-4-5 4-7 0-13" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/>`;
-    case "dome":
-      return `<path d="M-26-6C-24-32 24-32 26-6z" fill="#dfe6ea"/><path d="M6-25C18-22 25-15 26-6H12c0-8-2-14-6-19z" fill="#0001"/><circle cy="-28" r="4" fill="#f7a83c"/><path d="M-31-6h62v6h-62z" fill="#aab6bd"/>`;
-    case "plate":
-      return `<circle cy="-20" r="20" fill="#dfe6ea"/><circle cy="-20" r="14.500" fill="#fff"/><path d="M-9-19a9 9 0 0 1 9-10v10z" fill="#e8b23a"/><path d="M1-29a9 9 0 0 1 8 10H1z" fill="#e0702b"/><path d="M-9-17H9a9 9 0 0 1-18 0z" fill="#6fae52"/>`;
-    case "gate":
-      return `<path d="M-28 0v-44h10V0zM18 0v-44h10V0z" fill="#e8c9a6"/><path d="M-32-44h64v-9h-64z" fill="#c9502f"/><path d="M-18-16h36v5h-36z" fill="#fff"/><path d="M-12-16h8v5h-8zM4-16h8v5H4z" fill="#e23d2e"/>`;
-    case "hostel":
-      return `<path d="M-26 0v-28L0-48l26 20V0z" fill="#e9b9a8"/><path d="M8 0v-42l18 14V0z" fill="#0002"/><path d="M-32-26 0-51l32 25-4 4L0-44l-28 22z" fill="#a8452e"/><path d="M-16-20h12v11h-12zM6-20h12v11H6z" fill="${win}"/>`;
-    default: {
-      const [c, d] = [["#f4d9bd", "#d9603a"], ["#cfe0ee", "#2f6f9f"], ["#f6e2a9", "#c9882a"], ["#d5e8d2", "#3c8a5c"]][i % 4];
-      return `<path d="M-25 0v-36h50V0z" fill="${c}"/><path d="M7 0v-36h18V0z" fill="#0002"/><path d="M-29-36h58v-6h-58z" fill="${d}"/><path d="M-19-29h9v8h-9zM-4-29h9v8h-9zM11-29h9v8h-9zM-19-15h9v8h-9zM11-15h9v8h-9z" fill="${win}"/><path d="M-5 0v-14h10V0z" fill="#26394d"/>`;
-    }
-  }
-}
-
-export function mapArt(a: { sky: Sky; height: number; path: string; walked: number; stops: { kind: StopKind; x: number; y: number }[]; start: boolean }): string {
-  const { sky: s, height: h } = a;
-  const bush = (x: number, y: number, z: number) => `<g transform="translate(${x} ${y}) scale(${z})" fill="${s.groundDark}"><circle cx="-10" r="9"/><circle r="12" cy="-3"/><circle cx="11" r="9"/></g>`;
-  let deco = "";
-  for (let y = 134, r = 0; y < h - 40; y += 120, r++) {
-    deco += `<ellipse cx="${r % 2 ? 330 : 60}" cy="${y}" rx="78" ry="17" fill="${s.groundDark}" opacity=".6"/>${bush(140, y + 5, 0.8)}${tree(r % 2 ? 366 : 22, y + 16, 0.5, s)}${tree(250, y + 2, 0.4, s)}`;
-  }
-  let blocks = 0;
-  return `<path d="M0 0h390v${h}H0z" fill="${s.ground}"/>${deco}${bush(252, 24, 0.8)}<path d="M181-1h28l-3 75h-22z" fill="${s.path}"/><path d="${a.path}" fill="none" stroke="${s.path}" stroke-width="27" stroke-linecap="round"/>${a.start ? `<path d="${a.path}" fill="none" stroke="#ff7a33" stroke-width="7" stroke-linecap="round" stroke-dasharray="${Math.max(0, Math.round(a.walked))} 9999"/>` : ""}${a.stops.map((p) => `<g transform="translate(${p.x} ${p.y - 9})">${stopArt(p.kind, p.kind === "block" ? blocks++ : 0, s.night)}</g>`).join("")}`;
+export const H_SKYLINE = 96;
+/** Two flat layers of campus roofs, in the sky's own colours. */
+export function skylineArt(t: number): string {
+  const s = skyAt(t);
+  return `<path d="M-60 96V52h46V36h58v16h30V44h52v-9h38v9h26v14h36V30h7V14l9-10 9 10v16h7v24h44V40h64v12h34V44h60v52z" fill="${s.far}" opacity=".32"/><path d="M-60 96V72h70V60h74v12h40V64h88v14h46V58h30v-6h36v6h28v18h38V66h70v30z" fill="${s.far}" opacity=".6"/>`;
 }
 
 // ---------- the auto ----------

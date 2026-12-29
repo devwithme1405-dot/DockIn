@@ -51,6 +51,19 @@ export function termOf(date: string, ends?: Record<string, string>): Term {
   return term(y - 1, true, ends);
 }
 
+/** The semester before this one. */
+export function prevTerm(t: Term, ends?: Record<string, string>): Term {
+  return t.odd ? term(t.year, false, ends) : term(t.year - 1, true, ends);
+}
+
+/** The semesters before `t` that this student has done, newest first, by their "Sem n" names. Empty when the year isn't known. */
+export function termsBefore(t: Term, who: { year?: number; roll?: string }, today: string): { term: Term; label: string }[] {
+  const n = Number(/^Sem (\d+)$/.exec(termName(t, who, today))?.[1] ?? 0);
+  const out: { term: Term; label: string }[] = [];
+  for (let k = n - 1, x = prevTerm(t); k >= 1; k--, x = prevTerm(x)) out.push({ term: x, label: `Sem ${k}` });
+  return out;
+}
+
 export function nextTerm(t: Term, ends?: Record<string, string>): Term {
   return t.odd ? term(t.year + 1, false, ends) : term(t.year, true, ends);
 }
@@ -226,6 +239,8 @@ export interface PastSemester {
   /** The last class it holds. */
   last: string;
   subjects: { name: string; code: string; present: number; total: number }[];
+  /** Typed in by the student, for a semester from before DockIn. */
+  typed?: boolean;
 }
 
 /** Adds (or refreshes) a finished semester. Returns the same list when nothing changed. */
@@ -236,7 +251,7 @@ export function keepSemester(list: PastSemester[] | undefined, s: PastSemester):
   if (at >= 0) {
     const old = all[at];
     // Never let a half-read copy replace a fuller one.
-    if (old.total > s.total || JSON.stringify(old) === JSON.stringify(s)) return all;
+    if ((!old.typed && old.total > s.total) || JSON.stringify(old) === JSON.stringify(s)) return all;
     return all.map((x, i) => (i === at ? s : x));
   }
   return [...all, s].sort((a, b) => b.last.localeCompare(a.last)).slice(0, 10);

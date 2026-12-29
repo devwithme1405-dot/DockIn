@@ -2,6 +2,8 @@
 
 import { useId } from "react";
 import { cx } from "../ui";
+import { useCampus } from "@/lib/campus/flag";
+import { Bot } from "../campus/Bot";
 
 export type BotMood = "idle" | "listening" | "thinking" | "talking" | "happy" | "wave";
 
@@ -13,9 +15,11 @@ export type BotMood = "idle" | "listening" | "thinking" | "talking" | "happy" | 
  * when something is done. Every loop stops in lite mode and for reduced motion.
  */
 export function DockBot({ mood = "idle", size = 96, className }: { mood?: BotMood; size?: number; className?: string }) {
+  const campus = useCampus();
   const id = useId().replace(/:/g, "");
   const g = (n: string) => `${n}-${id}`;
   const happy = mood === "happy" || mood === "wave";
+  if (campus) return <Bot mood={mood} size={size} className={className} />;
   return (
     <div
       className={cx("dockbot", `bot-${mood}`, className)}

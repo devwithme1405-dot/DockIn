@@ -1,13 +1,5 @@
 import type { MealNow } from "../meals";
 
-/**
- * The day as a walk across campus: breakfast, each class, lunch, the gate,
- * dinner, the hostel. Where you are on it depends only on the time, so the map
- * needs no location and nothing to update but the clock.
- */
-
-export type StopKind = "cup" | "block" | "dome" | "plate" | "gate" | "hostel";
-
 export interface DayClassInfo {
   /** Minutes since midnight. */
   from: number;
@@ -17,16 +9,6 @@ export interface DayClassInfo {
   /** Short name for when the college gave no room. */
   short: string;
   status: "present" | "absent" | "cancelled" | null;
-}
-
-export interface Stop {
-  id: string;
-  kind: StopKind;
-  label: string;
-  sub: string;
-  from: number;
-  to: number;
-  status?: DayClassInfo["status"];
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -54,96 +36,25 @@ export function joinLabs(list: DayClassInfo[]): DayClassInfo[] {
 
 const GATE_CLOSES = 19 * 60;
 
-export function buildStops(args: { classes: DayClassInfo[]; meals: MealNow[]; gate: boolean }): Stop[] {
-  const classes = joinLabs(args.classes);
-  const stops: Stop[] = classes.map((c, i) => ({
-    id: `c${i}`,
-    kind: "block",
-    label: c.room || c.short,
-    sub: clock(c.from),
-    from: c.from,
-    to: c.to,
-    status: c.status,
-  }));
-  for (const m of args.meals) {
-    const n = m.name.toLowerCase();
-    if (/snack|tea|evening/.test(n)) continue;
-    stops.push({ id: `m-${n}`, kind: n.startsWith("break") ? "cup" : n.startsWith("lunch") ? "dome" : "plate", label: m.name, sub: clock(m.from), from: m.from, to: m.to });
-  }
-  const lastClass = classes.reduce((x, c) => Math.max(x, c.to), 0);
-  if (args.gate) {
-    const from = Math.max(16 * 60, lastClass + 10);
-    if (from < GATE_CLOSES) stops.push({ id: "gate", kind: "gate", label: "Main gate", sub: "till 7:00", from, to: GATE_CLOSES });
-  }
-  stops.push({ id: "hostel", kind: "hostel", label: "Hostel", sub: "night", from: 22 * 60 + 15, to: 24 * 60 });
-  // A class during a meal: you go to the class, so the stop with the earlier end comes first.
-  return stops.sort((a, b) => a.from - b.from || a.to - b.to);
+// ---------- the day, in order ----------
+
+export interface DayItem {
+  id: string;
+  kind: "class" | "meal";
+  title: string;
+  /** Room, or what is on the plate. */
+  sub: string;
+  from: number;
+  to: number;
+  status?: DayClassInfo["status"];
 }
 
-// ---------- the path: rows of three, turning at each end ----------
-
-const X = [84, 195, 306];
-const TURN = 60;
-const ROW = 120;
-const TOP = 74;
-const STRAIGHT = X[2] - X[0];
-const ARC = Math.PI * TURN;
-const LEAD = 44;
-
-export const rowsFor = (n: number) => Math.max(1, Math.ceil(n / 3));
-export const mapHeight = (n: number) => TOP + (rowsFor(n) - 1) * ROW + 98;
-
-/** Distance along the path of stop i. */
-export function stopAt(i: number): number {
-  const row = Math.floor(i / 3);
-  return LEAD + row * (STRAIGHT + ARC) + (i % 3) * (STRAIGHT / 2);
-}
-
-/** The point at a distance along the path. */
-export function pointAt(d: number): [number, number] {
-  if (d <= LEAD) return [X[0] - LEAD + Math.max(0, d), TOP];
-  const leg = STRAIGHT + ARC;
-  const row = Math.floor((d - LEAD) / leg);
-  const along = d - LEAD - row * leg;
-  const y = TOP + row * ROW;
-  const right = row % 2 === 0;
-  if (along <= STRAIGHT) return [right ? X[0] + along : X[2] - along, y];
-  const a = -Math.PI / 2 + (along - STRAIGHT) / TURN;
-  const cx = right ? X[2] : X[0];
-  return [cx + (right ? 1 : -1) * TURN * Math.cos(a), y + TURN + TURN * Math.sin(a)];
-}
-
-export function pathFor(n: number): string {
-  const rows = rowsFor(n);
-  let d = `M${X[0] - LEAD} ${TOP}`;
-  for (let r = 0; r < rows; r++) {
-    const y = TOP + r * ROW;
-    const right = r % 2 === 0;
-    if (r === rows - 1) {
-      const [x] = pointAt(stopAt(n - 1) + 36);
-      d += `H${Math.round(x)}`;
-    } else d += `H${right ? X[2] : X[0]}A${TURN} ${TURN} 0 0 ${right ? 1 : 0} ${right ? X[2] : X[0]} ${y + ROW}`;
-  }
-  return d;
-}
-
-/** Standing beside a stop, not on top of it. */
-const BESIDE = 30;
-
-/** How far along the day you are, and which stop you are at or heading to. */
-export function walk(stops: Stop[], t: number): { d: number; next: number; here: boolean } {
-  if (!stops.length) return { d: 0, next: 0, here: false };
-  if (t < stops[0].from) return { d: 6, next: 0, here: false };
-  for (let i = stops.length - 1; i >= 0; i--) {
-    if (t < stops[i].from) continue;
-    const at = stopAt(i) + BESIDE;
-    const nxt = stops[i + 1];
-    if (t < stops[i].to || !nxt) return { d: at, next: i, here: true };
-    const a = stops[i].to;
-    const k = nxt.from > a ? (t - a) / (nxt.from - a) : 1;
-    return { d: at + (stopAt(i + 1) + BESIDE - at) * Math.min(1, k), next: i + 1, here: false };
-  }
-  return { d: 6, next: 0, here: false };
+/** Classes and meals of a day as one list. */
+export function dayItems(list: DayClassInfo[], meals: MealNow[]): DayItem[] {
+  return [
+    ...joinLabs(list).map((c, i): DayItem => ({ id: `c${i}`, kind: "class", title: c.name, sub: c.room, from: c.from, to: c.to, status: c.status })),
+    ...meals.map((m): DayItem => ({ id: `m-${m.name}`, kind: "meal", title: m.name, sub: m.dishes.slice(0, 3).join(", "), from: m.from, to: m.to })),
+  ].sort((a, b) => a.from - b.from || a.to - b.to);
 }
 
 // ---------- the one thing that matters now ----------
@@ -207,7 +118,7 @@ export function moment(i: MomentInput): Moment {
       action: { label: "See the day", go: "timetable" },
     };
   if (i.exam && i.exam.days <= 1 && (!meal || i.exam.days === 0))
-    return { over: i.exam.days === 0 ? "Exam today" : "Exam tomorrow", title: i.exam.title, line: i.exam.when, action: { label: "Open your desk", go: "tasks" } };
+    return { over: i.exam.days === 0 ? "Exam today" : "Exam tomorrow", title: i.exam.title, line: i.exam.when, action: { label: "Open tasks", go: "tasks" } };
   if (meal && meal.dishes.length)
     return {
       over: `${meal.name} till ${clock(meal.to, true)}`,
@@ -220,13 +131,13 @@ export function moment(i: MomentInput): Moment {
       over: i.dueToday.time !== null ? `Due tonight, ${clock(i.dueToday.time, true)}` : "Due today",
       title: i.dueToday.title,
       line: i.dueToday.time !== null && i.dueToday.time > t ? `${span(i.dueToday.time - t)} left` : "Finish it before you sleep",
-      action: { label: "Open your desk", go: "tasks" },
+      action: { label: "Open tasks", go: "tasks" },
     };
   if (i.holiday) return { over: `${hello}, ${i.name}`, title: i.holiday, line: "It is a holiday. Nothing counts today." };
   if (i.semOver)
     return {
       over: `${hello}, ${i.name}`,
-      title: "Sem done",
+      title: "Semester break",
       line: i.nextSem ? `Classes start again on ${i.nextSem}` : "Enjoy the break",
       action: { label: "Final attendance", go: "attendance" },
     };
@@ -239,7 +150,7 @@ export function moment(i: MomentInput): Moment {
           over: `Free till ${clock(next.from, true)}`,
           title: "Free now",
           line: i.free.length ? `${list(i.free)} ${i.free.length > 1 ? "are" : "is"} free too` : `Then ${next.short}${next.room ? ` in ${next.room}` : ""}`,
-          action: i.free.length ? { label: "Go to the lawn", go: "friends" } : { label: "See the day", go: "timetable" },
+          action: i.free.length ? { label: "See friends", go: "friends" } : { label: "See the day", go: "timetable" },
         };
   if (!i.hasTimetable) return { over: hello, title: i.name, line: "Connect MyCamu and your day shows up here", action: { label: "Set it up", go: "connect" } };
   if (i.tomorrow && t >= 1140)

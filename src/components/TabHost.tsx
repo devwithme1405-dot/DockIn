@@ -8,6 +8,7 @@ import CafeteriaPage from "@/app/cafeteria/page";
 import TasksPage from "@/app/tasks/page";
 import CirclePage from "@/app/circle/page";
 import SettingsPage from "@/app/settings/page";
+import OutpassPage from "@/app/outpass/page";
 import RouteError from "@/app/error";
 import { TAB_PATHS, TAB_SHOWN, type TabPath } from "@/lib/tabs";
 
@@ -19,6 +20,7 @@ const SCREENS: Record<TabPath, ComponentType> = {
   "/tasks": TasksPage,
   "/circle": CirclePage,
   "/settings": SettingsPage,
+  "/outpass": OutpassPage,
 };
 
 /**
@@ -50,7 +52,7 @@ export function TabHost({ active }: { active: TabPath | null }) {
       setMounted((prev) => {
         // Friends and Profile are heavier and opened less: they mount on first
         // open instead, so start-up stays light.
-        const next = TAB_PATHS.find((p) => !prev.has(p) && p !== "/circle" && p !== "/settings");
+        const next = TAB_PATHS.find((p) => !prev.has(p) && p !== "/circle" && p !== "/settings" && p !== "/outpass");
         return next ? new Set([...prev, next]) : prev;
       });
       idle(() => step(left - 1));

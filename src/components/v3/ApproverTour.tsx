@@ -73,7 +73,7 @@ export function ApproverTour({ enabled }: { enabled: boolean }) {
     };
   }, [on, i]);
 
-  if (!on || typeof document === "undefined") return null;
+  if (!on || !enabled || typeof document === "undefined") return null;
 
   const close = () => {
     markSeen();

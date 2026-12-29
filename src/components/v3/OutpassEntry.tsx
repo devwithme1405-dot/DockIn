@@ -14,6 +14,8 @@ import { openOutpass } from "@/lib/v3/ui";
 import { openWebCamu } from "@/components/camu/WebCamu";
 import { useCamuLink } from "@/lib/camu/web";
 import { cx } from "../ui";
+import { useCampus } from "@/lib/campus/flag";
+import { PassTicket } from "../campus/PassTicket";
 import { CamuChip } from "./CamuPasses";
 
 const day = (s: string) => fromDateStr(s).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
@@ -25,6 +27,7 @@ const day = (s: string) => fromDateStr(s).toLocaleDateString("en-IN", { weekday:
  */
 export function OutpassEntry({ className, liveOnly }: { className?: string; /** Show only while there is a pass that counts (Today's map already leads to a new one). */ liveOnly?: boolean }) {
   const flags = useFlags();
+  const campus = useCampus();
   const native = isNativeApp();
   const on = usePreview() && flags.outpass;
   // On the web / iPhone there's no native plugin — MyCamu goes through DockIn's
@@ -77,11 +80,21 @@ export function OutpassEntry({ className, liveOnly }: { className?: string; /** 
   const wall = `${today}T${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   const running = !!pass && `${pass.fromDate}T${pass.fromTime || "00:00"}` <= wall && wall < `${pass.toDate}T${pass.toTime || "23:59"}`;
 
+  if (campus && pass)
+    return (
+      <section className={cx("px-5", className)} aria-label="Outpass">
+        <PassTicket
+          onClick={() => openOutpass("new")}
+          p={{ ...pass, title: pass.kind === "dayout" ? "Day out" : "Leave", status: running ? (pass.state === "applied" ? "Waiting" : "Live now") : pass.state === "applied" ? "Waiting" : "Approved", tone: pass.state === "applied" ? "wait" : running ? "live" : "ok" }}
+        />
+      </section>
+    );
+
   return (
     <section className={cx("px-5", className)} aria-label="Outpass">
       <button
         type="button"
-        onClick={() => openOutpass(pass ? "history" : "new")}
+        onClick={() => openOutpass(pass && !campus ? "history" : "new")}
         className="op-entry block w-full overflow-hidden rounded-3xl border-[1.5px] border-card-edge bg-card text-left shadow-[0_3px_0_var(--pbtn-lip)] transition active:scale-[0.99]"
       >
         <span className="flex items-center gap-3 px-4 py-3.5">

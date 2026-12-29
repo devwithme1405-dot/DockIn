@@ -21,6 +21,8 @@ export interface Sem {
   stale: boolean;
   /** What is on screen as "this semester" is really this finished one. */
   finished: PastSemester | null;
+  /** Set while that new semester hasn't had its first day yet: when it starts. */
+  soon: string | null;
   /** Classes still to come, by subject id. Null: this semester has no timetable yet. */
   left: ReturnType<typeof classesLeft>;
 }
@@ -45,13 +47,19 @@ export function useSem(on: boolean, profile: Profile | undefined, data: Attendan
       // Totals but no class list yet: the timetable says roughly when.
       if (!last && data.overall.total > 0) last = published && published < today ? published : today;
     } else last = today; // marked by hand: always the one being kept
-    const { now, data: of, phase } = phaseOf(today, last, published, ends);
+    const at = phaseOf(today, last, published, ends);
+    const of = at.data;
     const who = { year: profile.year, roll: profile.roll };
+    // Teaching is over and the figures are in: they are put away, and the next
+    // semester is the one on screen, at zero.
+    const rolled = camu && last && at.phase === "over" && data.overall.total > 0;
+    const now = rolled ? nextTerm(at.now, ends) : at.now;
+    const phase: Phase = rolled ? "fresh" : at.phase;
     const name = termName(now, who, today);
     const stale = of.key !== now.key;
     const nx = nextTerm(now, ends);
     const finished: PastSemester | null =
-      camu && last && data.overall.total > 0 && (stale || phase === "over")
+      camu && last && data.overall.total > 0 && stale
         ? {
             key: of.key,
             label: termName(of, who, today),
@@ -76,7 +84,7 @@ export function useSem(on: boolean, profile: Profile | undefined, data: Attendan
             hm: `${hour}:00`,
             term: now,
           });
-    return { now, phase, name, next: { name: termName(nx, who, today), start: nx.start }, stale, finished, left };
+    return { now, phase, name, next: { name: termName(nx, who, today), start: nx.start }, stale, finished, soon: now.start > today ? now.start : null, left };
   }, [on, profile, data, camu, events, slots, today, hour]);
 }
 

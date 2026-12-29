@@ -2,7 +2,6 @@
 
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import "@fontsource/kalam/latin-700.css";
 import { CalendarDays, ChevronRight, Minus, PartyPopper, Plus, RefreshCw, RotateCcw, Search, Target } from "lucide-react";
 import { AttendanceLog } from "@/components/AttendanceViews";
 import { BunkCalculator } from "@/components/Calendar";
@@ -16,7 +15,7 @@ import { useEvents } from "@/lib/hooks";
 import type { CamuState } from "@/lib/native";
 import { saveProfile } from "@/lib/repo";
 import type { AttendanceState, Profile } from "@/lib/types";
-import { after, outlook, outlookLine, seatsOf, type Seat } from "@/lib/campus/semester";
+import { after, outlook, outlookLine, seatsOf, termsBefore, type PastSemester, type Seat, type Term } from "@/lib/campus/semester";
 import { H2, Seg, pctFine, pctText } from "./bits";
 import { SceneBar } from "./Scene";
 import type { Sem } from "./useSem";
@@ -187,7 +186,7 @@ function Planner({ rows, target, tomorrow, over, name }: { rows: Row[]; target: 
           </button>
         )}
       </div>
-      <div className="mx-5 mt-3 flex items-center justify-between gap-3 rounded-3xl bg-[var(--chalk)] px-5 py-3.5 text-white" aria-live="polite">
+      <div className="mx-5 mt-3 flex items-center justify-between gap-3 rounded-3xl bg-ink px-5 py-3.5 text-on-ink" aria-live="polite">
         <span className="text-[15px] font-semibold">
           Overall
           <span className="block text-[13.5px] font-medium opacity-80">{n ? `${n} ${n === 1 ? "class" : "classes"} ${mode === "skip" ? "missed" : "attended"}` : "Pick classes below"}</span>
@@ -319,8 +318,16 @@ export function CampusAttendance({
     if (sem.finished && !list.some((s) => s.key === sem.finished!.key)) list.unshift(sem.finished);
     return list.filter((s) => s.key !== sem.now.key);
   }, [profile.semesters, sem]);
+  // Every semester so far has a tab, also those from before DockIn, which it has no record of.
+  const tabs = useMemo(() => {
+    const before = termsBefore(sem.now, { year: profile.year, roll: profile.roll }, today);
+    const known = new Set(before.map((b) => b.term.key));
+    return [...before.map((b) => [b.term.key, b.label] as [string, string]), ...past.filter((s) => !known.has(s.key)).map((s) => [s.key, s.label] as [string, string])].slice(0, 7);
+  }, [past, sem.now, profile.year, profile.roll, today]);
   const [picked, setPicked] = useState<string>("now");
   const old = past.find((s) => s.key === picked) ?? null;
+  const missing = !old && picked !== "now" ? (termsBefore(sem.now, { year: profile.year, roll: profile.roll }, today).find((b) => b.term.key === picked) ?? null) : null;
+  const [typing, setTyping] = useState(false);
 
   const over = sem.phase === "over";
   // The college is still showing last semester: this one is at zero.
@@ -394,11 +401,16 @@ export function CampusAttendance({
   const tomorrowN = [...tomorrow.values()].reduce((a, b) => a + b, 0);
   const skipTomorrow = tomorrowN && totals.total && !sem.stale && !over ? after(totals.present, totals.total, tomorrowN, "skip") : null;
 
-  const headline = old
+  const headline = missing
+    ? { pct: null, line: `${missing.label} was before DockIn` }
+    : old
     ? { pct: old.total ? (old.present / old.total) * 100 : null, line: `${old.label} is finished` }
     : totals.total === 0
-      ? { pct: null, line: sem.stale || sem.phase === "fresh" ? `${sem.name} starts at zero` : "No classes marked yet" }
+      ? { pct: null, line: sem.soon ? `${sem.name} starts ${fmtDay(sem.soon)}` : sem.stale || sem.phase === "fresh" ? `${sem.name} has begun, nothing marked yet` : "No classes marked yet" }
       : { pct: o.pct, line: over ? `Final for ${sem.name}` : outlookLine(o, target, sem.phase) };
+
+  const shownN = old ?? totals;
+  const tone: AttendanceState = headline.pct === null ? "none" : old ? stateOf(old.present, old.total, target, 1, true) : stateOf(totals.present, totals.total, target, o.skips, over);
 
   return (
     <div>
@@ -410,27 +422,38 @@ export function CampusAttendance({
             <Target size={17} /> {target}%
           </button>
         </div>
-        {past.length > 0 && (
-          <Seg
-            label="Semester"
-            value={old ? old.key : "now"}
-            onChange={setPicked}
-            options={[["now", sem.name] as [string, string], ...past.slice(0, 3).map((s) => [s.key, s.label] as [string, string])]}
-            className="mt-3"
-          />
+        {tabs.length > 0 && (
+          <Seg label="Semester" value={old || missing ? picked : "now"} onChange={setPicked} options={[["now", sem.name] as [string, string], ...tabs]} className="cp-seg-on mt-3" />
         )}
-        <div className="cp-board mt-4">
-          <p className="cp-chalk text-[17px] leading-snug">{headline.line}</p>
-          <div className="mt-1 flex items-end justify-between gap-3">
-            <p className="cp-chalk text-[68px] leading-[0.95] tracking-[-0.03em] tnum">{headline.pct === null ? "0" : pctText(headline.pct, target)}</p>
-            <p className="cp-chalk pb-1 text-right text-[16px] leading-snug">
-              {old ? `${old.present} of ${old.total}` : `${totals.present} of ${totals.total}`}
-              <br />
-              target {target}%
-            </p>
+        {!missing && (
+          <div className="mt-5">
+            <div className="flex items-end justify-between gap-3">
+              <p className={cx("cp-num text-[60px]", TEXT[tone] === "text-muted" ? "" : TEXT[tone])}>{headline.pct === null ? "0%" : pctText(headline.pct, target)}</p>
+              <p className="pb-0.5 text-right text-[15px] leading-snug">
+                <b className="tnum">
+                  {shownN.present} of {shownN.total}
+                </b>
+                <br />
+                <span className="text-muted">classes attended</span>
+              </p>
+            </div>
+            <div className="cp-gauge mt-4" role="img" aria-label={`Target ${target}%`}>
+              <i style={{ transform: `scaleX(${(headline.pct ?? 0) / 100})` }} className={tone === "danger" ? "bg-danger" : tone === "warn" ? "bg-[#e39a16]" : "bg-safe"} />
+              <b style={{ left: `${target}%` }} />
+            </div>
+            <p className="mt-2.5 text-[15.5px] font-semibold">{headline.line}</p>
           </div>
-        </div>
-        {old ? (
+        )}
+        {missing && (
+          <div className="mt-5">
+            <p className="text-[19px] font-bold">{headline.line}</p>
+            <p className="mt-1 text-[15px] leading-snug text-muted">DockIn only has what it read from MyCamu while you used it. Type the final numbers once and they stay here.</p>
+            <button type="button" onClick={() => setTyping(true)} className="btn-leather mt-4 inline-flex h-12 items-center gap-2 rounded-full px-6 text-[15.5px]">
+              <Plus size={18} /> Add {missing.label}
+            </button>
+          </div>
+        )}
+        {missing ? null : old ? (
           <Hall key={old.key} marked={sem.finished?.key === old.key ? data.sessions : NONE} present={old.present} total={old.total} left={0} target={target} over />
         ) : totals.total > 0 || left ? (
           <Hall key="now" marked={marked} present={totals.present} total={totals.total} left={left} target={target} over={over} />
@@ -438,9 +461,18 @@ export function CampusAttendance({
       </header>
 
       <div className="cp-sheet space-y-6 pb-4">
-        {old ? (
+        {missing ? null : old ? (
+          <>
           <section>
-            <H2>{old.label} subjects</H2>
+            {old.subjects.length > 0 && <H2>{old.label} subjects</H2>}
+            {old.typed && (
+              <p className="px-5 text-[15px] text-muted">
+                You typed these numbers.{" "}
+                <button type="button" className="font-bold text-text underline underline-offset-4" onClick={() => setTyping(true)}>
+                  Change them
+                </button>
+              </p>
+            )}
             <ul className="mt-1 px-5">
               {old.subjects.map((s, i) => {
                 const st = stateOf(s.present, s.total, target, 1, true);
@@ -456,6 +488,13 @@ export function CampusAttendance({
               })}
             </ul>
           </section>
+          {sem.finished?.key === old.key && (
+            <section>
+              <H2>Every class</H2>
+              <AttendanceLog sessions={data.sessions} subjects={data.stats.map((s) => s.subject)} />
+            </section>
+          )}
+          </>
         ) : (
           <>
             <Seg label="Attendance view" value={view} onChange={setView} options={VIEWS} className="mx-5" />
@@ -467,11 +506,11 @@ export function CampusAttendance({
 
             {(sem.stale || over) && camu && (
               <div className="mx-5 rounded-3xl bg-run-soft px-5 py-4">
-                <p className="text-[16px] font-bold text-run">{over ? `${sem.next.name} starts ${fmtDay(sem.next.start)} at zero` : `${sem.name} has begun at zero`}</p>
+                <p className="text-[16px] font-bold text-run">{over ? `${sem.next.name} starts ${fmtDay(sem.next.start)} at zero` : sem.soon ? `${sem.finished?.label ?? "Last semester"} is over` : `${sem.name} has begun at zero`}</p>
                 <p className="mt-0.5 text-[14.5px] leading-snug">
-                  {over ? `${sem.name} stays here with its final numbers.` : "MyCamu is still showing last semester. This page moves over when it does."}
+                  {over ? `${sem.name} stays here with its final numbers.` : sem.soon ? `Its final numbers are in the ${sem.finished?.label ?? "last semester"} tab. ${sem.name} fills in here once classes begin.` : "MyCamu is still showing last semester. This page moves over when it does."}
                 </p>
-                {sem.stale && (
+                {sem.stale && !sem.soon && (
                   <button type="button" disabled={busy} onClick={() => void check(false)} className="btn-leather mt-3 inline-flex h-11 items-center gap-2 rounded-full px-5 text-[14.5px] disabled:opacity-60">
                     <RefreshCw size={16} className={busy ? "animate-spin" : ""} /> {busy ? "Checking" : "Check now"}
                   </button>
@@ -582,7 +621,7 @@ export function CampusAttendance({
               </section>
             )}
 
-            {view === "history" && <AttendanceLog sessions={data.sessions} subjects={data.stats.map((s) => s.subject)} />}
+            {view === "history" && (sem.stale ? <Empty camu={!!camu} stale name={sem.name} /> : <AttendanceLog sessions={data.sessions} subjects={data.stats.map((s) => s.subject)} />)}
 
             {camu && <CamuStatus camu={camu} />}
           </>
@@ -590,6 +629,20 @@ export function CampusAttendance({
       </div>
 
       <EndSheet key={sem.now.key + sem.now.end} open={ends} sem={sem} today={today} own={profile.semEnds} onClose={() => setEnds(false)} />
+      {typing && (missing || old?.typed) && (
+        <TypeSheet
+          key={picked}
+          label={missing?.label ?? old!.label}
+          was={old}
+          onSave={async (present, total) => {
+            const t: Term | undefined = missing?.term;
+            const next: PastSemester = { key: picked, label: missing?.label ?? old!.label, present, total, last: t?.end ?? old!.last, subjects: [], typed: true };
+            await saveProfile({ semesters: [...(profile.semesters ?? []).filter((s) => s.key !== picked), next].sort((a, b) => b.last.localeCompare(a.last)) });
+            setTyping(false);
+          }}
+          onClose={() => setTyping(false)}
+        />
+      )}
     </div>
   );
 }
@@ -662,6 +715,35 @@ function EndSheet({ open, sem, today, own, onClose }: { open: boolean; sem: Sem;
           Save
         </button>
       </div>
+    </Sheet>
+  );
+}
+
+/** The final count of a semester DockIn never saw. */
+function TypeSheet({ label, was, onSave, onClose }: { label: string; was: PastSemester | null; onSave: (present: number, total: number) => Promise<void>; onClose: () => void }) {
+  const [p, setP] = useState(was ? String(was.present) : "");
+  const [t, setT] = useState(was ? String(was.total) : "");
+  const present = Number(p);
+  const total = Number(t);
+  const ok = p !== "" && t !== "" && total > 0 && total < 2000 && present <= total;
+  const box = (name: string, v: string, set: (v: string) => void) => (
+    <label className="block min-w-0">
+      <span className="mb-1.5 block text-[14px] font-semibold text-muted">{name}</span>
+      <input inputMode="numeric" value={v} onChange={(e) => set(e.target.value.replace(/\D/g, "").slice(0, 4))} className="field h-12 w-full rounded-2xl px-4 text-[18px] font-bold tnum" />
+    </label>
+  );
+  return (
+    <Sheet open onClose={onClose} title={`${label}, final numbers`}>
+      <div className="grid grid-cols-2 gap-3">
+        {box("Classes attended", p, setP)}
+        {box("Classes held", t, setT)}
+      </div>
+      <p className="mt-3 min-h-6 text-[15px]" aria-live="polite">
+        {p && t && present > total ? <span className="font-semibold text-danger">Attended can&apos;t be more than held</span> : ok ? <b>{pctFine((present / total) * 100)}</b> : <span className="text-muted">MyCamu shows both under Attendance.</span>}
+      </p>
+      <button type="button" disabled={!ok} onClick={() => void onSave(present, total)} className="btn-leather mt-3 mb-2 h-12 w-full rounded-full text-[16px] disabled:opacity-45">
+        Save
+      </button>
     </Sheet>
   );
 }

@@ -61,7 +61,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { isCloudConfigured } from "@/lib/supabase";
 import { isCampus, useCampus } from "@/lib/campus/flag";
-import { Lawn, LawnActions } from "@/components/campus/Lawn";
+import { PeopleActions, PeopleHead } from "@/components/campus/People";
 import { toDateStr } from "@/lib/dates";
 import { dueLabel } from "@/lib/tasks";
 import type { Friend, Reaction, Share, ShareState } from "@/lib/types";
@@ -494,11 +494,12 @@ function Circle() {
   return (
     <div className="page-wash pb-4">
       {campus ? (
-        <Lawn
-          profile={myProfile}
+        <PeopleHead
           friends={accepted}
           me={me}
           requests={requests.length}
+          unread={(id) => (me ? (unreadBy.get(directThread(me, id)) ?? 0) : 0)}
+          searching={searching}
           onBell={() => setBell(true)}
           onSearch={() => setSearching((v) => !v)}
           onScan={() => setScanning(true)}
@@ -593,8 +594,8 @@ function Circle() {
       )}
 
       {campus && !searching && (
-        <LawnActions
-          onAdd={() => setSheet("add")}
+        <PeopleActions
+          onCompare={() => setCompareOpen(true)}
           onGroup={() => {
             setProblem(null);
             setNewGroupOpen(true);
@@ -663,7 +664,7 @@ function Circle() {
         </>
       )}
 
-      {!searching && (
+      {!searching && !campus && (
         <button
           onClick={() => setCompareOpen(true)}
           className="compare-tile anim-pop mx-4 mt-3 block w-[calc(100%-2rem)] overflow-hidden rounded-3xl p-4 text-left active:scale-[0.99]"
@@ -705,7 +706,7 @@ function Circle() {
 
       {/* Friends in a row, like stories — a ring means they have written to
           you. Tap to chat. (Your QR has its own button above.) */}
-      {accepted.length > 0 && (
+      {accepted.length > 0 && !campus && (
       <div className="no-scrollbar mt-3 flex gap-3.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
         {accepted.map((f) => {
           const unread = me ? (unreadBy.get(directThread(me, f.id)) ?? 0) : 0;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { after, classesLeft, keepSemester, nextTerm, outlook, outlookLine, phaseOf, seatsOf, term, termName, termOf } from "@/lib/campus/semester";
-import { buildStops, joinLabs, mapHeight, moment, pathFor, pointAt, stickerFor, stopAt, walk, type DayClassInfo, type MomentInput } from "@/lib/campus/day";
+import { after, classesLeft, keepSemester, nextTerm, outlook, outlookLine, phaseOf, seatsOf, term, termName, termOf, termsBefore } from "@/lib/campus/semester";
+import { dayItems, moment, stickerFor, type DayClassInfo, type MomentInput } from "@/lib/campus/day";
 import { skyAt } from "@/lib/campus/sky";
 import { mealsOf } from "@/lib/meals";
 import type { CamuPeriod, CamuState } from "@/lib/native";
@@ -135,39 +135,36 @@ const MEALS = mealsOf([
   { meal: "Dinner", label: "Dinner 08:00 PM - 10:00 PM", items: "", color: "" },
 ]);
 
-describe("the day map", () => {
-  const stops = buildStops({ classes: [c(565, 625, "P-LA-203"), c(630, 690, "P-CC-315"), c(690, 750, "P-CC-315")], meals: MEALS, gate: true });
-  it("puts the day in order and joins a lab", () => {
-    expect(stops.map((s) => s.label)).toEqual(["Breakfast", "P-LA-203", "P-CC-315", "Lunch", "Main gate", "Dinner", "Hostel"]);
-    expect(stops[2].to).toBe(750);
-    expect(joinLabs([c(1, 2, "A", "x"), c(3, 4, "A", "y")])).toHaveLength(2);
+describe("the day as a list", () => {
+  it("joins labs and puts meals between classes", () => {
+    const items = dayItems([c(565, 625, "P-LA-203"), c(630, 690, "P-CC-315"), c(690, 750, "P-CC-315")], MEALS);
+    const classes = items.filter((i) => i.kind === "class");
+    expect(classes.map((i) => [i.from, i.to])).toEqual([
+      [565, 625],
+      [630, 750],
+    ]);
+    expect(items.map((i) => i.from)).toEqual([...items.map((i) => i.from)].sort((x, y) => x - y));
+    expect(items.filter((i) => i.kind === "meal")).toHaveLength(MEALS.length);
+    expect(dayItems([], [])).toEqual([]);
   });
-  it("only ever walks forward", () => {
-    let last = -1;
-    for (let t = 0; t < 1440; t++) {
-      const w = walk(stops, t);
-      expect(w.d).toBeGreaterThanOrEqual(last - 0.001);
-      last = w.d;
-      const [x, y] = pointAt(w.d);
-      expect(x).toBeGreaterThanOrEqual(20);
-      expect(x).toBeLessThanOrEqual(370);
-      expect(y).toBeLessThan(mapHeight(stops.length));
-    }
+});
+
+describe("semesters from before DockIn", () => {
+  it("lists every one done, newest first", () => {
+    const now = term(2027, false);
+    expect(termsBefore(now, { roll: "S25CSEU0001" }, "2026-12-29").map((x) => [x.term.key, x.label])).toEqual([
+      ["2026-odd", "Sem 3"],
+      ["2026-even", "Sem 2"],
+      ["2025-odd", "Sem 1"],
+    ]);
+    expect(termsBefore(term(2026, true), { roll: "S26CSEU0001" }, "2026-08-01")).toEqual([]);
+    expect(termsBefore(now, {}, "2026-12-29")).toEqual([]);
   });
-  it("draws for any number of stops", () => {
-    for (let n = 1; n <= 14; n++) {
-      expect(pathFor(n)).toMatch(/^M40 74H/);
-      expect(pathFor(n)).not.toMatch(/NaN/);
-      expect(pointAt(stopAt(n - 1)).every(Number.isFinite)).toBe(true);
-    }
-    expect(pointAt(stopAt(3)).map(Math.round)).toEqual([306, 194]);
-    expect(pointAt(stopAt(5)).map(Math.round)).toEqual([84, 194]);
-    expect(pointAt(stopAt(6)).map(Math.round)).toEqual([84, 314]);
-  });
-  it("works on a day with nothing on it", () => {
-    const quiet = buildStops({ classes: [], meals: [], gate: false });
-    expect(quiet.map((s) => s.id)).toEqual(["hostel"]);
-    expect(walk(quiet, 600).next).toBe(0);
+  it("lets the real figures replace typed ones", () => {
+    const typed = { key: "2026-odd", label: "Sem 3", present: 300, total: 400, last: "2026-12-03", subjects: [], typed: true };
+    const real = { key: "2026-odd", label: "Sem 3", present: 240, total: 338, last: "2026-12-03", subjects: [] };
+    expect(keepSemester([typed], real)).toEqual([real]);
+    expect(keepSemester([{ ...real, total: 340 }], real)[0].total).toBe(340);
   });
 });
 

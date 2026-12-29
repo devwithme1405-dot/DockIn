@@ -15,7 +15,7 @@ import { FRIENDS } from "@/lib/features";
 const BUILD = process.env.NEXT_PUBLIC_BUILD ?? "dev";
 
 /** Pages worth having before they are asked for, so a cold start never waits. */
-const SHELL = ["/", "/attendance", "/timetable", "/cafeteria", "/tasks", ...(FRIENDS ? ["/circle"] : []), "/settings", "/onboarding"];
+const SHELL = ["/", "/attendance", "/timetable", "/cafeteria", "/tasks", ...(FRIENDS ? ["/circle"] : []), "/settings", "/outpass", "/onboarding"];
 
 /** Shown only when there is no network and nothing cached yet; it reconnects on its own. */
 const OFFLINE_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f6ecd9"><title>DockIn</title>

@@ -88,7 +88,11 @@ import { useApproverState } from "@/lib/approver";
 import { ApproveNow, CamuPassSheet, CamuTicket, CancelPass, inCamu, VerifyCard } from "./CamuPasses";
 import { DockBot } from "./DockBot";
 import { useCampus } from "@/lib/campus/flag";
-import { GateHead } from "../campus/Gate";
+import { goTab, TAB_SHOWN } from "@/lib/tabs";
+import { PassHead } from "../campus/PassHead";
+import { PassTicket } from "../campus/PassTicket";
+import { When } from "../campus/When";
+import { backChoices, understand } from "@/lib/campus/passWords";
 import { passDay, PassStatusChip, STATUS_LABEL } from "./passParts";
 
 const DEFAULT_REASON = "Outing";
@@ -148,16 +152,31 @@ function settle(d: PassDraft): PassDraft {
  */
 export function Outpass() {
   const { pass } = useV3Screens();
-  const open = !!pass;
+  // The new look has a section for it: opening a pass from anywhere goes there.
+  const campus = useCampus();
+  const open = !!pass && !campus;
   useBackClose(open, closeOutpass);
-  if (!pass || typeof document === "undefined") return null;
+  useEffect(() => {
+    if (campus && pass && window.location.pathname !== "/outpass") goTab("/outpass");
+  }, [campus, pass]);
+  if (!pass || campus || typeof document === "undefined") return null;
   return createPortal(
     <OutpassScreen key={`${pass.tab}-${pass.kind ?? ""}-${pass.draft?.fromDate ?? ""}-${pass.focus ?? ""}`} start={pass} />,
     document.body,
   );
 }
 
-function OutpassScreen({ start }: { start: NonNullable<ReturnType<typeof useV3Screens>["pass"]> }) {
+type Start = NonNullable<ReturnType<typeof useV3Screens>["pass"]>;
+const FRESH: Start = { tab: "new" };
+
+/** Outpass as a page, for the new look's tab bar. Coming to it always starts on a new pass. */
+export function OutpassHome() {
+  const { pass } = useV3Screens();
+  const start = pass ?? FRESH;
+  return <OutpassScreen key={`${start.tab}-${start.kind ?? ""}-${start.draft?.fromDate ?? ""}-${start.draft?.reason ?? ""}-${start.focus ?? ""}`} start={start} page />;
+}
+
+function OutpassScreen({ start, page }: { start: Start; page?: boolean }) {
   const [tab, setTab] = useState<"new" | "history">(start.tab);
   const [saved, setSaved] = useState<string | null>(null);
   const [focus, setFocus] = useState<string | null>(start.focus ?? null);
@@ -169,8 +188,87 @@ function OutpassScreen({ start }: { start: NonNullable<ReturnType<typeof useV3Sc
   const approver = useApproverState();
   const approverOn = approver.saved || approver.hasCreds;
   const flags = useFlags();
-  const campus = useCampus();
-  const letsOut = !!camuList && liveCamu(camuList.items, toDateStr()).some((c) => c.state === "approved" || c.state === "out");
+  const [openLive, setOpenLive] = useState<CamuPass | null>(null);
+  // Back on the tab from somewhere else: a new pass, not wherever it was left.
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    if (!page) return;
+    const onShown = (e: Event) => {
+      const here = (e as CustomEvent<string>).detail === "/outpass";
+      setAway(!here);
+      if (!here) {
+        if (start.tab === "history") closeOutpass();
+      } else if (start.tab === "new") {
+        setTab("new");
+        setSaved(null);
+      }
+    };
+    window.addEventListener(TAB_SHOWN, onShown);
+    return () => window.removeEventListener(TAB_SHOWN, onShown);
+  }, [page, start]);
+  // The numbers on top come from MyCamu's list: read it when the page opens.
+  useEffect(() => {
+    if (page && flags.outpass) void fetchHistory().catch(() => {});
+  }, [page, flags.outpass]);
+
+  const body = saved ? (
+    <Saved
+      id={saved}
+      onHistory={() => {
+        setFocus(saved);
+        setSaved(null);
+        setTab("history");
+      }}
+      onAnother={() => setSaved(null)}
+    />
+  ) : tab === "new" ? (
+    <NewPass initial={start.draft} kind={start.kind} onSaved={setSaved} />
+  ) : (
+    <History focus={focus} onFocusDone={() => setFocus(null)} onNew={() => setTab("new")} />
+  );
+
+  if (page) {
+    if (!flags.outpass)
+      return (
+        <div className="px-6 pt-[calc(var(--sat)+30vh)] text-center">
+          <p className="text-[20px] font-bold">Outpass is paused for a bit</p>
+          <p className="mt-1 text-[15px] text-muted">We&apos;re fixing something. Make your pass in MyCamu for now.</p>
+        </div>
+      );
+    const active = camuList ? liveCamu(camuList.items, toDateStr()) : [];
+    return (
+      <div>
+        <Sheet open={showApprover} onClose={() => setShowApprover(false)} title="Parents approval login">
+          <div className="pb-2">
+            <ConnectApprover onDone={() => setShowApprover(false)} />
+          </div>
+        </Sheet>
+        <ApproverTour enabled={flags.self_approval && !showApprover && !away} />
+        <PassHead
+          items={camuList?.items ?? null}
+          today={toDateStr()}
+          tab={tab}
+          count={count}
+          onTab={(k) => {
+            setTab(k);
+            setSaved(null);
+          }}
+          approver={flags.self_approval}
+          approverOn={approverOn}
+          onApprover={() => setShowApprover(true)}
+        />
+        {tab === "new" && !saved && active.length > 0 && (
+          <section aria-label="Active pass" className="space-y-2 px-5 pt-4">
+            {active.slice(0, 2).map((c) => (
+              <CamuTicket key={c.id} c={c} onClick={() => setOpenLive(c)} />
+            ))}
+          </section>
+        )}
+        {body}
+        <CamuPassSheet c={openLive} onClose={() => setOpenLive(null)} />
+      </div>
+    );
+  }
 
   // Switched off from DockIn Admin (a kill-switch while something is being fixed).
   if (!flags.outpass) {
@@ -194,7 +292,6 @@ function OutpassScreen({ start }: { start: NonNullable<ReturnType<typeof useV3Sc
         </div>
       </Sheet>
       <ApproverTour enabled={flags.self_approval && !showApprover} />
-      {!campus && (
       <header className="op-head relative z-10 overflow-hidden px-3 pt-[calc(var(--sat,0px)+0.5rem)] pb-3 text-white">
         <div className="relative flex items-center gap-2">
           <button type="button" onClick={closeOutpass} aria-label="Back" className="grid size-10 place-items-center rounded-full bg-white/15 text-white active:scale-95">
@@ -260,40 +357,9 @@ function OutpassScreen({ start }: { start: NonNullable<ReturnType<typeof useV3Sc
           })}
         </div>
       </header>
-      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {campus && (
-          <GateHead
-            open={!!saved || letsOut}
-            live={liveCount}
-            tab={tab}
-            count={count}
-            onTab={(k) => {
-              setTab(k);
-              setSaved(null);
-            }}
-            onBack={closeOutpass}
-            approver={flags.self_approval}
-            approverOn={approverOn}
-            onApprover={() => setShowApprover(true)}
-          />
-        )}
-        {saved ? (
-          <Saved
-            id={saved}
-            onHistory={() => {
-              setFocus(saved);
-              setSaved(null);
-              setTab("history");
-            }}
-            onAnother={() => setSaved(null)}
-          />
-        ) : tab === "new" ? (
-          <NewPass initial={start.draft} kind={start.kind} onSaved={setSaved} />
-        ) : (
-          <History focus={focus} onFocusDone={() => setFocus(null)} onNew={() => setTab("new")} />
-        )}
+        {body}
       </div>
     </div>
   );
@@ -312,6 +378,11 @@ interface Reading {
 function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassKind; onSaved: (id: string) => void }) {
   const toast = useToast();
   const [d, setD] = useState<PassDraft>(() => (initial ? settle(initial) : blank(kind)));
+  const campus = useCampus();
+  /** Bumped to open the going-out time (the new look's picker). */
+  const [askTime, setAskTime] = useState(0);
+  const [needBack, setNeedBack] = useState(false);
+  const [changed, setChanged] = useState(false);
   const [line, setLine] = useState("");
   const [reading, setReading] = useState<Reading | null>(null);
   const [writing, setWriting] = useState(false);
@@ -371,7 +442,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
     setRefusal(null);
     setD(r.draft);
     setWriting(!!r.draft.reason && !REASONS[r.draft.kind].includes(r.draft.reason));
-    setReading((prev) => ({ n: (prev?.n ?? 0) + 1, heard: r.heard, asks: r.asks, needStart: r.needStart }));
+    setReading((prev) => ({ n: (prev?.n ?? 0) + 1, heard: r.heard, asks: campus ? r.asks.filter((a) => a.must) : r.asks, needStart: r.needStart }));
   }
   function fill(text = line) {
     const words = text.trim();
@@ -380,10 +451,21 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
     // Fill instantly from the built-in reader — same look as always — then let the
     // AI quietly refine it when it's on. Nothing on screen says which one read it,
     // and if the AI is off, down or slow this simply stays as the reader's answer.
-    apply(readPass(words));
+    if (campus) {
+      const u = understand(words, new Date(), reading ? d : null);
+      apply(u);
+      setNeedBack(u.needBack);
+      setChanged(u.edited);
+      setLine("");
+      // Day, time and reason were all there: no second opinion needed.
+      if (u.sure) return;
+    } else apply(readPass(words));
     const seq = ++fillSeq.current;
     void parsePassAi(words).then((ai) => {
-      if (ai && seq === fillSeq.current) apply(ai);
+      if (ai && seq === fillSeq.current) {
+        apply(ai);
+        setNeedBack(false);
+      }
     });
   }
 
@@ -491,7 +573,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
   }
 
   return (
-    <div className="px-4 pt-3 pb-[calc(7rem+var(--sab))]">
+    <div className={campus ? "px-5 pt-4 pb-16" : "px-4 pt-3 pb-[calc(7rem+var(--sab))]"}>
       {/* a time/date that has gone — up top, where it's seen, not buried below */}
       {tried && problem && (
         <div className="anim-pop mb-3 flex items-start gap-2 rounded-2xl border-2 border-danger bg-danger-soft px-3 py-2.5">
@@ -502,10 +584,10 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
       {/* say it */}
       <div className="op-hero relative overflow-hidden rounded-[22px] border-[1.5px] border-card-edge bg-card p-3.5 shadow-[0_3px_0_var(--pbtn-lip)]">
         <div className="flex items-center gap-2.5">
-          <DockBot size={44} mood={listening ? "listening" : reading ? "happy" : "idle"} />
+          <DockBot size={campus ? 58 : 44} mood={listening ? "listening" : reading ? "happy" : "idle"} />
           <div className="min-w-0 flex-1">
-            <p className="text-[14.5px] font-extrabold leading-tight">Tell me the pass you need</p>
-            <p className="text-[12px] text-muted">Type it like you&apos;d text a friend — I&apos;ll fill the form</p>
+            <p className="text-[14.5px] font-extrabold leading-tight">{campus && reading ? "Anything to change?" : "Tell me the pass you need"}</p>
+            <p className="text-[12px] text-muted">{campus ? (reading ? "Like: 5 baje kar do, kal nahi parso, ek ghanta aur" : "Type it like a message, and the form fills itself") : <>Type it like you&apos;d text a friend — I&apos;ll fill the form</>}</p>
           </div>
         </div>
         <div className="op-write relative mt-3 rounded-2xl border-[1.5px] border-line bg-surface focus-within:border-accent">
@@ -518,10 +600,10 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
                 void fill();
               }
             }}
-            placeholder={listening ? "Listening…" : "e.g. kal 4 baje market jaana hai"}
+            placeholder={listening ? "Listening…" : campus ? "friday ko ghar jana hai, sunday wapas" : "e.g. kal 4 baje market jaana hai"}
             aria-label="Describe the pass"
             enterKeyHint="go"
-            rows={3}
+            rows={campus ? 2 : 3}
             className="block min-h-[96px] w-full resize-none bg-transparent px-4 pt-3 pb-12 text-[17px] leading-snug font-semibold outline-none placeholder:font-medium placeholder:text-muted/70"
           />
           <div className="absolute right-2 bottom-2 left-3 flex items-center gap-2">
@@ -558,7 +640,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
         {reading && (
           <div key={reading.n} className="mt-3 border-t border-dashed border-line pt-3">
             <p className="mb-1.5 flex items-center gap-1 text-[11.5px] font-bold tracking-[0.08em] text-safe uppercase">
-              <Sparkles size={13} /> Got it{open ? ` · ${open} quick ${open === 1 ? "question" : "questions"}` : ""}
+              <Sparkles size={13} /> {campus && changed ? "Changed" : "Got it"}{open ? ` · ${open} quick ${open === 1 ? "question" : "questions"}` : ""}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {reading.heard.map((h, i) => (
@@ -570,6 +652,27 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
           </div>
         )}
       </div>
+
+      {campus && needBack && d.kind === "leave" && (
+        <div className="anim-pop mt-3 rounded-3xl bg-run-soft p-4" role="group" aria-label="When are you coming back?">
+          <p className="text-[16px] font-bold">When are you coming back?</p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {backChoices(d.fromDate).map((c) => (
+              <button
+                key={c.date}
+                type="button"
+                onClick={() => {
+                  patch({ toDate: c.date });
+                  setNeedBack(false);
+                }}
+                className="h-11 rounded-full bg-bg px-4 text-[14.5px] font-bold"
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* the quick questions */}
       {reading && (reading.asks.length > 0 || reading.needStart) && (
@@ -646,6 +749,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
                   type="button"
                   onClick={() => {
                     patch({ fromTime: d.fromTime });
+                    if (campus) return setAskTime((n) => n + 1);
                     fromTimeBox.current?.focus();
                     fromTimeBox.current?.showPicker?.();
                   }}
@@ -660,7 +764,25 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
       )}
 
       <div key={reading?.n ?? 0} className={cx("mt-4 space-y-4", reading && "op-filled")}>
-        {/* kind */}
+        {campus ? (
+          <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Kind of pass">
+            {(
+              [
+                ["dayout", Sun, "Day out", "Back by 7 PM"],
+                ["leave", House, "Leave", "Away for a day or more"],
+              ] as const
+            ).map(([k, Icon, title, sub]) => (
+              <button key={k} type="button" role="radio" aria-checked={d.kind === k} onClick={() => patch({ kind: k })} className={cx("cp-kind", k === "dayout" ? "cp-pass-day" : "cp-pass-leave", d.kind === k && "cp-kind-on")}>
+                <Icon size={22} strokeWidth={2.2} className="text-[var(--pass)]" />
+                <span className="mt-2 block text-[17px] font-bold">{title}</span>
+                <span className="block text-[13px] leading-tight text-muted">{sub}</span>
+                <span className="cp-kind-dot" aria-hidden>
+                  {d.kind === k && <Check size={13} strokeWidth={3.5} />}
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
         <div className="grid grid-cols-2 gap-2.5">
           {(
             [
@@ -692,6 +814,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
             );
           })}
         </div>
+        )}
 
         {d.kind === "leave" && (
           <div className="ask-in">
@@ -711,7 +834,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
           </div>
         )}
 
-        {/* when */}
+        {campus ? <When d={d} today={today} patch={patch} ask={askTime} /> : (
         <div className="rounded-2xl border border-line bg-surface p-3">
           <p className="mb-2 flex items-center gap-1.5 text-[13px] font-bold">
             <CalendarClock size={15} className="text-accent" /> When
@@ -758,6 +881,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
           </div>
           <p className="mt-2 text-[12.5px] text-muted">{passDay(d)}</p>
         </div>
+        )}
 
         {/* reason */}
         <div>
@@ -919,7 +1043,7 @@ function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?: PassK
       </Sheet>
 
       {/* actions */}
-      <div className="glass-bar fixed inset-x-0 bottom-0 z-10 mx-auto flex w-full max-w-md flex-wrap gap-2 px-4 pt-2.5 pb-[max(0.875rem,var(--sab))]">
+      <div className={campus ? "cp-opbar" : "glass-bar fixed inset-x-0 bottom-0 z-10 mx-auto flex w-full max-w-md flex-wrap gap-2 px-4 pt-2.5 pb-[max(0.875rem,var(--sab))]"}>
       {refusal && (
         <div className="anim-pop mb-2 basis-full rounded-2xl border-[1.5px] border-danger/50 bg-danger-soft p-3" role="alert">
           <p className="flex items-center gap-1.5 text-[13.5px] font-extrabold text-danger">
@@ -1157,7 +1281,21 @@ function Step({ n, title, done, delay, children }: { n: number; title: string; d
 }
 
 function Ticket({ p, onClick }: { p: PassRecord; onClick?: () => void }) {
+  const campus = useCampus();
   const Body = onClick ? "button" : "div";
+  if (campus)
+    return (
+      <PassTicket
+        onClick={onClick}
+        p={{
+          ...p,
+          title: p.kind === "dayout" ? "Day out" : p.leaveType === "Leave" ? "Leave" : `${p.leaveType} leave`,
+          status: p.status === "applied" ? "Waiting" : p.status === "saved" ? "Not sent" : STATUS_LABEL[p.status],
+          tone: p.status === "approved" ? "ok" : p.status === "cancelled" || p.status === "rejected" ? "off" : "wait",
+          note: p.sentByDockIn ? "Sent by DockIn" : p.proof ? "Mail attached" : undefined,
+        }}
+      />
+    );
   return (
     <Body
       type={onClick ? "button" : undefined}
@@ -1212,6 +1350,7 @@ const dayShort = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString("en
 // ------------------------------------------------------------------ history
 
 function History({ focus, onFocusDone, onNew }: { focus: string | null; onFocusDone: () => void; onNew: () => void }) {
+  const campus = useCampus();
   const passes = useLiveQuery(() => v3db.passes.orderBy("createdAt").reverse().toArray(), []);
   const [openId, setOpenId] = useState<string | null>(focus);
   const [openCamu, setOpenCamu] = useState<CamuPass | null>(null);
@@ -1310,12 +1449,12 @@ function History({ focus, onFocusDone, onNew }: { focus: string | null; onFocusD
   const localPast = onlyHere.filter((p) => !localLive.includes(p));
 
   return (
-    <div className="space-y-5 px-4 pt-3 pb-10">
-      <div className="grid grid-cols-3 gap-2">
+    <div className={cx("space-y-5 pt-3 pb-10", campus ? "px-5" : "px-4")}>
+      {!campus && <div className="grid grid-cols-3 gap-2">
         <Count label="This month" value={counted.length} />
         <Count label="Day outs" value={counted.filter((p) => p.kind === "dayout").length} tone="amber" />
         <Count label="Leaves" value={counted.filter((p) => p.kind === "leave").length} tone="teal" />
-      </div>
+      </div>}
       <div className="flex items-center gap-1.5">
         {(
           [
@@ -1374,14 +1513,14 @@ function History({ focus, onFocusDone, onNew }: { focus: string | null; onFocusD
 
       {camuLive.length + localLive.length > 0 && (
         <section>
-          <h3 className="mb-2 flex items-center gap-2 px-1 text-[12px] font-bold tracking-[0.08em] text-muted uppercase">
+          <h3 className={campus ? "mb-2 flex items-center gap-2 px-1 text-[18px] font-bold" : "mb-2 flex items-center gap-2 px-1 text-[12px] font-bold tracking-[0.08em] text-muted uppercase"}>
             <span className="live-dot size-2 rounded-full bg-safe" /> Upcoming & active
             <span className="rounded-full bg-surface-2 px-1.5 text-[11px] tabular-nums">{camuLive.length + localLive.length}</span>
           </h3>
           <div className="space-y-3">
             {camuLive.map((c, i) => (
               <div key={c.id} className="ask-in" style={{ animationDelay: `${i * 50}ms` }}>
-                <div className="live-ring rounded-[18px]">
+                <div className={campus ? "" : "live-ring rounded-[18px]"}>
                   <CamuTicket c={c} onClick={() => setOpenCamu(c)} />
                 </div>
               </div>
@@ -1394,7 +1533,23 @@ function History({ focus, onFocusDone, onNew }: { focus: string | null; onFocusD
           </div>
         </section>
       )}
-      {camuPast.length > 0 && (
+      {campus &&
+        byMonth(camuPast.slice(0, 60)).map(([m, list]) => (
+          <section key={m} aria-label={m}>
+            <h3 className="mb-2 flex items-baseline justify-between px-1">
+              <span className="text-[18px] font-bold">{m}</span>
+              <span className="text-[13.5px] text-muted">
+                {list.length} {list.length === 1 ? "pass" : "passes"}
+              </span>
+            </h3>
+            <div className="space-y-2.5">
+              {list.map((c) => (
+                <CamuTicket key={c.id} c={c} onClick={() => setOpenCamu(c)} />
+              ))}
+            </div>
+          </section>
+        ))}
+      {!campus && camuPast.length > 0 && (
         <section>
           <h3 className="mb-2 px-1 text-[12px] font-bold tracking-[0.08em] text-muted uppercase">Past · from MyCamu</h3>
           <div className="space-y-3">
@@ -1428,6 +1583,18 @@ function History({ focus, onFocusDone, onNew }: { focus: string | null; onFocusD
       <CamuPassSheet c={openCamu} onClose={() => setOpenCamu(null)} />
     </div>
   );
+}
+
+/** Newest first, under the month they were for. */
+function byMonth(list: CamuPass[]): [string, CamuPass[]][] {
+  const out: [string, CamuPass[]][] = [];
+  for (const c of list) {
+    const m = new Date(`${c.fromDate}T12:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+    const last = out[out.length - 1];
+    if (last && last[0] === m) last[1].push(c);
+    else out.push([m, [c]]);
+  }
+  return out;
 }
 
 /** History's status groups, in the order the chips show. */
