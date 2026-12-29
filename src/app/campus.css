@@ -222,6 +222,9 @@ html[data-ui="campus"] .tab-show { animation: none; }
 /* One quick rise, no waiting in line. */
 html[data-ui="campus"][data-navved] .stagger > * { animation: none; }
 html[data-ui="campus"] main { max-width: 42rem; margin-inline: auto; }
+/* The old column stops at 28rem, which the text-size zoom makes narrower than many
+   phones: a strip showed on either side of every scene. A phone is always filled. */
+html[data-ui="campus"] .max-w-md { max-width: 42rem; }
 
 /* Colours written straight into the old screens, given their campus names. */
 html[data-ui="campus"] .bg-\[\#3b2416\] { background: var(--ink) !important; color: var(--on-ink) !important; }

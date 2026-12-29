@@ -265,6 +265,16 @@ const wide = (page) =>
     const el = [...document.querySelectorAll("body *")].find((e) => e.getBoundingClientRect().right > window.innerWidth + 1 && !clipped(e)) ?? [...document.querySelectorAll("body *")].sort((a, b) => b.scrollWidth - a.scrollWidth)[0];
     return `${over}px: ${el ? `${el.tagName}.${el.getAttribute("class")}` : "?"}`;
   });
+/** Scenes and full screens must reach both edges: a phone wider than the old 28rem column showed a strip either side. */
+const gaps = (page) =>
+  page.evaluate(() => {
+    for (const e of document.querySelectorAll(".cp-scene, [role=dialog].ask-screen, .anim-sheet")) {
+      if (!e.offsetParent && getComputedStyle(e).position !== "fixed") continue;
+      const r = e.getBoundingClientRect();
+      if (r.width && (r.left > 0.5 || r.right < window.innerWidth - 0.5)) return `${e.className} stops ${Math.round(r.left)}px / ${Math.round(window.innerWidth - r.right)}px short of the edges`;
+    }
+    return "";
+  });
 const PAGES = { today: "/", timetable: "/timetable", attendance: "/attendance", mess: "/cafeteria", friends: "/circle", tasks: "/tasks", profile: "/settings" };
 const see = (page, text) => page.getByText(text).filter({ visible: true }).first().waitFor({ timeout: 4000 });
 
@@ -279,6 +289,8 @@ for (const theme of THEMES)
           await go(page, path);
           await page.screenshot({ path: `${SHOTS}/${tag}-${name}.png`, fullPage: true });
           const over = await wide(page);
+          const gap = await gaps(page);
+          if (gap) throw new Error(gap);
           if (over) throw new Error(`scrolls sideways by ${over}`);
         }, page);
       }
@@ -369,6 +381,7 @@ async function flows(page, tag, scene, sent) {
     await vis("button", "Add task").click();
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}/${tag}-newtask.png` });
+    if (await gaps(page)) throw new Error(await gaps(page));
     await page.keyboard.press("Escape");
     await page.waitForTimeout(400);
     await vis("tab", /Exams/).click();
@@ -392,6 +405,7 @@ async function flows(page, tag, scene, sent) {
     await page.getByRole("button", { name: "Skip" }).last().click();
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}/${tag}-outpass.png` });
+    if (await gaps(page)) throw new Error(await gaps(page));
     await page.getByRole("tab", { name: /^History/ }).last().click();
     await page.waitForTimeout(500);
     await page.screenshot({ path: `${SHOTS}/${tag}-outpass-history.png` });

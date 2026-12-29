@@ -59,9 +59,9 @@ export function CampusMess({
   return (
     <div>
       <SceneBar path="/cafeteria" title="Mess" after={150} />
-      <header className="cp-scene" style={{ background: "var(--sc-mess)", color: "var(--text)", minHeight: "calc(var(--sat) + 278px)" }}>
+      <header className="cp-scene" style={{ background: "var(--sc-mess)", color: "var(--text)" }}>
         <Art html={scene} h={H_MESS} />
-        <div className="relative flex items-start gap-3 px-5 pt-[calc(var(--sat)+0.7rem)]">
+        <div className="relative flex items-start gap-3 px-5 pt-[calc(var(--sat)+0.7rem)] pb-[44%]">
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-semibold">{on ? "Serving now" : next ? "Up next" : meals.length ? "Mess" : "Cafeteria"}</p>
             <h1 className="cp-say">{head}</h1>

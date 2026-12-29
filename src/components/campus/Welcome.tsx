@@ -111,9 +111,9 @@ export function CampusBand({ step, of, onBack, title, sub, place }: { step?: num
     return [`<g transform="translate(0 -96)">${lawnArt(t, false)}${at(personArt(ME, "wave"), 150, 290, 1.1)}</g>`, H_LAWN - 96];
   }, [place, t, step]);
   return (
-    <header className="cp-scene" style={{ ...(place === "hall" ? { background: "var(--sc-hall)", color: "var(--hall-ink)" } : skyVars(t)), minHeight: `calc(var(--sat) + ${place === "lawn" ? 320 : 348}px)` }}>
+    <header className="cp-scene" style={{ ...(place === "hall" ? { background: "var(--sc-hall)", color: "var(--hall-ink)" } : skyVars(t)) }}>
       <Art html={art} h={h} />
-      <div className="relative px-5 pt-[calc(var(--sat)+0.6rem)]">
+      <div className={cx("relative px-5 pt-[calc(var(--sat)+0.6rem)]", place === "gate" ? "pb-[58%]" : place === "hall" ? "pb-[48%]" : "pb-[42%]")}>
         <div className="flex h-11 items-center gap-3">
           {onBack && (
             <button type="button" onClick={onBack} aria-label="Back" className="cp-round">

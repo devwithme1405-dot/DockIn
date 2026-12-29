@@ -185,9 +185,9 @@ export function CampusToday({
     <div className="cp-today">
       <WhatsNew />
       <SceneBar path="/" title={name} right={buttons} sky={t} after={300} />
-      <header className="cp-scene" style={{ ...skyVars(t), minHeight: "calc(var(--sat) + 408px)" }}>
+      <header className="cp-scene" style={{ ...skyVars(t), minHeight: "calc(var(--sat) + 340px)" }}>
         <Art html={campusArt(t)} h={H_CAMPUS} />
-        <div className="relative px-5 pt-[calc(var(--sat)+0.6rem)] pb-[170px]">
+        <div className="relative px-5 pt-[calc(var(--sat)+0.6rem)] pb-[45%]">
           <div className="flex items-center gap-2">
             <p className="min-w-0 flex-1 truncate text-[16px] font-semibold">{fmtDay(today)}</p>
             {buttons}

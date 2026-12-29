@@ -38,9 +38,10 @@ export function GateHead({
   const art = useMemo(() => gateArt(t, open, lookFrom(look)), [t, open, look]);
   return (
     <>
-      <header className="cp-scene" style={{ ...skyVars(t), minHeight: "calc(var(--sat) + 306px)" }}>
+      <header className="cp-scene" style={skyVars(t)}>
         <Art html={art} h={H_GATE} />
-        <div className="relative flex items-start gap-3 px-4 pt-[calc(var(--sat)+0.6rem)]">
+        {/* A share of the width, like the drawing: the title clears the board on any phone. */}
+        <div className="relative flex min-h-[calc(var(--sat)+78px)] items-start gap-3 px-4 pt-[calc(var(--sat)+0.6rem)] pb-[57%]">
           <button type="button" onClick={onBack} aria-label="Back" className="cp-round">
             <ChevronLeft size={24} />
           </button>

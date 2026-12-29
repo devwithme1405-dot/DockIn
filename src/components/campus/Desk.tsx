@@ -13,9 +13,9 @@ export function DeskHead({ pending, overdue, today, next }: { pending: number; o
   return (
     <>
       <SceneBar path="/tasks" title={<>Tasks <span className="text-muted">{pending || ""}</span></>} after={150} />
-      <header className="cp-scene" style={{ background: "var(--sc-desk)", minHeight: "calc(var(--sat) + 306px)" }}>
+      <header className="cp-scene" style={{ background: "var(--sc-desk)" }}>
         <Art html={art} h={H_DESK} />
-        <div className="relative px-5 pt-[calc(var(--sat)+0.7rem)]">
+        <div className="relative px-5 pt-[calc(var(--sat)+0.7rem)] pb-[51%]">
           <p className="text-[15px] font-semibold">Tasks</p>
           <h1 className="cp-say">{title}</h1>
           <p className="mt-1 line-clamp-1 text-[16px] font-medium">{line}</p>
