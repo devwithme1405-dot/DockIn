@@ -797,11 +797,16 @@ g.rect(292, -455, 585, 455, C.town);
     s.box(X(378), Z(y - 9), X(392), Z(y + 9), 21, 22.1, C.rim);
     s.box(X(379.2), Z(y - 7.8), X(390.8), Z(y + 7.8), 22.1, 22.5, 0x8ecdf2, 0xa9dcf7, GLASS, 3, 0.5);
   }
-  // Upstairs the two are joined: two arms with open sky between them. The walk goes on underneath.
-  for (const [a, c] of [[372, 379], [391, 398]]) {
-    s.box(X(a), Z(293), X(c), Z(315), 8, 21, C.wall, C.blue, WINDOWS, 4.6, 4);
-    shadow(X(a), Z(293), X(c), Z(315), 21, 8);
+  // Between the two there is no building: tall white pillars carry a few thin beams, and people walk through.
+  for (const x of [366, 378.5, 391.5, 404]) {
+    for (const y of [297.5, 310.5]) {
+      s.box(X(x) - 0.65, Z(y) - 0.65, X(x) + 0.65, Z(y) + 0.65, 0, 19.6, 0xffffff);
+      shadow(X(x) - 0.65, Z(y) - 0.65, X(x) + 0.65, Z(y) + 0.65, 19.6);
+    }
+    big.box(X(x) - 0.55, Z(293), X(x) + 0.55, Z(315), 19.6, 20.8, C.rim);
+    shadow(X(x) - 0.55, Z(293), X(x) + 0.55, Z(315), 20.8, 19.6);
   }
+  for (const y of [297.5, 310.5]) big.box(X(366) - 0.55, Z(y) - 0.55, X(404) + 0.55, Z(y) + 0.55, 19.6, 20.8, C.rim);
   s.box(X(371), Z(188.5), X(399), Z(191), 0, 14, 0x8ecdf2, 0xe9f4fb, GLASS, 3, 3.5);
   yield;
   // Hostels: every wing equally thick and equally tall.
