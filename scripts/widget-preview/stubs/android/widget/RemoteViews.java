@@ -16,5 +16,6 @@ public class RemoteViews {
   public void setImageViewResource(int id, int res) {}
   public void setTextViewTextSize(int id, int unit, float size) { op("size", id, size); }
   public void addView(int id, RemoteViews v) { op("add", id, v); }
+  public void setViewPadding(int id, int l, int t, int r, int b) { op("pad", id, (l / 2.75) + "px " + 0 + ";" + (t / 2.75) + "px " + (r / 2.75) + "px " + (b / 2.75) + "px " + (l / 2.75) + "px"); }
   public void removeAllViews(int id) { op("clear", id, 0); }
 }

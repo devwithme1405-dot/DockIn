@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { pushPastLayer } from "@/lib/backClose";
 import { FriendsOf } from "@/components/FriendsOf";
@@ -64,6 +64,8 @@ import { isCloudConfigured } from "@/lib/supabase";
 import { isCampus, useCampus } from "@/lib/campus/flag";
 import { PeopleActions, PeopleHead } from "@/components/campus/People";
 import { MapCard } from "@/components/campus/MapCard";
+import { openMap } from "@/lib/campus/map/open";
+import { openWaiting } from "@/lib/campus/snaps";
 import { CampusChatRow, SayHi, type ChatRowData } from "@/components/campus/ChatRow";
 import { toDateStr } from "@/lib/dates";
 import { dueLabel } from "@/lib/tasks";
@@ -100,7 +102,6 @@ const ATTENDANCE_WORD = {
 
 
 // Only the new look has it, so nobody else downloads it.
-const CampusMap = dynamic(() => import("@/components/campus/CampusMap").then((m) => m.CampusMap), { ssr: false });
 
 type Tab = "chats" | "friends" | "groups" | "work";
 const TABS = [
@@ -162,7 +163,6 @@ function Circle() {
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
-  const [mapOpen, setMapOpen] = useState(false);
   // From Today: /circle?map=1 opens the campus map.
   const wantsMap = campus && params.get("map") === "1";
   const [bell, setBell] = useState(false);
@@ -219,12 +219,19 @@ function Circle() {
     if (incoming || joining) window.history.replaceState({ dockinFromToday: false }, "", "/circle");
   }, [incoming, joining]);
 
-  // Opened while drawing, not later: the address is tidied right after, and that must not call it off.
-  if (wantsMap && !mapOpen) setMapOpen(true);
-  // Before the map puts its own Back step on top, or closing it would land on ?map=1 and open it again.
-  useLayoutEffect(() => {
-    if (wantsMap) window.history.replaceState({ dockinFromToday: !!(window.history.state as { dockinFromToday?: boolean } | null)?.dockinFromToday }, "", "/circle");
+  useEffect(() => {
+    if (!wantsMap) return;
+    // The address is tidied first, or Back from the map would land on ?map=1 and open it again.
+    window.history.replaceState({ dockinFromToday: !!(window.history.state as { dockinFromToday?: boolean } | null)?.dockinFromToday }, "", "/circle");
+    openMap();
   }, [wantsMap]);
+  // From the Snap widget: what is waiting, or the camera.
+  const wantsSnap = campus && params.get("snap") === "1";
+  useEffect(() => {
+    if (!wantsSnap || !me) return;
+    window.history.replaceState(window.history.state, "", "/circle");
+    void openWaiting(me);
+  }, [wantsSnap, me]);
 
   const accepted = useMemo(() => (friends ?? []).filter((f) => f.status === "accepted"), [friends]);
   const requests = useMemo(
@@ -608,7 +615,7 @@ function Circle() {
         </label>
       )}
 
-      {campus && !searching && <MapCard me={me} onOpen={() => setMapOpen(true)} />}
+      {campus && !searching && <MapCard me={me} onOpen={() => openMap()} />}
       {!searching && !campus && (
         <>
           {/* The circle: a soft paper card with who is in it. */}
@@ -865,17 +872,6 @@ function Circle() {
       </Sheet>
 
       {compareOpen && <ComparePanel friends={accepted} onClose={() => setCompareOpen(false)} />}
-      {campus && mapOpen && me && (
-        <CampusMap
-          friends={accepted}
-          me={me}
-          onClose={() => setMapOpen(false)}
-          onChat={(id) => {
-            setMapOpen(false);
-            openChat(directThread(me, id));
-          }}
-        />
-      )}
 
       {newGroupOpen && (
         <NewGroup

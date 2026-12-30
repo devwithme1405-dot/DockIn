@@ -238,7 +238,7 @@ export interface PastSemester {
   total: number;
   /** The last class it holds. */
   last: string;
-  subjects: { name: string; code: string; present: number; total: number }[];
+  subjects: { name: string; code: string; present: number; total: number; /** "2026-11-02 09:25 P", oldest first. */ marks?: string[] }[];
   /** Typed in by the student, for a semester from before DockIn. */
   typed?: boolean;
 }
@@ -250,11 +250,27 @@ export function keepSemester(list: PastSemester[] | undefined, s: PastSemester):
   const at = all.findIndex((x) => x.key === s.key);
   if (at >= 0) {
     const old = all[at];
+    // A class list that came up short must not wipe the one already kept.
+    s = { ...s, subjects: s.subjects.map((x) => {
+      const had = old.subjects.find((o) => (o.code || o.name) === (x.code || x.name))?.marks;
+      return had && had.length > (x.marks?.length ?? 0) ? { ...x, marks: had } : x;
+    }) };
     // Never let a half-read copy replace a fuller one.
     if ((!old.typed && old.total > s.total) || JSON.stringify(old) === JSON.stringify(s)) return all;
     return all.map((x, i) => (i === at ? s : x));
   }
   return [...all, s].sort((a, b) => b.last.localeCompare(a.last)).slice(0, 10);
+}
+
+export interface Mark {
+  date: string;
+  from: string;
+  present: boolean;
+}
+export const packMark = (m: Mark) => `${m.date} ${m.from || "--:--"} ${m.present ? "P" : "A"}`;
+export function readMark(s: string): Mark {
+  const [date, from, p] = s.split(" ");
+  return { date, from: from === "--:--" ? "" : from, present: p === "P" };
 }
 
 // ---------- seats ----------

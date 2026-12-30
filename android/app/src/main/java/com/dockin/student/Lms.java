@@ -39,6 +39,8 @@ final class Lms {
     static final String V_USER = "lms.user";
     static final String V_PASS = "lms.pass";
     static final String K_NAME = "lms.name";
+    /** The app door was shut last time: go straight to the website, it saves a wait. */
+    private static final String K_WEB = "lms.webOnly";
 
     private static final String TODO = "core_calendar_get_action_events_by_timesort";
     private static final Pattern LOGIN_TOKEN = Pattern.compile("name=\"logintoken\"\\s+value=\"([^\"]+)\"");
@@ -84,22 +86,36 @@ final class Lms {
 
     /**
      * Signs in, proves the to-do list can be read, and keeps what it needs.
-     * Returns the name the LMS knows him by (may be empty).
+     * Returns that list, so nobody has to ask for it a second time.
      */
-    static String connect(Context c, String user, String pass) throws IOException, Refused, JSONException {
+    static JSONArray connect(Context c, String user, String pass) throws IOException, Refused, JSONException {
         user = user.trim();
         String name;
+        JSONArray events;
+        // The sign-in page is fetched while the app door is being tried: when that is shut, it is already here.
+        final Jar jar = new Jar();
+        java.util.concurrent.FutureTask<Net.Res> page = new java.util.concurrent.FutureTask<>(() -> follow(BASE + "/login/index.php", jar, false));
+        new Thread(page, "dockin-lms-page").start();
         try {
+            if (Camu.prefs(c).getBoolean(K_WEB, false)) throw new Refused("App sign-in is off", true);
             String token = appToken(user, pass);
             JSONObject me = call(token, "core_webservice_get_site_info", new LinkedHashMap<String, String>());
             name = me.optString("fullname", me.optString("firstname", ""));
+            events = call(token, TODO, todoArgs()).optJSONArray("events");
             Vault.put(c, V_TOKEN, token);
             Vault.remove(c, V_COOKIE);
         } catch (Refused e) {
             if (!e.appDoorShut) throw e;
-            Session s = webLogin(user, pass);
+            Camu.prefs(c).edit().putBoolean(K_WEB, true).apply();
+            Net.Res ready = null;
             try {
-                webTodo(s.cookie);
+                ready = page.get(25, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (Exception late) {
+                // Asked for again below, with its own error if there is one.
+            }
+            Session s = webLogin(user, pass, ready == null ? null : jar, ready);
+            try {
+                events = webTodo(s.cookie, s.home);
             } catch (Expired x) {
                 throw new Refused("The LMS let you in but would not show your assignments. Try again in a minute.");
             }
@@ -110,7 +126,7 @@ final class Lms {
         Vault.put(c, V_USER, user);
         Vault.put(c, V_PASS, pass);
         Camu.prefs(c).edit().putString(K_NAME, name == null ? "" : name).apply();
-        return name;
+        return simplify(events);
     }
 
     /**
@@ -601,7 +617,13 @@ final class Lms {
         form.put("username", user);
         form.put("password", pass);
         form.put("service", "moodle_mobile_app");
-        Net.Res r = Net.postForm(BASE + "/login/token.php", form, null);
+        // It answers at once or it is not there: no reason to hold a person up for longer.
+        Net.Res r;
+        try {
+            r = Net.postForm(BASE + "/login/token.php", form, null, 9_000);
+        } catch (java.net.SocketTimeoutException e) {
+            throw new Refused("App sign-in is off", true);
+        }
         if (r.code == 404 || r.code == 403 || r.redirect()) throw new Refused("App sign-in is off", true);
         if (!r.ok()) throw new IOException("The LMS answered " + r.code);
         JSONObject j;
@@ -650,10 +672,13 @@ final class Lms {
     private static final class Session {
         final String cookie;
         final String name;
+        /** The page it landed on: usually the dashboard, which holds the key the to-do list needs. */
+        final String home;
 
-        Session(String cookie, String name) {
+        Session(String cookie, String name, String home) {
             this.cookie = cookie;
             this.name = name;
+            this.home = home;
         }
     }
 
@@ -705,8 +730,15 @@ final class Lms {
     }
 
     private static Session webLogin(String user, String pass) throws IOException, Refused {
-        Jar jar = new Jar();
-        Net.Res page = follow(BASE + "/login/index.php", jar, false);
+        return webLogin(user, pass, null, null);
+    }
+
+    /** `page`: the sign-in page with its cookies in `jar`, when it was fetched ahead. */
+    private static Session webLogin(String user, String pass, Jar jar, Net.Res page) throws IOException, Refused {
+        if (jar == null || page == null) {
+            jar = new Jar();
+            page = follow(BASE + "/login/index.php", jar, false);
+        }
         String loginToken = first(LOGIN_TOKEN, page.body);
 
         Map<String, String> form = new LinkedHashMap<>();
@@ -734,15 +766,22 @@ final class Lms {
         // Let Moodle finish its own sign-in checks, then read who it thinks this is.
         Net.Res home = follow(absolute(where), jar, true);
         String name = first(USER_NAME, home.body);
-        return new Session(jar.header(), name == null ? "" : name.trim());
+        return new Session(jar.header(), name == null ? "" : name.trim(), home.body);
     }
 
     /** The to-do list through /lib/ajax/service.php, as the Timeline block asks for it. */
     private static JSONArray webTodo(String cookie) throws IOException, Expired, JSONException {
+        return webTodo(cookie, null);
+    }
+
+    private static JSONArray webTodo(String cookie, String page) throws IOException, Expired, JSONException {
         Jar jar = new Jar(cookie);
-        Net.Res my = follow(BASE + "/my/", jar, true);
-        String sesskey = first(SESSKEY, my.body);
-        if (sesskey == null) sesskey = first(SESSKEY_LINK, my.body);
+        String sesskey = first(SESSKEY, page);
+        if (sesskey == null) {
+            Net.Res my = follow(BASE + "/my/", jar, true);
+            sesskey = first(SESSKEY, my.body);
+            if (sesskey == null) sesskey = first(SESSKEY_LINK, my.body);
+        }
         if (sesskey == null) throw new Expired();
 
         JSONObject args = new JSONObject()

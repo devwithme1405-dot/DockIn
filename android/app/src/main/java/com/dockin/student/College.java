@@ -34,6 +34,7 @@ final class College {
 
     static final String CHANNEL = "college";
     private static final String K_STATE = "state";
+    private static final String K_FRESH = "lms.fresh";
     private static final String K_SEEN = "lms.seen";
     private static final String K_WARNED = "lms.warned";
     private static final String K_EXPIRED_TOLD = "camu.expiredTold";
@@ -79,7 +80,7 @@ final class College {
             JSONObject st = load(c);
             st.remove(which);
             save(c, st);
-            if ("lms".equals(which)) Camu.prefs(c).edit().remove(K_SEEN).remove(K_WARNED).apply();
+            if ("lms".equals(which)) Camu.prefs(c).edit().remove(K_FRESH).remove(K_SEEN).remove(K_WARNED).apply();
         }
     }
 
@@ -414,9 +415,33 @@ final class College {
         return o;
     }
 
+    /**
+     * The to-do list the LMS sign-in just read. Kept beside the state, not in it:
+     * a Camu sync may be half-way through and holding the lock, and nobody should
+     * wait for that to see that the LMS let them in.
+     */
+    static void lmsJustRead(Context c, JSONArray items) {
+        try {
+            JSONObject o = new JSONObject().put("items", items).put("syncedAt", System.currentTimeMillis());
+            Camu.prefs(c).edit().putString(K_FRESH, o.toString()).apply();
+        } catch (JSONException ignored) {
+            // The next sync reads it again.
+        }
+    }
+
     private static JSONObject load(Context c) {
         try {
-            return new JSONObject(Camu.prefs(c).getString(K_STATE, "{}"));
+            JSONObject st = new JSONObject(Camu.prefs(c).getString(K_STATE, "{}"));
+            String fresh = Camu.prefs(c).getString(K_FRESH, null);
+            if (fresh != null && Lms.connected(c)) {
+                JSONObject f = new JSONObject(fresh);
+                JSONObject lms = obj(st, "lms");
+                if (f.optLong("syncedAt") > lms.optLong("syncedAt")) {
+                    lms.put("items", f.optJSONArray("items")).put("syncedAt", f.optLong("syncedAt"));
+                    lms.remove("error");
+                }
+            }
+            return st;
         } catch (JSONException e) {
             return new JSONObject();
         }

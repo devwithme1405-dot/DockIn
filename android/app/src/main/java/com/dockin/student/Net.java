@@ -70,13 +70,17 @@ final class Net {
     }
 
     static Res postForm(String url, Map<String, String> form, Map<String, String> headers) throws IOException {
+        return postForm(url, form, headers, TIMEOUT_MS);
+    }
+
+    static Res postForm(String url, Map<String, String> form, Map<String, String> headers, int timeoutMs) throws IOException {
         StringBuilder b = new StringBuilder();
         for (Map.Entry<String, String> e : form.entrySet()) {
             if (b.length() > 0) b.append('&');
             b.append(URLEncoder.encode(e.getKey(), "UTF-8")).append('=')
                     .append(URLEncoder.encode(e.getValue() == null ? "" : e.getValue(), "UTF-8"));
         }
-        return send("POST", url, b.toString(), "application/x-www-form-urlencoded", headers);
+        return send("POST", url, b.toString(), "application/x-www-form-urlencoded", headers, timeoutMs);
     }
 
     /** A multipart/form-data POST: text fields plus one file. */
@@ -96,6 +100,7 @@ final class Net {
         byte[] bytes = body.toByteArray();
 
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        boolean done = false;
         try {
             c.setRequestMethod("POST");
             c.setConnectTimeout(TIMEOUT_MS);
@@ -111,19 +116,28 @@ final class Net {
             }
             int code = c.getResponseCode();
             InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-            return new Res(code, in == null ? "" : read(in), c.getHeaderFields());
+            Res r = new Res(code, in == null ? "" : read(in), c.getHeaderFields());
+            done = true;
+            return r;
         } finally {
-            c.disconnect();
+            // Read to the end, the connection goes back in the pool: the next request to the
+            // same server skips the whole handshake. Only a broken one is thrown away.
+            if (!done) c.disconnect();
         }
     }
 
-    private static Res send(String method, String url, String body, String type, Map<String, String> headers)
+    private static Res send(String method, String url, String body, String type, Map<String, String> headers) throws IOException {
+        return send(method, url, body, type, headers, TIMEOUT_MS);
+    }
+
+    private static Res send(String method, String url, String body, String type, Map<String, String> headers, int timeoutMs)
             throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        boolean done = false;
         try {
             c.setRequestMethod(method);
-            c.setConnectTimeout(TIMEOUT_MS);
-            c.setReadTimeout(TIMEOUT_MS);
+            c.setConnectTimeout(timeoutMs);
+            c.setReadTimeout(timeoutMs);
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
             c.setRequestProperty("Accept", "application/json, text/plain, */*");
@@ -135,17 +149,21 @@ final class Net {
             if (body != null) {
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
                 c.setDoOutput(true);
+                // Not streamed: when a pooled connection has gone stale, Android can send it again by itself.
                 c.setRequestProperty("Content-Type", type + "; charset=utf-8");
-                c.setFixedLengthStreamingMode(bytes.length);
                 try (OutputStream out = c.getOutputStream()) {
                     out.write(bytes);
                 }
             }
             int code = c.getResponseCode();
             InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-            return new Res(code, in == null ? "" : read(in), c.getHeaderFields());
+            Res r = new Res(code, in == null ? "" : read(in), c.getHeaderFields());
+            done = true;
+            return r;
         } finally {
-            c.disconnect();
+            // Read to the end, the connection goes back in the pool: the next request to the
+            // same server skips the whole handshake. Only a broken one is thrown away.
+            if (!done) c.disconnect();
         }
     }
 

@@ -124,7 +124,15 @@ const PEOPLE = ["Yash Rajput", "Riya Sharma", "Kabir Singh", "Ananya Gupta", "De
 const problems = [];
 let ok = 0;
 // The map is WebGL: this machine draws it in software.
-const browser = await chromium.launch({ ...(EXE ? { executablePath: EXE } : {}), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+const browser = await chromium.launch({ ...(EXE ? { executablePath: EXE } : {}), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", ...(process.env.CAMERA ? [`--use-file-for-fake-video-capture=${process.env.CAMERA}`] : [])] });
+
+// One picture, locked the way lib/campus/snapStore.ts locks it.
+const LOCK = await (async () => {
+  const k = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const body = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, readFileSync(new URL("../public/cp-home-day-snow.webp", import.meta.url)));
+  return { file: Buffer.concat([Buffer.of(0), iv, Buffer.from(body)]), key: Buffer.from(await crypto.subtle.exportKey("raw", k)).toString("base64") };
+})();
 
 async function open({ scene, width, theme, channel = "preview", fresh = false, noMap = false, noSnaps = false }) {
   const sc = SCENES[scene];
@@ -164,6 +172,10 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
   ];
   const snap = (n, from, to, min, opened = false) => ({ id: uid(n), sender: from, receiver: to, created_at: new Date(now - min * 60_000).toISOString(), expires_at: new Date(now - min * 60_000 + 86400_000).toISOString(), opened });
   const snaps = sc.bare ? [] : [snap(301, PEOPLE[0].id, ME, 12), snap(302, PEOPLE[0].id, ME, 9), snap(303, ME, PEOPLE[2].id, 300, true)];
+  // Two waiting ones and a story are locked files, as the server keeps them.
+  for (const x of snaps) x.path = x.receiver === ME ? `${x.sender}/${x.id}.bin` : null;
+  const story = (n, who, min, seen, views = 0) => ({ id: uid(n), sender: who, path: `${who}/${uid(n)}.bin`, key: LOCK.key, secs: 5, created_at: new Date(now - min * 60_000).toISOString(), expires_at: new Date(now - min * 60_000 + 86400_000).toISOString(), seen, views });
+  const stories = sc.bare ? [] : [story(311, PEOPLE[2].id, 50, false), story(312, PEOPLE[2].id, 20, false), story(313, ME, 90, true, 3)];
   const snapped = [];
   await ctx.route(/supabase\.co/, (route) => {
     const u = new URL(route.request().url());
@@ -176,13 +188,33 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
     if (/\/rpc\/snap/.test(u.pathname) && noSnaps) return json({ code: "PGRST202", message: "none" }, 404);
     if (u.pathname.endsWith("/rpc/snaps_mine")) return json(snaps);
     if (u.pathname.endsWith("/rpc/snap_friends")) return json(sc.bare ? [] : PEOPLE.slice(0, 4).map((p) => p.id));
-    if (u.pathname.endsWith("/rpc/snap_open")) {
+    if (u.pathname.endsWith("/rpc/snap_stories_now")) return json(stories);
+    if (u.pathname.endsWith("/rpc/snap_streaks")) return json(sc.bare ? [] : [{ friend: PEOPLE[0].id, days: 12, today_done: true }, { friend: PEOPLE[3].id, days: 4, today_done: false }]);
+    if (u.pathname.endsWith("/rpc/snap_story_seen")) {
+      const { p_id } = JSON.parse(route.request().postData());
+      stories.find((x) => x.id === p_id).seen = true;
+      snapped.push(["seen", p_id]);
+      return json(null);
+    }
+    if (u.pathname.endsWith("/rpc/snap_story_viewers")) return json(PEOPLE.slice(0, 3).map((p) => ({ viewer: p.id })));
+    if (u.pathname.endsWith("/rpc/snap_story_delete")) {
+      stories.splice(stories.findIndex((x) => x.id === JSON.parse(route.request().postData()).p_id), 1);
+      return json(null);
+    }
+    // Only here: puts them back for the next check.
+    if (u.pathname.endsWith("/rpc/snap_unsee")) {
+      snaps.forEach((x) => (x.opened = x.receiver !== ME));
+      snapped.length = 0;
+      return json(null);
+    }
+    if (u.pathname.endsWith("/rpc/snap_trash")) return json([]);
+    if (u.pathname.endsWith("/rpc/snap_view")) {
       const { p_id } = JSON.parse(route.request().postData());
       const it = snaps.find((x) => x.id === p_id);
       if (!it || it.opened) return json({ code: "P0001", message: "gone" }, 400);
       it.opened = true;
       snapped.push(["open", p_id]);
-      return json(`${it.sender}/pic.webp`);
+      return json([{ path: it.path, key: LOCK.key, secs: 10 }]);
     }
     if (u.pathname.endsWith("/rpc/snap_send")) {
       const b = JSON.parse(route.request().postData());
@@ -194,7 +226,7 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
         snapped.push(["upload", route.request().postDataBuffer()?.length ?? 0]);
         return json({ Key: "snaps/x", Id: "x" });
       }
-      return route.fulfill({ status: 200, contentType: "image/webp", body: readFileSync(new URL("../public/cp-gate-day-snow.webp", import.meta.url)) });
+      return route.fulfill({ status: 200, contentType: "application/octet-stream", body: LOCK.file });
     }
     if (u.pathname.endsWith("/messages") && route.request().method() === "GET") return json(u.searchParams.has("or") || u.searchParams.has("id") ? [] : talk);
     if (u.pathname.endsWith("/messages") && route.request().method() === "POST") {
@@ -427,12 +459,16 @@ async function snowFlow(page, tag) {
   }, page);
 }
 
-/** Snaps: a friend's opens once, and one of mine goes from the camera to a friend. */
+/** Snaps: a friend's opens once, stories, and one of mine from the camera to a friend. */
 async function snapFlow(page, tag, snapped) {
   const shot = (n) => page.screenshot({ path: `${SHOTS}/${tag}-${n}.png` });
   const vis = (role, name) => page.getByRole(role, { name }).filter({ visible: true }).first();
+  const got = (k) => snapped.filter((x) => x[0] === k);
   await step(`${tag} snap: a friend's opens, moves to the next, and is gone`, async () => {
     await go(page, "/circle");
+    await vis("button", /^Yash Rajput, new snap/).waitFor();
+    await page.waitForTimeout(400);
+    await shot("friends-snaps");
     await vis("button", /^Yash Rajput, new snap/).click();
     const v = page.getByRole("dialog", { name: "Snap from Yash Rajput" });
     await v.getByRole("img", { name: /Snap from/ }).waitFor();
@@ -444,38 +480,97 @@ async function snapFlow(page, tag, snapped) {
     await v.getByRole("button", { name: "Close" }).click();
     await v.waitFor({ state: "detached" });
     await page.waitForTimeout(400);
-    if (snapped.filter((x) => x[0] === "open").length !== 2) throw new Error("not both were opened");
+    if (got("open").length !== 2) throw new Error("not both were opened");
     if (await page.getByRole("button", { name: /new snap/ }).filter({ visible: true }).count()) throw new Error("it can be opened again");
   }, page);
-  await step(`${tag} snap: photo, words, stamp, sent to one friend`, async () => {
+  await step(`${tag} snap: a friend's story, a reply to it, and mine with who saw it`, async () => {
+    await vis("button", /, story. Watch it$/).click();
+    const v = page.getByRole("dialog", { name: /^Story from/ });
+    await v.getByRole("img").waitFor();
+    await v.getByRole("button", { name: "Next story" }).click();
+    await v.getByRole("img").waitFor();
+    await v.getByLabel("Reply").fill("Kahan hai ye?");
+    // While something is being written it does not run away.
+    await page.waitForTimeout(5600);
+    await shot("story");
+    await v.getByRole("button", { name: "Send", exact: true }).click();
+    await v.getByRole("button", { name: "Close" }).click();
+    await v.waitFor({ state: "detached" });
+    if (got("seen").length !== 2) throw new Error(`not both count as seen: ${JSON.stringify(snapped)}`);
+    // Seen, but still there to be watched again.
+    await vis("button", /^Kabir Singh, story. Watch it$/).waitFor();
+    await shot("story-seen");
+    await vis("button", "Your story").click();
+    await page.getByRole("button", { name: "Seen by 3" }).click();
+    await page.getByRole("dialog", { name: "Who saw it" }).getByText("Riya Sharma").waitFor();
+    await shot("story-mine");
+    await page.goBack();
+    await page.waitForTimeout(400);
+  }, page);
+  await step(`${tag} snap: photo, lens row, filter, words, sticker, sent to one friend`, async () => {
     // In the chat the same snap says it is over.
-    await vis("button", /^Yash Rajput/).click();
+    await page.locator(".cp-chat").filter({ hasText: "Yash Rajput", visible: true }).first().getByRole("button").first().click();
     await page.getByText("Opened").filter({ visible: true }).first().waitFor();
     await page.waitForTimeout(500);
     await shot("chat");
     await vis("button", "Back").click();
     await page.waitForTimeout(400);
     await page.locator(".cp-dock").getByText("Today", { exact: true }).click();
-    await vis("button", /Send a snap/).click();
+    await vis("button", /Take a snap/).click();
     const c = page.getByRole("dialog", { name: "Snap camera" });
-    await page.waitForFunction(() => document.querySelector(".sp-shot")?.disabled === false);
+    await page.waitForFunction(() => document.querySelector(".sp-lens-on")?.disabled === false);
     await shot("snap-camera");
+    // Slid to a lens and back; the shutter stays the one in the middle.
+    await page.evaluate(() => document.querySelector('[aria-label="Love lens"]').click());
+    await page.waitForTimeout(2500);
+    await shot("snap-lens");
     await c.getByRole("button", { name: "Take the photo" }).click();
+    const said = "Library mein seat rakh li, jaldi aa";
     await c.getByRole("button", { name: "Write on the photo" }).click();
-    await c.getByLabel("Words on the photo").fill("Library mein seat rakh li, jaldi aa");
+    await c.getByLabel("Words on the photo").fill(said);
+    await shot("snap-text");
     await c.getByRole("button", { name: "Done" }).click();
-    await c.getByRole("button", { name: /on the photo$/ }).first().click();
+    await c.getByRole("button", { name: "Stickers" }).click();
+    await page.waitForTimeout(300);
+    await shot("snap-stickers");
+    await c.getByRole("button", { name: /^Sticker, star/ }).click();
+    await c.getByRole("button", { name: "Golden" }).click().catch(() => {});
+    // Dragged by a finger, it goes where the finger goes.
+    const word = c.locator(".sp-item", { hasText: "Library" });
+    const was = await word.boundingBox();
+    await page.mouse.move(was.x + was.width / 2, was.y + 14);
+    await page.mouse.down();
+    await page.mouse.move(was.x + was.width / 2, was.y + 14 + 120, { steps: 5 });
+    await page.mouse.up();
+    const now = await word.boundingBox();
+    if (Math.abs(now.y - was.y - 120) > 14) throw new Error(`moved ${now.y - was.y}, not 120`);
+    await c.getByRole("button", { name: "Draw" }).click();
+    await page.mouse.move(80, 200);
+    await page.mouse.down();
+    await page.mouse.move(280, 260, { steps: 8 });
+    await page.mouse.up();
+    await c.getByRole("button", { name: "Done" }).click();
     await page.waitForTimeout(300);
     await shot("snap-edit");
     await c.getByRole("button", { name: "Send to" }).click();
     await c.getByRole("checkbox", { name: /Riya Sharma/ }).click();
     await page.waitForTimeout(300);
     await shot("snap-send");
+    const t = Date.now();
     await c.getByRole("button", { name: "Send", exact: true }).click();
     await c.waitFor({ state: "detached" });
-    const [up, send] = [snapped.find((x) => x[0] === "upload"), snapped.find((x) => x[0] === "send")];
-    if (!(up?.[1] > 2000 && up[1] < 900_000)) throw new Error(`the photo is ${up?.[1]} bytes`);
-    if (send?.[1].p_to.length !== 1 || !/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webp|jpg)$/.test(send[1].p_path)) throw new Error(JSON.stringify(send));
+    if (Date.now() - t > 4000) throw new Error("sending holds the camera up");
+    for (let i = 0; i < 40 && !got("send").length; i++) await page.waitForTimeout(150);
+    const [up, send] = [got("upload")[0], got("send")[0]];
+    if (!(up?.[1] > 2000 && up[1] < 1_600_000)) throw new Error(`the photo is ${up?.[1]} bytes`);
+    if (send?.[1].p_to.length !== 1 || !/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.bin$/.test(send[1].p_path) || send[1].p_key?.length !== 44) throw new Error(JSON.stringify(send));
+  }, page);
+  await step(`${tag} snap: the widget opens what is waiting`, async () => {
+    await page.evaluate(() => fetch("https://qfwldkdwxkqjmscttlza.supabase.co/rest/v1/rpc/snap_unsee", { mode: "no-cors" }).catch(() => {}));
+    await page.goto(`${BASE}/circle?snap=1`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("dialog", { name: "Snap from Yash Rajput" }).getByRole("img", { name: /Snap from/ }).waitFor({ timeout: 12000 });
+    if (/snap=1/.test(page.url())) throw new Error("the address would open it again");
+    await page.goBack();
   }, page);
 }
 
@@ -552,6 +647,24 @@ async function campusMap(page, tag, places) {
     if (await page.locator(".cm-face").count() !== 2) throw new Error(`${await page.locator(".cm-face").count()} groups of faces on the map, expected the mess and the live one`);
     const over = await wide(page);
     if (over) throw new Error(`scrolls sideways by ${over}`);
+  }, page);
+  await step(`${tag} map: closing it leaves you on the page it was opened from`, async () => {
+    await page.goBack();
+    await map.waitFor({ state: "detached" });
+    for (const [path, name] of [["/", "Today"], ["/circle", "Friends"]]) {
+      await go(page, path);
+      await page.getByRole("button", { name: /^Campus map/ }).filter({ visible: true }).first().click();
+      await map.waitFor();
+      await page.goBack();
+      await map.waitFor({ state: "detached" });
+      const at = await page.evaluate(() => location.pathname);
+      const on = await page.locator(".cp-dock [aria-current=page]").innerText();
+      if (at !== path || !on.includes(name)) throw new Error(`from ${path} it came back to ${at}, ${on}`);
+    }
+    await page.getByRole("button", { name: /^Campus map/ }).filter({ visible: true }).first().click();
+    await map.getByText("Opening the campus").waitFor({ state: "detached", timeout: 15000 });
+    await page.locator(".cm-face.live").first().waitFor();
+    await page.waitForTimeout(800);
   }, page);
   await step(`${tag} map: the finger moves the ground, not the page`, async () => {
     const mid = async () => page.evaluate(() => document.querySelector(".cm-face.live").style.transform);
@@ -631,7 +744,10 @@ async function flows(page, tag, scene) {
     if (!over) {
       await page.getByLabel("Search subject").filter({ visible: true }).fill("oper");
       await vis("button", /Operating Systems/).click();
-      await page.getByRole("dialog").getByText(/attended/).first().waitFor({ timeout: 3000 });
+      const box = page.getByRole("dialog", { name: "Operating Systems" });
+      await box.getByText(/\d+ of \d+ classes/).first().waitFor({ timeout: 3000 });
+      await box.getByRole("button", { name: /^Absent \d+/ }).or(box.getByRole("tab", { name: /^Absent \d+/ })).or(box.getByRole("radio", { name: /^Absent \d+/ })).first().click();
+      if (await box.getByText("Present", { exact: true }).count()) throw new Error("present classes among the absent ones");
       await page.waitForTimeout(700);
       await page.screenshot({ path: `${SHOTS}/${tag}-subject.png` });
       await page.keyboard.press("Escape");
@@ -646,7 +762,7 @@ async function flows(page, tag, scene) {
     await go(page, "/attendance");
     await vis("tab", scene === "sem4" || over ? "Sem 4" : "Sem 3").waitFor();
     if (over) {
-      await see(page, /Sem 4 starts/);
+      await see(page, /Sem 4 (starts|has begun)/);
       await vis("tab", "Sem 3").click();
       await see(page, "Sem 3 subjects");
       await page.screenshot({ path: `${SHOTS}/${tag}-sem3.png` });
@@ -691,6 +807,17 @@ async function flows(page, tag, scene) {
     await vis("button", "Next week").click();
     await vis("button", "Previous week").click();
   }, page);
+  if (scene === "mid")
+    await step(`${tag} classes: an old week still says what was held and marked`, async () => {
+      await go(page, "/timetable");
+      for (let i = 0; i < 6; i++) {
+        await vis("button", "Previous week").click();
+        await page.waitForTimeout(120);
+      }
+      await see(page, /Oct/);
+      await see(page, /Present|Absent/);
+      await page.screenshot({ path: `${SHOTS}/${tag}-oldweek.png` });
+    }, page);
   await step(`${tag} today: a to-do in, a to-do done, and the mess pass`, async () => {
     await go(page, "/");
     await page.getByLabel("Add a to-do").fill("DBMS quiz friday");
@@ -844,10 +971,12 @@ for (const theme of THEMES)
     };
     await step(`${tag} welcome, sign in, name, setup`, async () => {
       await fs("w1");
-      await fv("button", "Get started").click();
-      await fs("w2");
-      await fv("button", "Next").click();
-      await fs("w3");
+      await fv("button", "See what it does").click();
+      for (const n of [2, 3, 4, 5]) {
+        await fs(`w${n}`);
+        await fv("button", "Next").click();
+      }
+      await fs("w6");
       await fv("button", "Let's go").click();
       await fs("signin");
       await fv("tab", "Create account").click();
@@ -867,7 +996,7 @@ for (const theme of THEMES)
 
 // Off means off: a stable phone never gets it, even with the switch left on, and
 // a preview phone keeps the everyday look until its owner turns the new one on.
-if (!ONLY) {
+if (!ONLY || ONLY.includes("gate")) {
   const look = (page) => page.evaluate(() => document.documentElement.dataset.ui ?? "");
   const s = await open({ scene: "mid", width: 390, theme: "light", channel: "stable" });
   await step("everyday build keeps the everyday look", async () => {

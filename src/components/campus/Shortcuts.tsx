@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from "react";
 import { Avatar, cx } from "@/components/ui";
 import { snapUi, useSnaps, waiting } from "@/lib/campus/snaps";
+import { openMap } from "@/lib/campus/map/open";
 import { pullMap, useMap } from "@/lib/campus/map/people";
 import { useChatMe } from "@/lib/chat";
 import { FRIENDS } from "@/lib/features";
@@ -24,6 +25,7 @@ export function Shortcuts({ tasks, today, passReady, onPass }: { tasks: Task[]; 
   const here = rows.filter((r) => (r.place || r.x !== null) && names.has(r.user_id));
   const fresh = me ? waiting(snaps, me) : [];
   const from = [...new Set(fresh.map((s) => s.sender))].map((id) => names.get(id)).filter((f) => !!f);
+  const news = [...new Set(snaps.stories.filter((s) => !s.seen && s.sender !== me).map((s) => s.sender))].map((id) => names.get(id)).filter((f) => !!f);
   const late = tasks.filter((x) => x.dueDate && x.dueDate < today).length;
   const due = tasks.filter((x) => x.dueDate === today).length;
   const todo = !tasks.length ? "All done" : late ? `${late} overdue` : due ? `${due} due today` : `${tasks.length} to do`;
@@ -31,7 +33,7 @@ export function Shortcuts({ tasks, today, passReady, onPass }: { tasks: Task[]; 
   return (
     <div className="grid grid-cols-2 gap-2.5 px-5">
       {FRIENDS && (
-        <button type="button" className="cp-tile cp-tile-map row-span-2" onClick={() => goTab("/circle?map=1")}>
+        <button type="button" className="cp-tile cp-tile-map row-span-2" onClick={() => openMap()}>
           {here.length > 0 && (
             <span className="flex -space-x-2.5 self-start" aria-hidden>
               {here.slice(0, 4).map((r) => {
@@ -68,8 +70,8 @@ export function Shortcuts({ tasks, today, passReady, onPass }: { tasks: Task[]; 
         <button type="button" className="cp-tile cp-tile-snap col-span-2" onClick={() => (fresh.length ? snapUi({ kind: "view", ids: fresh.map((s) => s.id) }) : snapUi({ kind: "camera" }))}>
           <Pic3D pic="camera" size={62} />
           <span className="flex-1">
-            <b>{fresh.length ? (fresh.length === 1 ? "New snap" : `${fresh.length} new snaps`) : "Send a snap"}</b>
-            <small>{fresh.length ? (from.length === 1 ? `From ${from[0].name.split(" ")[0]}, opens once` : from.length ? `From ${from[0].name.split(" ")[0]} and ${from.length - 1} more` : "Tap to open, once") : "A photo your friend can open once"}</small>
+            <b>{fresh.length ? (fresh.length === 1 ? "New snap" : `${fresh.length} new snaps`) : snaps.sending.length ? (snaps.sending[0].stuck ? "Waiting for the network" : "Sending your snap") : "Take a snap"}</b>
+            <small>{fresh.length ? (from.length === 1 ? `From ${from[0].name.split(" ")[0]}, opens once` : from.length ? `From ${from[0].name.split(" ")[0]} and ${from.length - 1} more` : "Tap to open, once") : news.length ? `New story from ${news[0].name.split(" ")[0]}${news.length > 1 ? ` and ${news.length - 1} more` : ""}` : "Lenses, filters, stories and streaks"}</small>
           </span>
           {from.length > 0 && (
             <span className="flex -space-x-2.5" aria-hidden>

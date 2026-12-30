@@ -238,6 +238,8 @@ interface DockInPlugin {
   channel(): Promise<{ channel: string; speech?: boolean }>;
   /** No screenshots or screen recording while a friend's snap is open. Missing on builds before snaps. */
   secure(options: { on: boolean }): Promise<void>;
+  /** Puts a picture in the phone's own gallery (Pictures/DockIn). Android 10 and later. */
+  saveImage(options: { data: string; type: string }): Promise<void>;
   /** Listen once in a language ("en-IN", "hi-IN"…): results come as "speech" events. Rejects MIC_DENIED / NO_SPEECH. */
   listen(options: { lang: string; hints?: string[] }): Promise<void>;
   /** Done talking: keep what was heard. */

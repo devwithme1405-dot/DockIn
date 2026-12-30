@@ -8,7 +8,7 @@ import { appliesOn, saveProfile } from "@/lib/repo";
 import { useEvents, useSlots } from "@/lib/hooks";
 import { DockIn, isNativeApp, type CamuState, type CamuSubject } from "@/lib/native";
 import type { Profile } from "@/lib/types";
-import { classesLeft, keepSemester, nextTerm, phaseOf, prevTerm, termName, termsBefore, type PastSemester, type Phase, type Term } from "@/lib/campus/semester";
+import { classesLeft, keepSemester, nextTerm, packMark, phaseOf, prevTerm, termName, termsBefore, type PastSemester, type Phase, type Term } from "@/lib/campus/semester";
 
 export interface Sem {
   /** The semester today is in. */
@@ -77,7 +77,13 @@ export function useSem(on: boolean, profile: Profile | undefined, data: Attendan
             present: data.overall.attended,
             total: data.overall.total,
             last,
-            subjects: data.stats.map((s) => ({ name: s.subject.name, code: s.subject.code, present: s.summary.attended, total: s.summary.total })),
+            subjects: data.stats.map((s) => {
+              const marks = data.sessions
+                .filter((x) => x.subjectId === s.subject.id && (x.status === "present" || x.status === "absent"))
+                .map((x) => packMark({ date: x.date, from: x.start, present: x.status === "present" }))
+                .sort();
+              return { name: s.subject.name, code: s.subject.code, present: s.summary.attended, total: s.summary.total, ...(marks.length ? { marks } : {}) };
+            }),
           }
         : null;
     const left =

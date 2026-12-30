@@ -205,6 +205,8 @@ async function putMsgs(list: ChatMessage[]): Promise<void> {
   await db.messages.bulkPut(list.map((m, i) => (prev[i]?.hidden ? { ...m, hidden: true } : m)));
   const fresh = list.filter((m, i) => !prev[i]);
   noteDelivered(list);
+  // A snap's own list lives elsewhere (lib/campus/snaps.ts): tell it one has come.
+  if (typeof window !== "undefined" && fresh.some((m) => m.data?.snap && m.author !== myId && Date.now() - m.createdAt < 86400_000)) window.dispatchEvent(new Event("dockin:snap"));
   // One at a time: the live channel and a pull can deliver the same message
   // together, and the origin check must see the first one's result.
   absorbing = absorbing.then(() => absorbSharedTasks(fresh)).catch(() => {});
@@ -333,6 +335,46 @@ function since(): string {
   }
 }
 
+/**
+ * A phone that is new, or was installed again, starts with the last thirty days
+ * so chats open at once. Everything older follows behind, newest first, a page
+ * at a time; how far it got is remembered, and "done" means all of it is here.
+ * Without this, a reinstall looked like the old chats had been lost.
+ */
+const OLDER_KEY = "dockin-chat-older";
+const PAGE = 500;
+let older: Promise<void> | null = null;
+export function pullOlder(): Promise<void> {
+  return (older ??= (async () => {
+    const sb = getSupabase();
+    if (!sb || !(await ensureMe())) return;
+    const me = myId;
+    let at: string;
+    try {
+      const saved = localStorage.getItem(OLDER_KEY);
+      if (saved === `done:${me}`) return;
+      at = saved?.startsWith(`${me}:`) ? saved.slice(me!.length + 1) : new Date(Date.now() - 29 * 86400_000).toISOString();
+    } catch {
+      return;
+    }
+    for (let i = 0; i < 40; i++) {
+      const { data, error } = await sb.from("messages").select("*").lt("created_at", at).order("created_at", { ascending: false }).limit(PAGE).abortSignal(deadline());
+      if (error || me !== myId) return;
+      const rows = (data ?? []) as Row[];
+      if (rows.length) {
+        await putMsgs(rows.map(toMsg));
+        at = rows[rows.length - 1].created_at;
+      }
+      try {
+        localStorage.setItem(OLDER_KEY, rows.length < PAGE ? `done:${me}` : `${me}:${at}`);
+      } catch {
+        /* it starts over next time */
+      }
+      if (rows.length < PAGE) return;
+    }
+  })().finally(() => (older = null)));
+}
+
 /** A request that may hang on a dead line: give up after a while instead. */
 function deadline(ms = 20_000): AbortSignal {
   const c = new AbortController();
@@ -404,6 +446,7 @@ async function pullOnce(): Promise<void> {
       }
   }
   await pullMarks(sb);
+  void pullOlder();
 
   if (Date.now() - lastFull < FULL_EVERY) return;
   lastFull = Date.now();
@@ -1012,6 +1055,7 @@ export async function clearChat(): Promise<void> {
   await Promise.all([db.messages.clear(), db.chatReads.clear(), db.chatPeople.clear(), db.pollVotes.clear(), db.msgReactions.clear(), db.seenBy.clear()]);
   try {
     localStorage.removeItem(SINCE_KEY);
+    localStorage.removeItem(OLDER_KEY);
   } catch {
     /* nothing to clear */
   }

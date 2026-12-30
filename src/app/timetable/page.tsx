@@ -22,6 +22,7 @@ import { BunkCalculator, HolidayCalendar } from "@/components/Calendar";
 import { useCampus } from "@/lib/campus/flag";
 import { CampusClasses } from "@/components/campus/Classes";
 import { breakOf, useSem } from "@/components/campus/useSem";
+import { readMark } from "@/lib/campus/semester";
 import { dayOff } from "@/lib/campus/dayoff";
 
 /** Monday of the week that `date` falls in. */
@@ -56,6 +57,24 @@ export default function TimetablePage() {
   const notes = useClassNotes();
   const today = toDateStr();
   const [date, setDate] = useState(today);
+  // Every class ever marked, by day: MyCamu's timetable only reaches a week back, its record goes to the first class.
+  const marked = useMemo(() => {
+    const m = new Map<string, Row[]>();
+    const put = (date: string, id: string, name: string, color: string, from: string, to: string, room: string, status: Row["status"]) => {
+      const list = m.get(date) ?? [];
+      if (!list.some((x) => x.from === from && x.name === name)) list.push({ id: `${date}-${id}-${from}`, name, from, to, room, teacher: "", color, kind: "lecture", status });
+      m.set(date, list);
+    };
+    if (!campus || !camu) return m;
+    const subs = new Map((data?.stats ?? []).map((s) => [s.subject.id, s.subject]));
+    for (const s of data?.sessions ?? []) if (s.start && (s.status === "present" || s.status === "absent")) put(s.date, s.subjectId, subs.get(s.subjectId)?.name ?? "Class", subs.get(s.subjectId)?.color ?? colorFor(s.subjectId), s.start, s.end, s.room ?? "", s.status);
+    for (const sem of profile?.semesters ?? []) for (const sub of sem.subjects) for (const x of sub.marks ?? []) {
+      const k = readMark(x);
+      if (k.from) put(k.date, sub.code, sub.name, colorFor(sub.code), k.from, "", "", k.present ? "present" : "absent");
+    }
+    m.forEach((l) => l.sort((a, b) => a.from.localeCompare(b.from)));
+    return m;
+  }, [campus, camu, data, profile]);
   const [view, setView] = useState<"week" | "calendar">(() =>
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "calendar"
       ? "calendar"
@@ -85,6 +104,7 @@ export default function TimetablePage() {
         return m && (m.status === "present" || m.status === "absent") ? m.status : null;
       };
       const dayPeriods = classesOn(camu, date);
+      if (!dayPeriods.length && date < today && marked.has(date)) return marked.get(date)!;
       const labs = labStarts(dayPeriods);
       return dayPeriods
         .map((p) => {
@@ -123,7 +143,7 @@ export default function TimetablePage() {
           status: null,
         };
       });
-  }, [camu, date, slots, subjects, data]);
+  }, [camu, date, slots, subjects, data, marked, today]);
 
   // For the trip calculator: each subject's standing, and the classes a given
   // working day holds, keyed by the stat subject-id.
@@ -170,10 +190,10 @@ export default function TimetablePage() {
         ? week.map((d) => ({
             date: d,
             off: dayOff({ date: d, closure: closedOn(d), brk }),
-            n: camu ? classesOn(camu, d).length : (slots ?? []).filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d)).length,
+            n: camu ? classesOn(camu, d).length || (d < today ? (marked.get(d)?.length ?? 0) : 0) : (slots ?? []).filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d)).length,
           }))
         : [],
-    [campus, week, closedOn, brk, camu, slots],
+    [campus, week, closedOn, brk, camu, slots, marked, today],
   );
 
   if (!profile || (native && !data)) return <TodaySkeleton />;
@@ -204,7 +224,6 @@ export default function TimetablePage() {
   if (campus)
     return (
       <CampusClasses
-        profile={profile}
         rows={rows}
         date={date}
         today={today}

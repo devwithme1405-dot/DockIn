@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What stands in a new widget's place for the moment before it draws itself. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/cw_round" android:tint="#0F5F57"
+        android:scaleType="fitXY" android:importantForAccessibility="no" />
+</FrameLayout>

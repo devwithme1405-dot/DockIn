@@ -1,22 +1,23 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, ChevronRight, Download, Minus, Plus, RefreshCw, RotateCcw, Search, Target } from "lucide-react";
 import { AttendanceLog } from "@/components/AttendanceViews";
 import { BunkCalculator } from "@/components/Calendar";
 import { CamuStatus, ConnectCamu } from "@/components/College";
 import { Chip, Sheet, cx, useToast } from "@/components/ui";
-import { refreshSemester, type AttendanceData, type ViewSession } from "@/lib/college";
+import { refreshSemester, type AttendanceData } from "@/lib/college";
 import { dayClosure } from "@/lib/calendar";
 import { addDays, fmtDay } from "@/lib/dates";
 import { useEvents } from "@/lib/hooks";
 import { DockIn, type CamuState } from "@/lib/native";
 import { saveProfile } from "@/lib/repo";
 import type { AttendanceState, Profile } from "@/lib/types";
-import { after, outlook, outlookLine, seatsOf, termsBefore, type PastSemester, type Seat, type Term } from "@/lib/campus/semester";
+import { after, outlook, outlookLine, readMark, termsBefore, type PastSemester, type Term } from "@/lib/campus/semester";
 import { H2, Seg, pctFine, pctText } from "./bits";
 import { Ring } from "./Ring";
+import { SubjectSheet, type SubjectView } from "./SubjectSheet";
 import { SceneBar } from "./Scene";
 import type { Sem } from "./useSem";
 import { Pic3D } from "./View";
@@ -51,74 +52,19 @@ function stateOf(present: number, total: number, target: number, skips: number, 
   return !over && skips === 0 ? "warn" : "safe";
 }
 
-// ---------- the hall ----------
+// ---------- what if ----------
 
-const seatPath = (list: number[], cols: number, w: number, h: number) => {
-  let d = "";
-  const sw = w * 0.76;
-  const sh = h * 0.7;
-  const r = Math.min(sw, sh) * 0.3;
-  for (const i of list) {
-    const x = ((i % cols) * w + w * 0.12).toFixed(1);
-    const y = (Math.floor(i / cols) * h + h * 0.15).toFixed(1);
-    d += `M${x} ${y}h${(sw - r).toFixed(1)}q${r.toFixed(1)} 0 ${r.toFixed(1)} ${r.toFixed(1)}v${(sh - r).toFixed(1)}h-${sw.toFixed(1)}z`;
-  }
-  return d;
-};
-
-/** The seats that never move while the slider does. */
-const Sat = memo(function Sat({ p, a }: { p: string; a: string }) {
-  return (
-    <>
-      <path className="cp-seat-p" d={p} />
-      <path className="cp-seat-a" d={a} />
-    </>
-  );
-});
-
-/**
- * Every class of the semester as a seat: filled where you were there, hollow
- * where you were not, pale where it is still to come. Three or four paths, not
- * three hundred shapes, so dragging the slider stays smooth on any phone.
- */
-function Hall({ marked, present, total, left, target, over }: { marked: ViewSession[]; present: number; total: number; left: number | null; target: number; over: boolean }) {
+/** "Skip the next 4, land at 78%", on a slider. Never more than there are classes left. */
+function WhatIf({ present, total, left, target }: { present: number; total: number; left: number | null; target: number }) {
   const [n, setN] = useState(0);
   const [mode, setMode] = useState<"skip" | "attend">("skip");
-  const known = left !== null;
-  const max = over ? 0 : Math.min(known ? left : 30, 60);
+  const max = Math.min(left ?? 30, 60);
   const at = Math.min(n, max);
-  const shown = known ? left : 30;
-  const seats = useMemo(() => seatsOf(marked, present, total, 0), [marked, present, total]);
-  const all = seats.length + (over ? 0 : shown);
-  const cols = all > 240 ? 26 : all > 120 ? 20 : 15;
-  const w = 350 / cols;
-  const h = Math.min(w, 17);
-  const fixed = useMemo(() => {
-    const pick = (k: Seat) => seats.flatMap((s, i) => (s === k ? [i] : []));
-    return { p: seatPath(pick("p"), cols, w, h), a: seatPath(pick("a"), cols, w, h) };
-  }, [seats, cols, w, h]);
-  const range = (from: number, len: number) => Array.from({ length: Math.max(0, len) }, (_, i) => from + i);
-  const height = Math.max(1, Math.ceil(all / cols)) * h;
   const then = at ? after(present, total, at, mode) : null;
   const good = then !== null && then + 1e-9 >= target;
 
+  if (!max || !total) return null;
   return (
-    <>
-      <svg viewBox={`0 0 350 ${height.toFixed(1)}`} className="mt-5 block w-full" role="img" aria-label={`${present} classes attended, ${total - present} missed${known && !over ? `, ${left} to come` : ""}`}>
-        <Sat p={fixed.p} a={fixed.a} />
-        {!over && (
-          <>
-            <path className="cp-seat-s" d={seatPath(range(seats.length, at), cols, w, h)} />
-            <path className="cp-seat-u" d={seatPath(range(seats.length + at, shown - at), cols, w, h)} />
-          </>
-        )}
-      </svg>
-      <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[13.5px] font-semibold">
-        <Key c="var(--seat-p)">{present} there</Key>
-        <Key c="var(--seat-a)" hollow>{total - present} missed</Key>
-        {!over && known && <Key c="var(--seat-u)">{left} to come</Key>}
-      </ul>
-      {max > 0 && total > 0 && (
         <div className="mt-3">
           <div className="flex items-center gap-2">
             <button
@@ -141,17 +87,6 @@ function Hall({ marked, present, total, left, target, over }: { marked: ViewSess
           </div>
           <input type="range" className="cp-range" min={0} max={max} value={at} onChange={(e) => setN(Number(e.target.value))} aria-label={`Classes to ${mode}`} />
         </div>
-      )}
-    </>
-  );
-}
-
-function Key({ c, hollow, children }: { c: string; hollow?: boolean; children: ReactNode }) {
-  return (
-    <li className="inline-flex items-center gap-1.5">
-      <span className="size-3 rounded-[4px]" style={hollow ? { boxShadow: `inset 0 0 0 2px ${c}` } : { background: c }} aria-hidden />
-      {children}
-    </li>
   );
 }
 
@@ -330,6 +265,7 @@ export function CampusAttendance({
   const old = past.find((s) => s.key === picked) ?? null;
   const missing = !old && picked !== "now" ? (termsBefore(sem.now, { year: profile.year, roll: profile.roll }, today).find((b) => b.term.key === picked) ?? null) : null;
   const [typing, setTyping] = useState(false);
+  const [look, setLook] = useState<SubjectView | null>(null);
   const fromCamu = native && !!camu;
 
   const over = sem.phase === "over";
@@ -357,7 +293,6 @@ export function CampusAttendance({
   const totals = sem.stale ? { present: 0, total: 0 } : { present: data.overall.attended, total: data.overall.total };
   const left = sem.left ? sem.left.total : null;
   const o = outlook(totals.present, totals.total, left, target);
-  const marked = useMemo(() => (sem.stale ? [] : data.sessions), [sem.stale, data.sessions]);
   const counts = useMemo(() => {
     const c = { all: rows.length, danger: 0, warn: 0, safe: 0 };
     for (const r of rows) if (r.state !== "none") c[r.state]++;
@@ -403,6 +338,14 @@ export function CampusAttendance({
   const standings = useMemo(() => rows.map((r) => ({ id: r.id, name: r.name, color: r.color, present: r.present, total: r.total })), [rows]);
   const tomorrowN = [...tomorrow.values()].reduce((a, b) => a + b, 0);
   const skipTomorrow = tomorrowN && totals.total && !sem.stale && !over ? after(totals.present, totals.total, tomorrowN, "skip") : null;
+
+  /** Every class of a subject this semester: MyCamu's own record, or what was marked by hand. */
+  const openNow = (id: string) => {
+      const r = rows.find((x) => x.id === id);
+      if (!r) return;
+      const marks = data.sessions.filter((x) => x.subjectId === id && (x.status === "present" || x.status === "absent")).map((x) => ({ date: x.date, from: x.start, present: x.status === "present" }));
+      setLook({ name: r.name, code: r.code, present: r.present, total: r.total, marks, state: r.state, line: r.line, where: sem.name });
+  };
 
   const headline = missing
     ? { pct: null, line: `${missing.label} was before DockIn` }
@@ -474,11 +417,7 @@ export function CampusAttendance({
             </div>
           </div>
         )}
-        {missing ? null : old ? (
-          <Hall key={old.key} marked={sem.finished?.key === old.key ? data.sessions : NONE} present={old.present} total={old.total} left={0} target={target} over />
-        ) : totals.total > 0 || left ? (
-          <Hall key="now" marked={marked} present={totals.present} total={totals.total} left={left} target={target} over={over} />
-        ) : null}
+        {!missing && !old && !over && <WhatIf key={sem.now.key} present={totals.present} total={totals.total} left={left} target={target} />}
       </header>
 
       <div className="cp-sheet space-y-6 pb-4">
@@ -502,6 +441,7 @@ export function CampusAttendance({
                     key={`${s.code}-${i}`}
                     camu
                     detail
+                    open={() => setLook({ ...s, marks: (s.marks ?? []).map(readMark), state: st, line: st === "none" ? "No classes marked" : st === "safe" ? "Finished above target" : `Finished below ${target}%`, where: old.label })}
                     target={target}
                     r={{ id: "", name: s.name, code: s.code, color: "", present: s.present, total: s.total, cancelled: 0, left: 0, state: st, line: st === "none" ? "No classes marked" : st === "safe" ? "Finished above target" : `Finished below ${target}%` }}
                   />
@@ -600,7 +540,7 @@ export function CampusAttendance({
                     <H2>{counts.danger && !over ? `${counts.danger} below ${target}%` : "Subjects"}</H2>
                     <ul className="mt-1 px-5">
                       {rows.map((r) => (
-                        <SubjectRow key={r.id} r={r} target={target} open={onOpen} camu={!!camu} />
+                        <SubjectRow key={r.id} r={r} target={target} open={camu ? openNow : onOpen} camu={!!camu} />
                       ))}
                     </ul>
                   </section>
@@ -656,7 +596,7 @@ export function CampusAttendance({
                 ) : (
                   <ul className="mt-1 px-5">
                     {shown.map((r) => (
-                      <SubjectRow key={r.id} r={r} target={target} open={onOpen} camu={!!camu} detail />
+                      <SubjectRow key={r.id} r={r} target={target} open={camu ? openNow : onOpen} camu={!!camu} detail />
                     ))}
                   </ul>
                 )}
@@ -670,6 +610,7 @@ export function CampusAttendance({
         )}
       </div>
 
+      {look && <SubjectSheet s={look} target={target} onClose={() => setLook(null)} />}
       <EndSheet key={sem.now.key + sem.now.end} open={ends} sem={sem} today={today} own={profile.semEnds} onClose={() => setEnds(false)} />
       {typing && (missing || old?.typed) && (
         <TypeSheet
@@ -689,7 +630,6 @@ export function CampusAttendance({
   );
 }
 
-const NONE: ViewSession[] = [];
 const lastOf = (c: CamuState) => {
   let m = "";
   for (const p of c.periods ?? []) if (p.date && p.date > m) m = p.date;

@@ -828,7 +828,7 @@ public class DockInPlugin extends Plugin {
             @Override
             public void run() {
                 try {
-                    Lms.connect(c, user, pass);
+                    College.lmsJustRead(c, Lms.connect(c, user, pass));
                 } catch (Lms.Refused e) {
                     call.reject(e.getMessage());
                     return;
@@ -836,8 +836,10 @@ public class DockInPlugin extends Plugin {
                     call.reject("Could not reach the LMS. Check the internet and try again.");
                     return;
                 }
+                // Signed in and the list is here: say so now. The full sync, Camu included, follows on its own.
+                resolveState(call, College.state(c));
                 CollegeJob.schedule(c);
-                resolveState(call, College.sync(c, false));
+                College.sync(c, false);
             }
         }, "dockin-lms-connect").start();
     }
@@ -1355,6 +1357,38 @@ public class DockInPlugin extends Plugin {
             else a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
         });
         call.resolve();
+    }
+
+    /** A picture the student asked to keep, into Pictures/DockIn. Needs no permission from Android 10 on. */
+    @PluginMethod
+    public void saveImage(PluginCall call) {
+        final String data = call.getString("data", "");
+        final String type = "image/webp".equals(call.getString("type", "")) ? "image/webp" : "image/jpeg";
+        if (Build.VERSION.SDK_INT < 29 || data == null || data.isEmpty()) {
+            call.reject("not here");
+            return;
+        }
+        new Thread(() -> {
+            android.content.ContentResolver box = getContext().getContentResolver();
+            Uri at = null;
+            try {
+                byte[] bytes = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put("_display_name", "DockIn-" + System.currentTimeMillis() + (type.endsWith("webp") ? ".webp" : ".jpg"));
+                v.put("mime_type", type);
+                v.put("relative_path", "Pictures/DockIn");
+                at = box.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                if (at == null) throw new IOException("no place for it");
+                try (java.io.OutputStream out = box.openOutputStream(at)) {
+                    if (out == null) throw new IOException("no way in");
+                    out.write(bytes);
+                }
+                call.resolve();
+            } catch (Exception e) {
+                if (at != null) try { box.delete(at, null, null); } catch (Exception ignored) { /* an empty row at worst */ }
+                call.reject("could not save");
+            }
+        }).start();
     }
 
     private Voice voice;

@@ -1,6 +1,7 @@
 package android.graphics;
 public class Canvas {
   public Canvas(Bitmap b) {}
+  public void drawBitmap(Bitmap b, Rect from, RectF to, Paint p) {}
   public void drawArc(RectF r, float s, float w, boolean c, Paint p) {}
   public void scale(float x, float y) {}
   public void drawRoundRect(RectF r, float x, float y, Paint p) {}

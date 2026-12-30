@@ -21,7 +21,7 @@ import java.util.Calendar;
 import java.util.Locale;
 
 /**
- * The widgets in the new look: plain colour, big figures, no emoji, no leather.
+ * The widgets in the new look: a small picture of its own on each, big figures, no emoji, no leather.
  * Used only when the summary says {@code "ui": "campus"} — which the web writes
  * only on a preview build whose owner switched the new look on. Everybody
  * else's widgets never come here.
@@ -33,7 +33,8 @@ final class CampusWidgets {
     private CampusWidgets() {}
 
     static boolean on(JSONObject d) {
-        return "campus".equals(d.optString("ui"));
+        // A widget put out before DockIn was ever opened has no summary yet: the preview build knows its look anyway.
+        return com.dockin.student.Look.NEW || "campus".equals(d.optString("ui"));
     }
 
     // ---------------------------------------------------------------- colours
@@ -66,10 +67,62 @@ final class CampusWidgets {
         }
     }
 
-    private static RemoteViews start(Context c, int layout, int bg) {
+    private static RemoteViews start(Context c, int layout, Bitmap paper) {
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
-        v.setInt(R.id.w_bg, "setColorFilter", bg);
+        v.setImageViewBitmap(R.id.w_bg, paper);
         return v;
+    }
+
+    /** What a widget is painted on: a rounded sheet with a soft run of colour, and pictures on it. */
+    static final class Sheet {
+        final Bitmap out;
+        final Canvas k;
+        final float w, h;
+        private final Context c;
+
+        Sheet(Context c, float w, float h, int top, int bottom) {
+            this.c = c;
+            this.w = w;
+            this.h = h;
+            float s = Math.min(2f, Widgets.density(c));
+            out = blank(w, h, s);
+            k = new Canvas(out);
+            k.scale(s, s);
+            Path clip = new Path();
+            clip.addRoundRect(new RectF(0, 0, w, h), 24, 24, Path.Direction.CW);
+            k.clipPath(clip);
+            shade(0, h, top, bottom);
+        }
+
+        /** A band across the sheet, from one colour into another. */
+        void shade(float from, float to, int a, int b) {
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setShader(new LinearGradient(0, from, 0, to, a, b, Shader.TileMode.CLAMP));
+            k.drawRect(new RectF(0, from, w, to), p);
+        }
+
+        void circle(float x, float y, float r, int color) {
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(color);
+            k.drawCircle(x, y, r, p);
+        }
+
+        /** A picture with its left, top and width; its height follows. Nothing at all when this build has no pictures. */
+        boolean put(String name, float left, float top, float width) {
+            Bitmap b = art(c, name);
+            if (b == null) return false;
+            k.drawBitmap(b, null, new RectF(left, top, left + width, top + width * b.getHeight() / b.getWidth()), new Paint(Paint.FILTER_BITMAP_FLAG));
+            return true;
+        }
+    }
+
+    /** One of the app's own pictures, from the screens packed in the APK (see Bundled). */
+    static Bitmap art(Context c, String name) {
+        try (java.io.InputStream in = c.getAssets().open("web/" + name + ".webp")) {
+            return android.graphics.BitmapFactory.decodeStream(in);
+        } catch (Exception | OutOfMemoryError e) {
+            return null; // the widget is then plain colour, and just as readable
+        }
     }
 
     private static void say(RemoteViews v, int id, String s, int color) {
@@ -259,30 +312,87 @@ final class CampusWidgets {
         return out;
     }
 
+    /** The ring of the Attendance page: how much of it is full, where the target is, the figure in it. */
+    static Bitmap ring(Context c, double pct, int target, int mark) {
+        float s = Math.min(2f, Widgets.density(c)), d = 132, line = 17;
+        Bitmap out = blank(d, d, s);
+        Canvas k = new Canvas(out);
+        k.scale(s, s);
+        RectF box = new RectF(line / 2 + 3, line / 2 + 3, d - line / 2 - 3, d - line / 2 - 3);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeWidth(line);
+        p.setColor(0x38FFFFFF);
+        k.drawArc(box, 0, 360, false, p);
+        p.setColor(0xFFFFFFFF);
+        float sweep = (float) Math.max(0, Math.min(100, pct)) * 3.6f;
+        if (sweep > 0) k.drawArc(box, -90, sweep, false, p);
+        double a = Math.toRadians(-90 + target * 3.6);
+        float r = (d - line) / 2 - 3, m = d / 2;
+        p.setStrokeWidth(5);
+        p.setColor(mark);
+        k.drawLine((float) (m + (r - 10) * Math.cos(a)), (float) (m + (r - 10) * Math.sin(a)), (float) (m + (r + 10) * Math.cos(a)), (float) (m + (r + 10) * Math.sin(a)), p);
+        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG);
+        t.setColor(0xFFFFFFFF);
+        t.setTextAlign(Paint.Align.CENTER);
+        t.setTypeface(android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
+        t.setTextSize(35);
+        Paint.FontMetrics f = t.getFontMetrics();
+        k.drawText(Math.round(pct) + "%", m, m - (f.ascent + f.descent) / 2, t);
+        return out;
+    }
+
+    /** Campus as it looks at this minute, seen from Zero Point: the sky above, room for words in it. */
+    private static Bitmap campusNow(Context c, int[] sky, float w, float h) {
+        int t = Widgets.minutes(Widgets.nowHm());
+        // The same hours as moodAt() in src/lib/campus/season.ts.
+        String mood = t < 355 || t >= 1175 ? "night" : t < 455 || t >= 1042 ? "dusk" : "day";
+        Calendar k = Calendar.getInstance();
+        int day = (k.get(Calendar.MONTH) + 1) * 100 + k.get(Calendar.DAY_OF_MONTH);
+        String snow = day >= SNOW_FROM || day <= SNOW_TO ? "-snow" : "";
+        Sheet p = new Sheet(c, w, h, sky[0], sky[1]);
+        // Wide enough to show both buildings; on a flat widget only their top half comes up from below.
+        float pw = Math.max(w * 1.08f, h * 1.12f), ph = pw * 0.6f;
+        if (!p.put("cp-home-" + mood + snow, (w - pw) / 2, Math.max(h * (h < 135 ? 0.62f : 0.4f), h - ph * 0.86f), pw)) return skyline(c, sky, w, h);
+        return p.out;
+    }
+    private static final int SNOW_FROM = 1224, SNOW_TO = 105;
+
+    /** A small picture in the corner the list leaves free, never under the words. */
+    private static void corner(Sheet p, String pic, float used) {
+        float free = p.h - used;
+        if (free < 46) return;
+        float size = Math.min(118, free + 14);
+        p.put(pic, p.w - size - 6, p.h - size - 2, size);
+    }
+
     // ---------------------------------------------------------------- attendance
 
     static RemoteViews attendance(Context c, JSONObject d, int w, int h) {
         JSONObject a = d.optJSONObject("att");
         // Green while it is fine, red once it is under the target.
-        boolean low = a != null && "danger".equals(a.optString("tone"));
-        Look l = Look.of(c, d, low ? 0xFF9C2F20 : 0xFF1C6B4A, true, low ? 0xFF4A1D16 : 0xFF123D2B);
-        RemoteViews v = start(c, R.layout.cw_attendance, l.bg);
+        boolean low = a != null && "danger".equals(a.optString("tone")), dark = Widgets.dark(c, d);
+        Look l = Look.of(c, d, 0, true, 0);
+        Sheet p = low ? new Sheet(c, w, h, dark ? 0xFF5A2219 : 0xFFB23A28, dark ? 0xFF3C1510 : 0xFF8E2718) : new Sheet(c, w, h, dark ? 0xFF175038 : 0xFF21795A, dark ? 0xFF0E3123 : 0xFF145A40);
+        p.circle(w * 0.96f, h * 0.02f, Math.min(w, h) * 0.42f, 0x14FFFFFF);
+        p.circle(w * 0.02f, h * 1.02f, Math.min(w, h) * 0.34f, 0x12FFFFFF);
+        boolean wide = w >= 230 || h < 130;
+        RemoteViews v = start(c, wide ? R.layout.cw_attendance_wide : R.layout.cw_attendance, p.out);
         v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/attendance", 101));
         double pct = a == null ? 0 : a.optDouble("pct", 0);
         int target = a == null ? 75 : a.optInt("target", 75);
-        say(v, R.id.w_label, "Attendance", l.ink);
-        say(v, R.id.w_hsub, a == null || w < 130 || (w < 230 && !a.optString("sem").startsWith("Sem")) ? "" : a.optString("sem"), l.muted);
-        show(v, R.id.w_head, h >= 100);
-        say(v, R.id.w_big, Math.round(pct) + "%", l.ink);
-        v.setTextViewTextSize(R.id.w_big, TypedValue.COMPLEX_UNIT_SP, h >= 150 ? 42 : 32);
-        v.setImageViewBitmap(R.id.w_gauge, gauge(c, Math.max(60, w - 32), pct, target, 0xFFFFFFFF, 0x40FFFFFF, l.orange));
-        show(v, R.id.w_gauge, h >= 120);
-        v.setInt(R.id.w_sub, "setMaxLines", h < 135 ? 1 : 2);
+        v.setImageViewBitmap(R.id.w_ring, ring(c, pct, target, 0xFFFFB45E));
+        boolean tiny = wide && w < 230;
+        say(v, R.id.w_label, tiny ? "" : "Attendance", l.ink);
+        say(v, R.id.w_hsub, a == null || tiny || (w < 230 && !a.optString("sem").startsWith("Sem")) ? "" : a.optString("sem"), l.muted);
+        v.setInt(R.id.w_sub, "setMaxLines", h < 135 && !tiny ? 2 : 3);
+        v.setTextViewTextSize(R.id.w_sub, TypedValue.COMPLEX_UNIT_SP, tiny || !wide ? 14 : 17);
         say(v, R.id.w_sub, a == null ? "Open DockIn to set this up" : a.optString("line"), l.ink);
 
         v.removeAllViews(R.id.w_rows);
         JSONArray subs = a == null ? null : a.optJSONArray("subjects");
-        int fit = Math.max(0, Math.min(3, (h - 168) / 21));
+        int fit = Math.max(0, Math.min(3, wide ? (h - 32 - 18 - 46) / 24 : (h - 210) / 24));
         int n = 0;
         for (int i = 0; subs != null && i < subs.length() && n < fit; i++) {
             JSONObject s = subs.optJSONObject(i);
@@ -301,12 +411,14 @@ final class CampusWidgets {
 
     static RemoteViews nextClass(Context c, JSONObject d, int w, int h) {
         int[] sky = sky(Widgets.minutes(Widgets.nowHm()));
-        int ink = onSky(sky);
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.cw_next);
-        v.setImageViewBitmap(R.id.w_bg, skyline(c, sky, w, h));
-        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/timetable", 102));
         JSONArray next = Widgets.upcoming(d);
         JSONObject k = next.optJSONObject(0);
+        // While a class is on, and in the hour before it, the lecture hall; otherwise the campus outside.
+        int until = k == null || !Widgets.today().equals(k.optString("date")) ? 9999 : Widgets.minutes(k.optString("from")) - Widgets.minutes(Widgets.nowHm());
+        Bitmap inside = until <= 60 ? hall(c, w, h, until <= 0) : null;
+        int ink = inside != null ? 0xFF15171C : onSky(sky);
+        RemoteViews v = start(c, R.layout.cw_next, inside != null ? inside : campusNow(c, sky, w, h));
+        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/timetable", 102));
         show(v, R.id.w_gauge, false);
         v.setInt(R.id.w_when, "setMaxLines", h < 135 ? 1 : 2);
         v.setInt(R.id.w_name, "setMaxLines", h < 135 ? 1 : 2);
@@ -329,24 +441,34 @@ final class CampusWidgets {
         say(v, R.id.w_name, room.isEmpty() ? name : room, ink);
         v.setTextViewTextSize(R.id.w_name, TypedValue.COMPLEX_UNIT_SP, room.isEmpty() ? 20 : w < 140 ? 16 : h < 110 ? 22 : 28);
         say(v, R.id.w_when, room.isEmpty() ? "" : name, ink);
-        if (on && h >= 118) {
+        if (on && h >= 135) {
             int a = Widgets.minutes(from), b = Widgets.minutes(to);
             float bar = Math.max(60, w - 32);
             v.setImageViewBitmap(R.id.w_gauge, gauge(c, bar, 100.0 * (Widgets.minutes(now) - a) / Math.max(1, b - a), -1, ink, (ink & 0x00FFFFFF) | 0x38000000, ink));
             show(v, R.id.w_gauge, true);
         }
         JSONObject then = next.optJSONObject(1);
-        boolean more = then != null && date.equals(then.optString("date")) && h >= 135;
+        boolean more = then != null && date.equals(then.optString("date")) && h >= 230;
         say(v, R.id.w_then, more ? "Then " + bare(then.optString("from")) + ", " + then.optString("name") : "", ink);
         return v;
+    }
+
+    /** The lecture hall from the back row: the wall to write on, the class below. */
+    private static Bitmap hall(Context c, float w, float h, boolean full) {
+        Sheet p = new Sheet(c, w, h, 0xFFF3F0EA, 0xFFE4E0D8);
+        // The picture's lower half, from under its screens: that is where people sit.
+        float pw = Math.max(w * 1.04f, h * 1.05f), ph = pw * 783 / 1080, top = Math.max(h - ph * 0.98f, h * (h < 135 ? 0.78f : 0.68f) - ph * 0.62f);
+        if (!p.put("cp-room-" + (full ? "full" : "empty"), (w - pw) / 2, top, pw)) return null;
+        float wall = top + ph * 0.55f;
+        p.shade(0, wall, 0xFFF3F0EA, 0xFFEAE6DF);
+        p.shade(wall, wall + ph * 0.1f, 0xFFEAE6DF, 0x00EAE6DF);
+        return p.out;
     }
 
     // ---------------------------------------------------------------- today
 
     static RemoteViews today(Context c, JSONObject d, int w, int h) {
         Look l = Look.of(c, d, 0xFF1D4E89, true, 0xFF132F50);
-        RemoteViews v = start(c, R.layout.cw_list, l.bg);
-        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/timetable", 103));
         JSONArray all = d.optJSONArray("classes"), mine = new JSONArray(), ahead = new JSONArray();
         String today = Widgets.today(), now = Widgets.nowHm(), end = "";
         for (int i = 0; all != null && i < all.length(); i++) {
@@ -359,14 +481,30 @@ final class CampusWidgets {
         JSONObject mess = d.optJSONObject("mess");
         JSONArray meals = mess != null && today.equals(mess.optString("date")) ? mess.optJSONArray("meals") : null;
         boolean none = mine.length() == 0, over = !none && ahead.length() == 0;
+        boolean rail = h >= 120 && !none;
+        int fit = Math.max(1, Math.min(7, (h - 32 - 24 - (rail ? 40 : 0)) / 28));
+        // Nothing left today: the campus outside instead of an empty list.
+        int[] sky = sky(Widgets.minutes(now));
+        Bitmap paper;
+        if (none || over) {
+            paper = campusNow(c, sky, w, h);
+            l = new Look(sky[0], onSky(sky) == 0xFFFFFFFF);
+            rail = false;
+        } else {
+            boolean dark = Widgets.dark(c, d);
+            Sheet p = new Sheet(c, w, h, dark ? 0xFF173A63 : 0xFF2360A6, dark ? 0xFF0F2540 : 0xFF17426F);
+            p.circle(w * 0.95f, h * 0.04f, Math.min(w, h) * 0.4f, 0x12FFFFFF);
+            corner(p, "cp-i-book", 16 + 24 + (rail ? 40 : 0) + 28 * Math.min(fit, ahead.length()));
+            paper = p.out;
+        }
+        RemoteViews v = start(c, R.layout.cw_list, paper);
+        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/timetable", 103));
         say(v, R.id.w_label, none ? "No classes today" : over ? "Classes are done" : w < 230 ? plural(ahead.length(), "class", "classes") + " left" : plural(ahead.length(), "class", "classes") + " left, done by " + bare(end), l.ink);
         say(v, R.id.w_hsub, w >= 280 ? Widgets.todayLabel() : "", l.muted);
-        boolean rail = h >= 120 && !none;
         show(v, R.id.w_gauge, rail);
         if (rail) v.setImageViewBitmap(R.id.w_gauge, ruler(c, l, Math.max(100, w - 32), mine, meals));
 
         v.removeAllViews(R.id.w_rows);
-        int fit = Math.max(1, Math.min(7, (h - 32 - 24 - (rail ? 40 : 0)) / 28));
         for (int i = 0; i < ahead.length() && i < fit; i++) {
             JSONObject k = ahead.optJSONObject(i);
             boolean on = k.optString("from").compareTo(now) <= 0;
@@ -380,7 +518,7 @@ final class CampusWidgets {
         String off = d.optString("break", "");
         JSONObject next = Widgets.upcoming(d).optJSONObject(0);
         String then = !off.isEmpty() ? off : next == null ? "Nothing on your timetable" : dayName(next.optString("date")) + " starts at " + clock(next.optString("from"));
-        say(v, R.id.w_empty, none || over ? then : "", l.muted);
+        say(v, R.id.w_empty, none || over ? then : "", l.ink);
         return v;
     }
 
@@ -388,13 +526,17 @@ final class CampusWidgets {
 
     static RemoteViews tasks(Context c, JSONObject d, int w, int h) {
         Look l = Look.of(c, d, 0xFFFFD56B, false, 0xFF453610);
-        RemoteViews v = start(c, R.layout.cw_list, l.bg);
-        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/tasks", 104));
-        show(v, R.id.w_gauge, false);
         JSONObject t = d.optJSONObject("tasks");
         JSONArray list = t == null ? null : t.optJSONArray("list");
         int pending = t == null ? 0 : t.optInt("pending"), late = 0, n = 0;
         int fit = Math.max(1, Math.min(5, (h - 32 - 22) / 28));
+        boolean dark = Widgets.dark(c, d);
+        Sheet p = new Sheet(c, w, h, dark ? 0xFF56430F : 0xFFFFE08A, dark ? 0xFF382B0A : 0xFFFFC94A);
+        p.circle(w * 0.06f, h, Math.min(w, h) * 0.36f, dark ? 0x0FFFFFFF : 0x2EFFFFFF);
+        corner(p, "cp-i-todo", 16 + 22 + (pending == 0 ? 26 : 28 * Math.min(fit, list == null ? 0 : list.length())));
+        RemoteViews v = start(c, R.layout.cw_list, p.out);
+        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/tasks", 104));
+        show(v, R.id.w_gauge, false);
         v.removeAllViews(R.id.w_rows);
         for (int i = 0; list != null && i < list.length(); i++) {
             JSONObject k = list.optJSONObject(i);
@@ -425,7 +567,17 @@ final class CampusWidgets {
     static RemoteViews mess(Context c, JSONObject d, int w, int h) {
         Look l = Look.of(c, d, 0xFFFF9B5E, false, 0xFF55290F);
         int warm = l.ink;
-        RemoteViews v = start(c, R.layout.cw_mess, l.bg);
+        boolean dark = Widgets.dark(c, d), wide = w >= 230;
+        Sheet p = new Sheet(c, w, h, dark ? 0xFF6B3413 : 0xFFFFB27D, dark ? 0xFF43200B : 0xFFFF8E4D);
+        // The plate stands beside the words on a wide one, under them on a tall one.
+        float plate = wide ? Math.min(h * 1.02f, w * 0.42f) : h >= 170 ? Math.min(w * 0.82f, h - 78f) : 0;
+        if (plate > 0) {
+            p.circle(wide ? w - plate * 0.45f : w * 0.62f, h - plate * 0.42f, plate * 0.56f, dark ? 0x12FFFFFF : 0x33FFFFFF);
+            if (!p.put("cp-i-thali", wide ? w - plate * 0.94f : w - plate * 0.96f, h - plate * (wide ? 0.95f : 0.88f), plate)) plate = 0;
+        }
+        RemoteViews v = start(c, R.layout.cw_mess, p.out);
+        int in = Math.round(16 * Widgets.density(c));
+        v.setViewPadding(R.id.w_row, in, in, wide && plate > 0 ? Math.round(plate * 0.92f * Widgets.density(c)) : in, in);
         v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/cafeteria", 105));
         JSONObject mess = d.optJSONObject("mess");
         JSONArray meals = mess == null || !Widgets.today().equals(mess.optString("date")) ? null : mess.optJSONArray("meals");
@@ -456,19 +608,30 @@ final class CampusWidgets {
             else rest.append(rest.length() > 0 ? ", " : "").append(x);
         }
         say(v, R.id.w_name, first.isEmpty() ? "No menu posted" : first, l.ink);
-        say(v, R.id.w_items, h < 115 ? "" : rest.toString(), l.ink);
-        v.setInt(R.id.w_items, "setMaxLines", Math.max(1, (h - 32 - 18 - 32 - (h >= 135 ? 24 : 0)) / 19));
+        say(v, R.id.w_items, h < 115 || (!wide && plate > 0) ? "" : rest.toString(), l.ink);
+        v.setInt(R.id.w_name, "setMaxLines", h < 115 || (!wide && plate > 0) ? 1 : 2);
+        v.setInt(R.id.w_items, "setMaxLines", Math.max(1, (h - 32 - 18 - 32 - (h >= 135 ? 24 : 0) - (wide && first.length() > 14 ? 26 : 0)) / 19));
         JSONObject after = meals.optJSONObject(at + 1);
-        say(v, R.id.w_next, after != null && h >= 135 ? after.optString("meal") + (after.optString("from").isEmpty() ? "" : " at " + clock(after.optString("from"))) : "", l.muted);
+        say(v, R.id.w_next, after != null && h >= 135 && (wide || plate == 0) ? after.optString("meal") + (after.optString("from").isEmpty() ? "" : " at " + clock(after.optString("from"))) : "", l.muted);
         return v;
     }
 
     // ---------------------------------------------------------------- mess pass
 
+    private static Bitmap passPaper(Context c, JSONObject d, int w, int h, boolean wide) {
+        boolean dark = Widgets.dark(c, d);
+        Sheet p = new Sheet(c, w, h, dark ? 0xFF16504B : 0xFF15706A, dark ? 0xFF0C2E2B : 0xFF0B4540);
+        p.circle(w, 0, Math.min(w, h) * 0.5f, 0x12FFFFFF);
+        p.circle(0, h, Math.min(w, h) * 0.38f, 0x10FFFFFF);
+        // Beside the QR, under the words.
+        if (wide && h >= 130) p.put("cp-i-thali", w - 104, h - 88, 98);
+        return p.out;
+    }
+
     static RemoteViews messPass(Context c, JSONObject d, int w, int h) {
         // Wide: the QR keeps to its corner and the words stand beside it.
         boolean wide = w >= 230;
-        RemoteViews v = start(c, wide ? R.layout.cw_pass_wide : R.layout.cw_pass, Widgets.dark(c, d) ? 0xFF123D3A : 0xFF0F4D49);
+        RemoteViews v = start(c, wide ? R.layout.cw_pass_wide : R.layout.cw_pass, passPaper(c, d, w, h, wide));
         Intent open = new Intent(c, PassActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(c, 106, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         Bitmap qr = d.isNull("pass") ? null : Widgets.image(d.optString("pass"));
@@ -486,19 +649,23 @@ final class CampusWidgets {
 
     static RemoteViews friends(Context c, JSONObject d, int w, int h) {
         Look l = Look.of(c, d, 0xFFFFC2CC, false, 0xFF4A1F2A);
-        RemoteViews v = start(c, R.layout.cw_list, l.bg);
-        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/circle", 107));
-        show(v, R.id.w_gauge, false);
         JSONObject f = d.optJSONObject("friends");
         JSONArray chats = f == null ? null : f.optJSONArray("chats");
         int unread = f == null ? 0 : f.optInt("unread");
-        say(v, R.id.w_label, "Friends", l.ink);
         // Who is free is worked out in the app; an old answer is worse than none.
         String free = f == null || Math.abs(System.currentTimeMillis() - d.optLong("at")) > 45 * 60_000L ? "" : f.optString("free", "");
-        say(v, R.id.w_hsub, unread > 0 ? unread + " unread" : "", l.danger);
         boolean showFree = !free.isEmpty() && h >= 130;
         int fit = Math.max(1, Math.min(3, (h - 32 - 22 - (showFree ? 22 : 0)) / 46));
         int n = 0;
+        boolean dark = Widgets.dark(c, d);
+        Sheet p = new Sheet(c, w, h, dark ? 0xFF5C2634 : 0xFFFFD6DC, dark ? 0xFF3B1721 : 0xFFFFABB9);
+        p.circle(w * 0.04f, h, Math.min(w, h) * 0.36f, dark ? 0x0FFFFFFF : 0x33FFFFFF);
+        corner(p, "cp-i-chat", 16 + 22 + (chats == null || chats.length() == 0 ? 26 : 46 * Math.min(fit, chats.length())) + (showFree ? 24 : 0));
+        RemoteViews v = start(c, R.layout.cw_list, p.out);
+        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/circle", 107));
+        show(v, R.id.w_gauge, false);
+        say(v, R.id.w_label, "Friends", l.ink);
+        say(v, R.id.w_hsub, unread > 0 ? unread + " unread" : "", l.danger);
         v.removeAllViews(R.id.w_rows);
         for (int i = 0; chats != null && i < chats.length() && n < fit; i++) {
             JSONObject k = chats.optJSONObject(i);
@@ -515,6 +682,70 @@ final class CampusWidgets {
             n++;
         }
         say(v, R.id.w_empty, n == 0 ? (f == null ? "Sign in to Friends in DockIn" : "No chats yet") : showFree ? free : "", n == 0 ? l.muted : l.ink);
+        return v;
+    }
+
+    // ---------------------------------------------------------------- snaps
+
+    /** Who has sent one, never what: the photo opens in DockIn only. */
+    static RemoteViews snap(Context c, JSONObject d, int w, int h) {
+        JSONObject x = d.optJSONObject("snap");
+        long now = System.currentTimeMillis();
+        int fresh = x == null || x.optLong("until") < now ? 0 : x.optInt("fresh");
+        String story = x == null || x.optLong("storyUntil") < now ? "" : x.optString("story");
+        Sheet p = new Sheet(c, w, h, 0xFFFFC94F, 0xFFFF9A2E);
+        p.circle(w >= 230 ? w - h * 0.68f : w * 0.5f, h, h * 0.86f, 0x33FFFFFF);
+        float cw = w >= 230 ? Math.min(w * 0.56f, (h - 14) * 945 / 700f) : Math.min(w * 1.12f, (h - 58) * 945 / 700f), ch = cw * 700 / 945;
+        boolean beside = w >= 230 && h < 130;
+        if (beside) p.put("cp-crew", w - h * 1.3f, 6, h * 1.3f);
+        else p.put("cp-crew", w >= 230 ? w - cw : (w - cw) / 2, h - ch, cw);
+        RemoteViews v = start(c, R.layout.cw_next, p.out);
+        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/circle?snap=1", 108));
+        int ink = 0xFF15171C;
+        show(v, R.id.w_gauge, false);
+        v.setInt(R.id.w_name, "setMaxLines", 1);
+        v.setInt(R.id.w_when, "setMaxLines", 1);
+        say(v, R.id.w_hsub, "", ink);
+        say(v, R.id.w_name, fresh > 0 ? (fresh == 1 ? "New snap" : fresh + " new snaps") : story.isEmpty() ? "Take a snap" : "New story", ink);
+        v.setTextViewTextSize(R.id.w_name, TypedValue.COMPLEX_UNIT_SP, w < 200 || beside ? 19 : 23);
+        say(v, R.id.w_when, h < 100 && !beside ? "" : fresh > 0 ? "From " + x.optString("from") : story.isEmpty() ? (w < 320 ? "Lenses, stories" : "Lenses, filters and stories") : "From " + story, ink);
+        say(v, R.id.w_then, "", ink);
+        return v;
+    }
+
+    // ---------------------------------------------------------------- campus map
+
+    static RemoteViews map(Context c, JSONObject d, int w, int h) {
+        JSONObject m = d.optJSONObject("map");
+        JSONArray all = m == null ? null : m.optJSONArray("people"), here = new JSONArray();
+        // Everyone's own end time was sent along: who has left is not shown.
+        for (int i = 0; all != null && i < all.length(); i++) {
+            JSONObject x = all.optJSONObject(i);
+            if (x != null && x.optLong("until") > System.currentTimeMillis()) here.put(x);
+        }
+        Sheet p = new Sheet(c, w, h, 0xFF8CC96A, 0xFF5EA548);
+        // The picture is 920 by 430: it covers the widget, whichever way that is long.
+        float pw = Math.max(w, h * 920 / 430f);
+        p.put("campus-map", (w - pw) * 0.55f, (h - pw * 430 / 920) / 2, pw);
+        p.shade(h - 92, h, 0x000A2C19, 0xE60A2C19);
+        // Beside each other, not on the picture's buildings: where each one is, is said in words.
+        int most = Math.min(here.length(), w < 230 || h < 120 ? 3 : 5);
+        float r = h < 120 ? 17 : 20;
+        boolean flat = h < 120;
+        for (int i = 0; i < most; i++) {
+            JSONObject x = here.optJSONObject(i);
+            float px = flat ? w - 18 - r - (most - 1 - i) * r * 1.5f : 18 + r + i * r * 1.5f, py = flat ? h / 2f : 18 + r;
+            p.circle(px, py + 2, r + 4, 0x33000000);
+            p.circle(px, py, r + 3, 0xFFFFFFFF);
+            p.k.drawBitmap(Widgets.avatar(c, x.optString("name"), x.isNull("photo") ? null : x.optString("photo", null)), null, new RectF(px - r, py - r, px + r, py + r), new Paint(Paint.FILTER_BITMAP_FLAG));
+        }
+        RemoteViews v = start(c, R.layout.cw_map, p.out);
+        v.setOnClickPendingIntent(R.id.w_root, Widgets.open(c, "/circle?map=1", 109));
+        int n = here.length();
+        say(v, R.id.w_name, n == 0 ? "Campus map" : w < 200 ? n + " on campus" : plural(n, "friend", "friends") + " on campus", 0xFFFFFFFF);
+        v.setTextViewTextSize(R.id.w_name, TypedValue.COMPLEX_UNIT_SP, w < 200 ? 18 : 21);
+        JSONObject first = here.optJSONObject(0);
+        say(v, R.id.w_sub, n == 0 ? (w < 200 ? "Find any block" : "Find any block, hostel or friend") : first.optString("name").split(" ")[0] + ", " + first.optString("place"), 0xE6FFFFFF);
         return v;
     }
 }

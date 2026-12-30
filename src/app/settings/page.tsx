@@ -55,7 +55,7 @@ import {
 import { BackHeader } from "@/components/PageHeader";
 import { PhoneSetup, phoneChecklist, usePhoneStatus } from "@/components/PhoneSetup";
 import { ConnectApprover, ConnectCamu, ConnectLms } from "@/components/College";
-import { disconnect, useAttendanceData, useCollege } from "@/lib/college";
+import { disconnect, useCollege } from "@/lib/college";
 import { isNativeApp } from "@/lib/native";
 import { ProfileSkeleton } from "@/components/Skeleton";
 import { SignIn } from "@/components/SignIn";
@@ -75,7 +75,6 @@ import { seasonOf } from "@/lib/campus/season";
 import { Mark } from "@/components/campus/Mark";
 import { setSeasonOn, useSeasonOn } from "@/components/campus/Season";
 import { LookCard, RoomHead } from "@/components/campus/Room";
-import { termOf } from "@/lib/campus/semester";
 
 type SheetName =
   | "details"
@@ -132,7 +131,6 @@ export default function ProfilePage() {
   const preview = usePreview();
   const campus = useCampus();
   const seasonOn = useSeasonOn();
-  const { data: marks } = useAttendanceData(profile?.target ?? 75);
 
   const [sheet, setSheet] = useState<SheetName>(null);
   const phone = usePhoneStatus();
@@ -357,7 +355,7 @@ export default function ProfilePage() {
 
       <div className={campus ? "cp-sheet space-y-3 px-5 pb-4" : "stagger space-y-4 px-5 pt-1"}>
         {campus ? (
-          <LookCard profile={profile} sessions={marks?.sessions ?? []} today={toDateStr()} since={termOf(toDateStr(), profile.semEnds).start} />
+          <LookCard profile={profile} />
         ) : (
         <>
         {/* identity: the picture large, on a soft lavender wash */}

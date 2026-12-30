@@ -5,10 +5,16 @@ import dynamic from "next/dynamic";
 import { useCampus } from "@/lib/campus/flag";
 import { pullSnaps, useSnapUi } from "@/lib/campus/snaps";
 import { FRIENDS } from "@/lib/features";
-import { useChatMe } from "@/lib/chat";
-import { TAB_SHOWN } from "@/lib/tabs";
+import { directThread, useChatMe } from "@/lib/chat";
+import { openMap, useMapOpen } from "@/lib/campus/map/open";
+import { useFriends } from "@/lib/hooks";
+import { goTab, TAB_SHOWN } from "@/lib/tabs";
 import { Snow, useSeason } from "./Season";
 
+const CampusMap = dynamic(
+  () => import("./CampusMap").then((m) => m.CampusMap),
+  { ssr: false },
+);
 const SnapLayer = dynamic(() => import("./Snaps"), { ssr: false });
 
 /** What lies over every campus screen: the snow at New Year, the snap camera and viewer. Nothing at all in the everyday look. */
@@ -28,7 +34,13 @@ function Layer({ onTab }: { onTab: boolean }) {
     ask();
     document.addEventListener("visibilitychange", ask);
     window.addEventListener(TAB_SHOWN, ask);
+    const came = () => void pullSnaps(me);
+    window.addEventListener("dockin:snap", came);
+    // The camera screen is fetched while nobody is waiting for it.
+    const calm = window.setTimeout(() => void import("./Snaps"), 4000);
     return () => {
+      window.clearTimeout(calm);
+      window.removeEventListener("dockin:snap", came);
       document.removeEventListener("visibilitychange", ask);
       window.removeEventListener(TAB_SHOWN, ask);
     };
@@ -38,9 +50,22 @@ function Layer({ onTab }: { onTab: boolean }) {
     if (season) root.dataset.season = season;
     return () => void delete root.dataset.season;
   }, [season]);
+  const map = useMapOpen();
+  const friends = useFriends();
   return (
     <>
-      {season === "newyear" && onTab && !ui && <Snow />}
+      {map && me && FRIENDS && (
+        <CampusMap
+          friends={(friends ?? []).filter((f) => f.status === "accepted")}
+          me={me}
+          onClose={() => openMap(false)}
+          onChat={(id) => {
+            openMap(false);
+            goTab(`/circle?chat=${encodeURIComponent(directThread(me, id))}`);
+          }}
+        />
+      )}
+      {season === "newyear" && onTab && !ui && !map && <Snow />}
       {ui && <SnapLayer />}
     </>
   );

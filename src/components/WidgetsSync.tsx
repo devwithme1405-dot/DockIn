@@ -14,6 +14,9 @@ import { outlook, outlookLine } from "@/lib/campus/semester";
 import { useSem } from "./campus/useSem";
 import { MEALS, menuForDay } from "@/lib/mess";
 import { setWidgets } from "@/lib/native";
+import { useSnaps, waiting } from "@/lib/campus/snaps";
+import { useMap } from "@/lib/campus/map/people";
+import { placeName } from "@/lib/campus/map/where";
 import { chatMe, otherIn, usePeople, useThreads, type ChatMessage } from "@/lib/chat";
 import { toMinutes, useFriendStats } from "@/lib/friendStats";
 
@@ -98,9 +101,13 @@ export function WidgetsSync() {
   const friendRows = useLiveQuery(() => db.friends.filter((f) => f.status === "accepted").toArray(), []);
   const stats = useFriendStats();
   const recent = useMemo(() => (threads ?? []).filter((t) => t.last.id).slice(0, 3), [threads]);
+  // Only the new look has a Snap and a Map widget.
+  const snaps = useSnaps();
+  const onMap = useMap().rows;
+  const mapped = useMemo(() => (campus ? onMap.filter((r) => (r.place || r.x !== null) && people.has(r.user_id)).slice(0, 12) : []), [campus, onMap, people]);
   const photos = useMemo(
-    () => recent.map((t) => (t.thread.startsWith("g:") ? (groups ?? []).find((g) => `g:${g.id}` === t.thread)?.photo : people.get(otherIn(t.thread, chatMe() ?? "") ?? "")?.avatar) ?? "").filter(Boolean) as string[],
-    [recent, groups, people],
+    () => [...mapped.slice(0, 4).map((r) => people.get(r.user_id)?.avatar ?? ""), ...recent.map((t) => (t.thread.startsWith("g:") ? (groups ?? []).find((g) => `g:${g.id}` === t.thread)?.photo : people.get(otherIn(t.thread, chatMe() ?? "") ?? "")?.avatar) ?? "")].filter(Boolean) as string[],
+    [recent, groups, people, mapped],
   );
   const [smallPhotos, photoVersion] = useSmallPhotos(photos);
   // Whether "free now" changes as the clock moves: recheck every few minutes.
@@ -226,6 +233,14 @@ export function WidgetsSync() {
       }
     }
 
+    // Names and times only: no photo of a snap ever leaves DockIn for the home screen.
+    const got = campus && me ? waiting(snaps, me) : [];
+    const told = campus && me ? snaps.stories.filter((s) => !s.seen && s.sender !== me) : [];
+    const firsts = (ids: string[]) => {
+      const n = [...new Set(ids)].map((id) => nameOf(id).split(" ")[0]);
+      return n.length > 1 ? `${n[0]} and ${n.length - 1} more` : (n[0] ?? "");
+    };
+
     const over = sem && (sem.soon || sem.phase === "over");
     return {
       v: 1,
@@ -233,6 +248,8 @@ export function WidgetsSync() {
         ? {
             ui: "campus",
             break: over && sem ? `${sem.soon ? sem.name : sem.next.name} starts ${fmtDay(sem.soon ?? sem.next.start)}` : "",
+            snap: { fresh: got.length, from: firsts(got.map((s) => s.sender)), until: Math.max(0, ...got.map((s) => s.until)), story: firsts(told.map((s) => s.sender)), storyUntil: Math.max(0, ...told.map((s) => s.until)) },
+            map: { people: mapped.map((r, i) => ({ name: nameOf(r.user_id), photo: i < 4 ? smallPhotos.get(people.get(r.user_id)?.avatar ?? "") || null : null, place: placeName(r.place), until: Date.parse(r.until) })) },
           }
         : {}),
       // Light unless chosen otherwise (Profile → Appearance).
@@ -249,7 +266,7 @@ export function WidgetsSync() {
       passPlace: camu?.cafeteria?.facility || "Cafeteria",
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- tick: re-work "free now" as time passes
-  }, [profile, tasks, data, target, subjects, slots, camu, today, pass, qrValue, threads, recent, people, groups, friendRows, stats, smallPhotos, photoVersion, tick, campus, sem]);
+  }, [profile, tasks, data, target, subjects, slots, camu, today, pass, qrValue, threads, recent, people, groups, friendRows, stats, smallPhotos, photoVersion, tick, campus, sem, snaps, mapped]);
 
   useEffect(() => {
     if (!summary) return;

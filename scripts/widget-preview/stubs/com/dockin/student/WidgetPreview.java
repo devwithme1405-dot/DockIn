@@ -15,6 +15,11 @@ public class WidgetPreview {
     for (Class<?> k : new Class<?>[] {R.id.class, R.layout.class}) for (java.lang.reflect.Field f : k.getFields()) NAMES.put(f.getInt(null), f.getName());
     JSONObject d = new JSONObject(new String(Files.readAllBytes(Paths.get(a[0])), "UTF-8"));
     android.content.Context c = new android.content.Context() {
+      @Override public android.content.res.AssetManager getAssets() {
+        return new android.content.res.AssetManager() {
+          @Override public InputStream open(String n) throws IOException { return new FileInputStream(new File(a[0]).getParent() + "/" + n.replace("web/", "").replace(".webp", ".png")); }
+        };
+      }
       @Override public android.content.res.Resources getResources() {
         return new android.content.res.Resources() {
           @Override public android.util.DisplayMetrics getDisplayMetrics() { android.util.DisplayMetrics m = new android.util.DisplayMetrics(); m.density = 2.75f; return m; }
@@ -35,6 +40,8 @@ public class WidgetPreview {
         case "tasks": v = CampusWidgets.tasks(c, d, w, h); break;
         case "mess": v = CampusWidgets.mess(c, d, w, h); break;
         case "pass": v = CampusWidgets.messPass(c, d, w, h); break;
+        case "snap": v = CampusWidgets.snap(c, d, w, h); break;
+        case "map": v = CampusWidgets.map(c, d, w, h); break;
         default: v = CampusWidgets.friends(c, d, w, h);
       }
       out.print((i > 1 ? "," : "") + "{\"name\":\"" + p[0] + "\",\"w\":" + w + ",\"h\":" + h + ",\"view\":" + json(v) + "}");

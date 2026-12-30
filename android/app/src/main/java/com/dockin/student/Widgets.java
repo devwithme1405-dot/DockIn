@@ -42,7 +42,8 @@ final class Widgets {
     /** Every kind of widget, so a new summary redraws them all. */
     static final Class<?>[] ALL = {
             AttendanceWidget.class, NextClassWidget.class, TodayWidget.class,
-            TasksWidget.class, MessWidget.class, MessPassWidget.class, FriendsWidget.class
+            TasksWidget.class, MessWidget.class, MessPassWidget.class, FriendsWidget.class,
+            SnapWidget.class, MapWidget.class // only the preview build has these two; elsewhere none is ever on a home screen
     };
 
     static void save(Context c, String json) {

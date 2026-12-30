@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useState, type ReactNode } from "react";
 import type { Pic } from "@/lib/campus/dayoff";
 import { moodAt } from "@/lib/campus/season";
 import { skyAt } from "@/lib/campus/sky";
@@ -8,7 +8,7 @@ import { cx } from "@/components/ui";
 import { useSeason } from "./Season";
 
 /** Sun by day, moon and stars by night: where they stand at this minute, in a 390 wide sky. */
-function Sky({ t, low }: { t: number; low?: boolean }) {
+function Sky({ t }: { t: number }) {
   const s = skyAt(t);
   const night = moodAt(t) === "night";
   if (night) {
@@ -20,7 +20,7 @@ function Sky({ t, low }: { t: number; low?: boolean }) {
             <circle key={i} cx={x} cy={y} r={r} opacity={0.55 + (i % 3) * 0.2} />
           ))}
         </g>
-        <g transform={`translate(${352 - p * 12} ${(low ? 74 : 156) - Math.sin(p * 3.1) * 10})`}>
+        <g transform={`translate(${352 - p * 12} ${150 - Math.sin(p * 3.1) * 10})`}>
           <circle r="17" fill="#fdf3d2" />
           <circle cx="7" cy="-5" r="15" fill={s.top} />
         </g>
@@ -30,7 +30,7 @@ function Sky({ t, low }: { t: number; low?: boolean }) {
   const p = Math.max(0, Math.min(1, (t - 370) / 760));
   return (
     <svg aria-hidden viewBox="0 0 390 190" className="cp-sun">
-      <g transform={`translate(${334 + p * 16} ${(low ? 76 : 158) - Math.sin(p * Math.PI) * 14})`}>
+      <g transform={`translate(${334 + p * 16} ${152 - Math.sin(p * Math.PI) * 14})`}>
         <circle r="34" fill="#fff" opacity=".16" />
         <circle r="26" fill="#fff" opacity=".2" />
         <circle r="18" fill="#fff3c4" />
@@ -40,20 +40,20 @@ function Sky({ t, low }: { t: number; low?: boolean }) {
 }
 
 /**
- * The campus itself, as a picture: our own 3D map seen from the road, in the
- * light of the hour, with snow and strings of lights at New Year. One small
+ * The campus itself, as a picture: Zero Point and A Block from our own 3D map,
+ * in the light of the hour, with snow and strings of lights at New Year. One small
  * file for the minute it is; the sky behind it is the page's.
  */
-export const CampusView = memo(function CampusView({ view, t, low }: { view: "home" | "gate"; t: number; low?: boolean }) {
+export const CampusView = memo(function CampusView({ t }: { t: number }) {
   const season = useSeason();
   const m = moodAt(t);
-  const src = `/cp-${view}-${view === "gate" && m === "dusk" ? "day" : m}${season === "newyear" ? "-snow" : ""}.webp`;
+  const src = `/cp-home-${m}${season === "newyear" ? "-snow" : ""}.webp`;
   const [up, setUp] = useState("");
   return (
     <>
-      <Sky t={t} low={low} />
+      <Sky t={t} />
       {/* eslint-disable-next-line @next/next/no-img-element -- already the right size, and it must come from the copy inside the APK */}
-      <img key={src} src={src} alt="" width={1080} height={567} decoding="async" fetchPriority="high" className={cx("cp-view", up === src && "cp-view-in")} onLoad={() => setUp(src)} ref={(el) => void (el?.complete && el.naturalWidth && up !== src && setUp(src))} />
+      <img key={src} src={src} alt="" width={1080} height={648} decoding="async" fetchPriority="high" className={cx("cp-view", up === src && "cp-view-in")} onLoad={() => setUp(src)} ref={(el) => void (el?.complete && el.naturalWidth && up !== src && setUp(src))} />
     </>
   );
 });
@@ -62,4 +62,16 @@ export const CampusView = memo(function CampusView({ view, t, low }: { view: "ho
 export function Pic3D({ pic, size = 72, className }: { pic: Pic; size?: number; className?: string }) {
   // eslint-disable-next-line @next/next/no-img-element -- see above
   return <img src={`/cp-i-${pic}.webp`} alt="" width={size} height={size} loading="lazy" decoding="async" className={cx("shrink-0 select-none", className)} draggable={false} />;
+}
+
+/** A lecture hall with two screens. What the page has to say is written on them. Full while a class is on, empty otherwise. */
+export function Classroom({ full, left, right }: { full: boolean; left: ReactNode; right: ReactNode }) {
+  return (
+    <div className="cp-hall">
+      {/* eslint-disable-next-line @next/next/no-img-element -- see above */}
+      <img src={`/cp-room-${full ? "full" : "empty"}.webp`} alt="" width={1080} height={783} decoding="async" fetchPriority="high" />
+      <div className="cp-screen cp-screen-l">{left}</div>
+      <div className="cp-screen cp-screen-r">{right}</div>
+    </div>
+  );
 }

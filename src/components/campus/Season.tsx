@@ -63,9 +63,9 @@ function flake(size: number, dark: boolean): HTMLCanvasElement {
 }
 
 /**
- * Snow over the whole app, New Year only. One small canvas at half the frame
- * rate; it notices a slow phone and thins out, and stops when the app is put
- * away or nobody has touched it for a while.
+ * Snow over the whole app, New Year only. It falls at its own pace and pays no
+ * attention to scrolling. One small canvas at half the frame rate; it notices a
+ * slow phone and thins out, and stops when the app is put away.
  */
 export function Snow() {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -91,16 +91,10 @@ export function Snow() {
     });
     const dark = () => document.documentElement.dataset.theme === "dark";
     let [was, art] = [dark(), flake(32, dark())];
-    let [raf, last, touched, wind, scroll, late] = [0, 0, performance.now(), 0, window.scrollY, 0];
+    let [raf, last, late] = [0, 0, 0];
     const step = (t: number) => {
       raf = 0;
       if (document.hidden) return;
-      // Left alone for a minute and a half: the snow has settled, and the battery rests.
-      const idle = t - touched;
-      if (idle > 95_000) {
-        x.clearRect(0, 0, el.width, el.height);
-        return;
-      }
       raf = requestAnimationFrame(step);
       if (t - last < 30) return;
       const gap = t - (last || t - 33);
@@ -114,47 +108,30 @@ export function Snow() {
       const dt = Math.min(0.06, gap / 1000);
       if (dark() !== was) art = flake(32, (was = !was));
       x.clearRect(0, 0, el.width, el.height);
-      x.globalAlpha = Math.min(1, (95_000 - idle) / 5000);
-      wind *= Math.exp(-dt * 3);
       for (let i = 0; i < n; i++) {
         const f = all[i];
         f.a += dt * f.s;
-        f.y += (f.v + wind * (f.r / 5)) * dt;
+        f.y += f.v * dt;
         if (f.y > h + 8) {
           f.y = -8;
           f.x = R() * w;
-        } else if (f.y < -12) f.y = h + 6;
+        }
         const s = f.r * 2 * k;
         x.drawImage(art, (f.x + Math.sin(f.a) * f.d) * k - s / 2, f.y * k - s / 2, s, s);
       }
     };
     const wake = () => {
-      if (!raf && !document.hidden) {
-        last = 0;
-        raf = requestAnimationFrame(step);
-      }
-    };
-    const touch = () => {
-      touched = performance.now();
-      wake();
-    };
-    // Scrolling blows it about, near flakes more than far ones.
-    const onScroll = () => {
-      wind = Math.max(-420, Math.min(420, wind - (window.scrollY - scroll) * 5));
-      scroll = window.scrollY;
-      touch();
+      if (raf || document.hidden) return;
+      last = 0;
+      raf = requestAnimationFrame(step);
     };
     window.addEventListener("resize", size);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("pointerdown", touch, { passive: true });
-    document.addEventListener("visibilitychange", touch);
+    document.addEventListener("visibilitychange", wake);
     wake();
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", size);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("pointerdown", touch);
-      document.removeEventListener("visibilitychange", touch);
+      document.removeEventListener("visibilitychange", wake);
     };
   }, []);
   return <canvas ref={ref} className="sn-sky" aria-hidden />;

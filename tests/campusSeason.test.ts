@@ -52,7 +52,7 @@ describe("why there is no class", () => {
 describe("snaps waiting for me", () => {
   const now = Date.now();
   const snap = (id: string, sender: string, at: number, more = {}) => ({ id, sender, receiver: "me", at, until: now + 1000, opened: false, ...more });
-  const s: SnapState = { ready: new Set(), at: 0, problem: null, list: [snap("b", "x", 2), snap("a", "x", 1), snap("c", "y", 3), snap("d", "x", 0, { opened: true }), snap("e", "x", 0, { until: now - 1 }), snap("f", "me", 0, { receiver: "x" })] };
+  const s: SnapState = { ready: new Set(), at: 0, problem: null, stories: [], streaks: new Map(), sending: [], plus: true, list: [snap("b", "x", 2), snap("a", "x", 1), snap("c", "y", 3), snap("d", "x", 0, { opened: true }), snap("e", "x", 0, { until: now - 1 }), snap("f", "me", 0, { receiver: "x" })] };
   it("leaves out opened, expired and my own, oldest first", () => {
     expect(waiting(s, "me").map((x) => x.id)).toEqual(["a", "b", "c"]);
     expect(waiting(s, "me", "y").map((x) => x.id)).toEqual(["c"]);

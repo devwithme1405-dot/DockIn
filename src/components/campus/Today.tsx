@@ -8,7 +8,6 @@ import { CamuStatus, ConnectCamu } from "@/components/College";
 import { OfflineCard } from "@/components/Offline";
 import { OutpassEntry } from "@/components/v3/OutpassEntry";
 import { WebNotify } from "@/components/WebNotify";
-import { WhatsNew } from "@/components/WhatsNew";
 import { openWebCamu } from "@/components/camu/WebCamu";
 import { Avatar, cx, useToast } from "@/components/ui";
 import { classesOn, cleanName, type AttendanceData, type ViewSession } from "@/lib/college";
@@ -199,10 +198,9 @@ export function CampusToday({
 
   return (
     <div>
-      <WhatsNew />
       <SceneBar path="/" title="Today" right={buttons} sky={t} after={200} />
       <header ref={sky} className="cp-scene cp-hero" style={skyVars(t)}>
-        <CampusView view="home" t={t} />
+        <CampusView t={t} />
         <div className="cp-herotext">
           <div className="flex items-center gap-2">
             <p className="min-w-0 flex-1 truncate text-[16px] font-semibold">{fmtDay(today)}</p>

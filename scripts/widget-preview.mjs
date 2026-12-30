@@ -7,6 +7,7 @@
  *   node scripts/widget-preview.mjs /tmp/dockin-campus/mid-widgets.json 2026-11-17T13:05 out.png [dark]
  */
 import { chromium } from "playwright";
+import sharp from "sharp";
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,7 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const [file, now, out, theme] = process.argv.slice(2);
-const SIZES = (process.env.SIZES ?? "attendance:165x185,next:250x185,pass:165x185,today:340x185,tasks:340x185,mess:340x185,friends:340x185,attendance:165x260,today:340x290,friends:340x250,mess:165x185,next:165x120,today:165x185,attendance:250x95,mess:340x95,tasks:165x120").split(",");
+const SIZES = (process.env.SIZES ?? "snap:165x185,map:165x185,snap:340x185,map:340x185,attendance:340x185,next:340x185,snap:250x95,map:340x95,attendance:165x95,attendance:165x185,next:250x185,pass:165x185,today:340x185,tasks:340x185,mess:340x185,friends:340x185,attendance:165x260,today:340x290,friends:340x250,mess:165x185,next:165x120,today:165x185,attendance:250x95,mess:340x95,tasks:165x120").split(",");
 const here = fileURLToPath(new URL(".", import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), "widgets-"));
 const src = join(dir, "src");
@@ -30,6 +31,9 @@ writeFileSync(join(pkg, "WidgetClock.java"), `package com.dockin.student; class 
 const summary = JSON.parse(readFileSync(file, "utf8"));
 if (theme) summary.theme = theme;
 writeFileSync(join(dir, "summary.json"), JSON.stringify(summary));
+// The pictures the widgets use, as PNG: Java cannot read webp.
+const pub = join(here, "../public");
+for (const f of readdirSync(pub).filter((x) => /^(cp-(i|home|room|crew)|campus-map).*\.webp$/.test(x))) await sharp(join(pub, f)).png().toFile(join(dir, f.replace(".webp", ".png")));
 execFileSync("javac", ["-nowarn", "-encoding", "UTF-8", "-d", join(dir, "out"), "-sourcepath", src, join(pkg, "WidgetPreview.java")], { stdio: ["ignore", "ignore", "pipe"] });
 const views = JSON.parse(execFileSync("java", ["-Djava.awt.headless=true", "-cp", join(dir, "out"), "com.dockin.student.WidgetPreview", join(dir, "summary.json"), ...SIZES], { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] }).toString());
 
@@ -74,7 +78,7 @@ const cut = await page.evaluate(
         if (x.tagName === "FrameLayout") s.position = "relative";
         if (x.tagName === "LinearLayout") {
           const row = a("orientation") === "horizontal";
-          Object.assign(s, { display: "flex", flexDirection: row ? "row" : "column", alignItems: a("gravity")?.startsWith("center") ? "center" : row ? "flex-start" : "stretch" });
+          Object.assign(s, { display: "flex", flexDirection: row ? "row" : "column", justifyContent: a("gravity") === "bottom" ? "flex-end" : "flex-start", alignItems: a("gravity")?.startsWith("center") ? "center" : row ? "flex-start" : "stretch" });
           for (const k of kids) e.append(make(k, row));
         } else for (const k of kids) e.append(make(k, false, true));
         if (x.tagName === "ImageView" && a("src")) shape(a("src"));
@@ -103,7 +107,8 @@ const cut = await page.evaluate(
         else if (op === "show") {
           if (v === 8) e.style.setProperty("display", "none", "important");
           else e.style.display = e.dataset.tag === "LinearLayout" ? "flex" : e.dataset.id === "w_then" ? "flex" : "block";
-        } else if (op === "clear") e.replaceChildren();
+        } else if (op === "pad") e.style.padding = v.split(";")[1];
+        else if (op === "clear") e.replaceChildren();
         else if (op === "add") e.append(build(v).root);
         else if (op === "img") {
           const i = new Image();
@@ -131,6 +136,12 @@ const cut = await page.evaluate(
 );
 await page.waitForTimeout(300);
 await page.screenshot({ path: out, fullPage: true });
+// EACH=dir: every one on its own as well, on nothing, for the phone's widget list.
+if (process.env.EACH) {
+  await page.addStyleTag({ content: "body{background:none!important}" });
+  const all = await page.locator("body > div").all();
+  for (const [i, e] of all.entries()) writeFileSync(join(process.env.EACH, `cwp_${views[i].name}.webp`), await sharp(await e.screenshot({ omitBackground: true })).webp({ quality: 86 }).toBuffer());
+}
 await browser.close();
 rmSync(dir, { recursive: true });
 console.log(cut.length ? cut.join("\n") : "every widget fits");

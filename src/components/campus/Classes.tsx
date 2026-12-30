@@ -5,14 +5,12 @@ import { ChevronLeft, ChevronRight, DoorOpen, UserRound } from "lucide-react";
 import { cx } from "@/components/ui";
 import { fmtTime, toMinutes, weekdayOf, WEEKDAYS_SHORT } from "@/lib/dates";
 import { clock, span } from "@/lib/campus/day";
-import type { Profile } from "@/lib/types";
 import type { DayOff } from "@/lib/campus/dayoff";
 import { ComingUp } from "./ComingUp";
 import { DayOffCard } from "./DayOff";
-import { H_HALL, hallArt, lookFrom, personArt } from "./art";
 import { Seg } from "./bits";
-import { Art, SceneBar, skyVars, useMinute } from "./Scene";
-import { CampusView } from "./View";
+import { SceneBar, useMinute } from "./Scene";
+import { Classroom, Pic3D } from "./View";
 
 export interface ClassRow {
   id: string;
@@ -29,12 +27,10 @@ export interface ClassRow {
 const DOORS = ["#e2603c", "#2f7fc1", "#2c8a63", "#d9415d", "#d08a12"];
 
 /**
- * The day as a corridor: one door a class, the open one is on now, and you are
- * standing at the one that matters. Under it, the same day as a list with its
- * free gaps, so a long break looks like one.
+ * A lecture hall: its two screens say what is on and what comes next. Under it,
+ * the day as a list with its free gaps, so a long break looks like one.
  */
 export function CampusClasses({
-  profile,
   rows,
   date,
   today,
@@ -50,7 +46,6 @@ export function CampusClasses({
   empty,
   unmarked,
 }: {
-  profile: Profile;
   rows: ClassRow[];
   date: string;
   today: string;
@@ -73,70 +68,60 @@ export function CampusClasses({
   const list = useMemo(() => rows.map((r, i) => ({ ...r, a: toMinutes(r.from), b: Math.max(toMinutes(r.from) + 5, toMinutes(r.to || r.from)), door: DOORS[i % DOORS.length] })), [rows]);
   const now = isToday ? list.findIndex((r) => t >= r.a && t < r.b) : -1;
   const next = isToday ? list.findIndex((r) => r.a > t) : date > today ? 0 : -1;
-  const focus = now >= 0 ? now : next >= 0 ? next : Math.max(0, list.length - 1);
-  // Four doors fit; keep the one that matters among them.
-  const first = Math.max(0, Math.min(focus - 1, list.length - 4));
-  const doors = list.slice(first, first + 4);
-  const look = useMemo(() => personArt(lookFrom(profile.look), "stand"), [profile.look]);
-  const light = Math.floor(t / 10) * 10;
-  const key = doors.map((d) => `${d.id}${d.door}`).join() + now + (isToday ? doors.filter((d) => d.b <= t).length : date < today ? "past" : "");
-  const art = useMemo(
-    () =>
-      hallArt(
-        light,
-        doors.map((d, i) => ({ color: d.door, open: first + i === now, past: isToday ? d.b <= t : date < today })),
-        look,
-        doors.length ? focus - first : -1,
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` holds everything the doors depend on
-    [key, light, look, focus, first],
-  );
+  // What the two screens say: this moment on the left, what comes after it on the right.
+  const line = (r: (typeof list)[number]) => [r.room, clock(r.a, true)].filter(Boolean).join(", ");
+  const count = `${list.length} ${list.length === 1 ? "class" : "classes"}`;
+  const then = now >= 0 ? list[now + 1] : next >= 0 ? list[isToday ? next + 1 : 0] : undefined;
   const say = !list.length
-    ? off
-      ? { h: off.title, p: off.kind === "break" ? (off.left === 1 ? "Classes start tomorrow" : `${off.left} days until ${off.line.split(" starts")[0].replace("Semester break. ", "")}`) : off.line }
-      : { h: isToday ? "No classes today" : "No classes", p: dayTitle }
+    ? { over: dayTitle, h: off?.title ?? "No classes", p: off?.kind === "break" ? (off.left === 1 ? "Classes start tomorrow" : `${off.left} days to go`) : off ? "" : "A free day" }
     : now >= 0
-      ? { h: `${span(list[now].b - t)} left`, p: list[now].name }
+      ? { over: list[now].room || "On now", h: `${span(list[now].b - t)} left`, p: list[now].name }
       : next >= 0 && isToday
-        ? { h: `Next in ${span(list[next].a - t)}`, p: list[next].name }
-        : isToday
-          ? { h: "Done for today", p: `${list.length} ${list.length === 1 ? "class" : "classes"}, finished at ${clock(list[list.length - 1].b, true)}` }
-          : { h: `${list.length} ${list.length === 1 ? "class" : "classes"}`, p: `${clock(list[0].a, true)} to ${clock(list[list.length - 1].b, true)}` };
+        ? { over: line(list[next]), h: `Next in ${span(list[next].a - t)}`, p: list[next].name }
+        : { over: dayTitle, h: isToday ? "Done for today" : count, p: isToday ? `${count}, till ${clock(list[list.length - 1].b)}` : `${clock(list[0].a, true)} to ${clock(list[list.length - 1].b, true)}` };
+  const there = list.filter((r) => r.status === "present").length;
+  const seen = list.filter((r) => r.status).length;
 
   return (
     <div>
       <SceneBar path="/timetable" title="Classes" />
-      {!list.length ? (
-        // Nothing to walk to: the campus itself, quiet, in the light of the hour.
-        <header className="cp-scene cp-quiet" style={skyVars(t)}>
-          <CampusView view="gate" t={t} low />
-          <div className="relative z-[2] px-5 pt-[calc(var(--sat)+0.7rem)]">
-            <p className="text-[15px] font-semibold">Classes</p>
-            <h1 className="cp-say mt-0.5 line-clamp-2">{say.h}</h1>
-            <p className="mt-1 line-clamp-1 text-[16px] font-medium">{say.p}</p>
-          </div>
-        </header>
-      ) : (
-      <header className="cp-scene" style={{ background: "var(--sc-hall)", color: "var(--hall-ink)" }}>
-        <div className="cp-hallhead px-5 pt-[calc(var(--sat)+0.7rem)] pb-3">
-          <p className="text-[15px] font-semibold">Classes</p>
-          <h1 className="cp-say line-clamp-1">{say.h}</h1>
-          <p className="mt-1 line-clamp-1 text-[16px] font-medium">{say.p}</p>
-        </div>
-        <div className="relative">
-          <Art html={art} h={H_HALL} fit className="block" />
-          {doors.map((d, i) => (
-            <span
-              key={d.id}
-              className="absolute -translate-x-1/2 truncate rounded-md bg-white px-0.5 text-center text-[clamp(9.5px,3vw,12px)] leading-[18px] tracking-[-0.02em] font-bold text-[#15171c]"
-              style={{ left: `${((55 + i * 90) / 390) * 100}%`, top: `${(66 / H_HALL) * 100}%`, width: "17%" }}
-            >
-              {d.room || clock(d.a)}
-            </span>
-          ))}
-        </div>
+      <header className="cp-scene cp-hallscene">
+        <p className="absolute top-[calc(var(--sat)+0.35rem)] left-5 z-[2] text-[15px] font-bold">Classes</p>
+        <Classroom
+          full={now >= 0}
+          left={
+            <>
+              <small className="truncate">{say.over}</small>
+              <h1 className="line-clamp-2">{say.h}</h1>
+              {say.p && <small className="line-clamp-2">{say.p}</small>}
+            </>
+          }
+          right={
+            off && !list.length ? (
+              <span className="flex items-center gap-2">
+                <Pic3D pic={off.pic} size={52} />
+                <small className="min-w-0">{off.kind === "break" ? off.line.replace("Semester break. ", "") : off.line}</small>
+              </span>
+            ) : then ? (
+              <>
+                <small className="truncate">{line(then)}</small>
+                <b className="line-clamp-2">{then.name}</b>
+              </>
+            ) : seen ? (
+              <>
+                <small>Attended</small>
+                <b>
+                  {there} of {seen}
+                </b>
+              </>
+            ) : list.length ? (
+              <b>{now >= 0 ? "Last class of the day" : "Nothing after this"}</b>
+            ) : (
+              <small>Nothing on MyCamu for this day</small>
+            )
+          }
+        />
       </header>
-      )}
 
       <div className="cp-sheet space-y-5 pb-4">
         <Seg label="Timetable view" value={view} onChange={onView} options={[["week", "Week"], ["calendar", "Calendar and trips"]] as const} className="mx-5" />

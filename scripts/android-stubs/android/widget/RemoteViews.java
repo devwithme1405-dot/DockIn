@@ -10,6 +10,7 @@ public class RemoteViews {
   public void setProgressBar(int id, int max, int progress, boolean indeterminate) {}
   public void setTextViewTextSize(int id, int unit, float size) {}
   public void addView(int id, RemoteViews v) {}
+  public void setViewPadding(int id, int l, int t, int r, int b) {}
   public void removeAllViews(int id) {}
   public void setImageViewResource(int id, int res) {}
 }

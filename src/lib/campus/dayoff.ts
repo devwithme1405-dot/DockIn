@@ -2,7 +2,7 @@ import { addDays, daysBetweenDates as days, fmtDay, WEEKDAYS_SHORT as W, weekday
 import { nextHolidayAfter } from "../academic";
 
 /** The small 3D pictures in public/cp-i-*.webp. */
-export type Pic = "pass" | "todo" | "camera" | "mug" | "party" | "sun" | "flag" | "diya" | "kite" | "holi" | "star";
+export type Pic = "pass" | "todo" | "camera" | "mug" | "party" | "sun" | "flag" | "diya" | "kite" | "holi" | "star" | "ring" | "book" | "thali" | "door" | "map" | "chat" | "bell";
 
 export interface DayOff {
   kind: "break" | "holiday" | "weekend";

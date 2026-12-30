@@ -5,11 +5,9 @@ import Link from "next/link";
 import { ChevronLeft, Pencil, Shirt } from "lucide-react";
 import { Avatar, Sheet, cx } from "@/components/ui";
 import { saveProfile } from "@/lib/repo";
-import type { ViewSession } from "@/lib/college";
 import type { Profile } from "@/lib/types";
 import { H_ROOM, HAIR, HOODIES, SKIN, lookFrom, personArt, roomArt } from "./art";
 import { Art, Bust, SceneBar, useMinute } from "./Scene";
-import { StickerBook } from "./Stickers";
 
 const HAIR_NAME = ["Short", "Curly", "Long", "Bun", "Cap"];
 
@@ -50,7 +48,7 @@ export function RoomHead({ profile, line, since, onPhoto, onEdit }: { profile: P
 }
 
 /** Your little self, everywhere it walks, sits and rides in the app. */
-export function LookCard({ profile, sessions, today, since }: { profile: Profile; sessions: ViewSession[]; today: string; since: string }) {
+export function LookCard({ profile }: { profile: Profile }) {
   const [open, setOpen] = useState(false);
   const cur = { hair: profile.look?.hair ?? 0, skin: profile.look?.skin ?? 1, shirt: profile.look?.shirt ?? 0 };
   const look = lookFrom(cur);
@@ -62,11 +60,10 @@ export function LookCard({ profile, sessions, today, since }: { profile: Profile
         <Bust look={look} size={58} />
         <span className="min-w-0 flex-1">
           <span className="block text-[16.5px] font-bold">Your character</span>
-          <span className="block text-[14px] text-muted">You, on the Classes page</span>
+          <span className="block text-[14px] text-muted">You, on the campus map</span>
         </span>
         <Shirt size={21} className="text-muted" />
       </button>
-      <StickerBook sessions={sessions} today={today} since={since} />
       <Sheet open={open} onClose={() => setOpen(false)} title="Your character">
         <div className="mx-auto grid h-[210px] w-full place-items-end justify-center rounded-[28px] bg-safe-soft pb-4">
           <svg viewBox="-34 -104 68 110" className="h-[180px]" aria-hidden dangerouslySetInnerHTML={{ __html: personArt(look, "wave") }} />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { BarChart3, Bell, Camera, ChevronRight, QrCode, ScanLine, Search, UserPlus, UserRound, Users } from "lucide-react";
+import { BarChart3, Bell, BookImage, Camera, ChevronRight, QrCode, ScanLine, Search, UserPlus, UserRound, Users } from "lucide-react";
 import { Avatar, cx } from "@/components/ui";
 import { toDateStr } from "@/lib/dates";
 import { freeNow } from "@/lib/freeNow";
@@ -10,7 +10,7 @@ import { clock } from "@/lib/campus/day";
 import { isOffline } from "@/lib/net";
 import { dayClosure } from "@/lib/calendar";
 import { termOf } from "@/lib/campus/semester";
-import { snapUi, useSnaps, waiting } from "@/lib/campus/snaps";
+import { snapUi, storiesOf, useSnaps, waiting } from "@/lib/campus/snaps";
 import { useEvents } from "@/lib/hooks";
 import type { Friend } from "@/lib/types";
 import { Face } from "./ChatRow";
@@ -71,9 +71,11 @@ export function PeopleHead({
       : `${friends.length} ${friends.length === 1 ? "friend" : "friends"}`;
 
   const own = me ? waiting(snaps, me, me) : [];
-  const anySnap = friends.some((f) => me && waiting(snaps, me, f.id).length);
-  // Whoever has sent a snap stands first.
-  const people = [...free, ...busy, ...rest].sort((a, b) => (me ? Number(waiting(snaps, me, b.p.f.id).length > 0) - Number(waiting(snaps, me, a.p.f.id).length > 0) : 0));
+  const anySnap = friends.some((f) => (me && waiting(snaps, me, f.id).length) || storiesOf(snaps, f.id).some((s) => !s.seen));
+  const mine = me ? storiesOf(snaps, me) : [];
+  // Whoever has sent a snap stands first, then whoever has a story I have not seen.
+  const news = (id: string) => (me && waiting(snaps, me, id).length ? 3 : 0) || (storiesOf(snaps, id).some((s) => !s.seen) ? 2 : 0);
+  const people = [...free, ...busy, ...rest].sort((a, b) => news(b.p.f.id) - news(a.p.f.id));
 
   const buttons = (
     <>
@@ -112,7 +114,18 @@ export function PeopleHead({
                     <span className={cx("grid size-[60px] place-items-center rounded-full bg-ink text-on-ink", own.length > 0 && "cp-ring")}>
                       <Camera size={25} strokeWidth={2.1} />
                     </span>
-                    <span className="mt-1.5 text-[13.5px] font-bold">{own.length ? "Your snap" : "Snap"}</span>
+                    <span className="mt-1.5 text-[13.5px] font-bold">{own.length ? "Your snap" : snaps.sending.length ? (snaps.sending[0].stuck ? "Waiting" : "Sending") : "Snap"}</span>
+                  </button>
+                </li>
+              )}
+              {me && mine.length > 0 && (
+                <li>
+                  <button type="button" onClick={() => snapUi({ kind: "story", of: me })} className="flex w-[84px] flex-col items-center rounded-2xl py-1.5 active:bg-surface-2" aria-label="Your story">
+                    <span className="cp-ring-seen grid size-[60px] place-items-center rounded-full bg-[#0f4d49] text-white">
+                      <BookImage size={25} strokeWidth={2.1} />
+                    </span>
+                    <span className="mt-1.5 text-[13.5px] font-bold">Your story</span>
+                    {(day || anySnap) && <span className="text-[12px] text-muted">{mine.reduce((m, s) => Math.max(m, s.views), 0)} saw it</span>}
                   </button>
                 </li>
               )}
@@ -120,22 +133,24 @@ export function PeopleHead({
                 const n = unread(r.p.f.id);
                 const on = r.current;
                 const snap = me ? waiting(snaps, me, r.p.f.id) : [];
-                const note = snap.length ? "New snap" : !r.slots || !day ? "" : on ? `till ${clock(on.b)}` : r.next ? `free till ${clock(r.next.a)}` : "free";
+                const story = storiesOf(snaps, r.p.f.id);
+                const unseen = story.some((s) => !s.seen);
+                const note = snap.length ? "New snap" : unseen ? "New story" : !r.slots || !day ? "" : on ? `till ${clock(on.b)}` : r.next ? `free till ${clock(r.next.a)}` : "free";
                 return (
                   <li key={r.p.f.id}>
                     <button
                       type="button"
-                      onClick={() => (snap.length ? snapUi({ kind: "view", ids: snap.map((s) => s.id) }) : onChat(r.p.f.id))}
+                      onClick={() => (snap.length ? snapUi({ kind: "view", ids: snap.map((s) => s.id) }) : story.length ? snapUi({ kind: "story", of: r.p.f.id }) : onChat(r.p.f.id))}
                       className="flex w-[84px] flex-col items-center rounded-2xl py-1.5 active:bg-surface-2"
-                      aria-label={`${r.p.f.name}${snap.length ? ", new snap. Open it" : `${note ? (on ? `, in ${on.name} ${note}` : `, ${note}`) : ""}${n ? `, ${n} unread` : ""}. Open chat`}`}
+                      aria-label={`${r.p.f.name}${snap.length ? ", new snap. Open it" : story.length ? ", story. Watch it" : `${note ? (on ? `, in ${on.name} ${note}` : `, ${note}`) : ""}${n ? `, ${n} unread` : ""}. Open chat`}`}
                     >
                       <span className="relative">
-                        <Face name={r.p.f.name} avatar={r.p.f.avatar} size={60} snap={snap.length > 0} />
-                        {day && r.slots && !snap.length && <span className={cx("absolute right-0 bottom-0 size-4 rounded-full border-[3px] border-bg", on ? "bg-[#e39a16]" : "bg-safe")} aria-hidden />}
+                        <Face name={r.p.f.name} avatar={r.p.f.avatar} size={60} snap={snap.length > 0} story={unseen ? "new" : story.length ? "seen" : undefined} />
+                        {day && r.slots && !snap.length && !story.length && <span className={cx("absolute right-0 bottom-0 size-4 rounded-full border-[3px] border-bg", on ? "bg-[#e39a16]" : "bg-safe")} aria-hidden />}
                         {n > 0 && <span className="cp-badge !-top-1 !-right-1.5">{n > 9 ? "9+" : n}</span>}
                       </span>
                       <span className="mt-1.5 w-full truncate px-1 text-center text-[13.5px] font-semibold">{r.p.f.name.split(" ")[0]}</span>
-                      {(day || anySnap) && <span className={cx("w-full truncate text-center text-[12px]", snap.length ? "font-bold text-accent" : on || !note ? "text-muted" : "text-safe")}>{note || "\u00a0"}</span>}
+                      {(day || anySnap) && <span className={cx("w-full truncate text-center text-[12px]", snap.length || unseen ? "font-bold text-accent" : on || !note ? "text-muted" : "text-safe")}>{note || "\u00a0"}</span>}
                     </button>
                   </li>
                 );

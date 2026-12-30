@@ -8,4 +8,8 @@
     <color name="colorPrimary">#0F5F57</color>
     <color name="colorPrimaryDark">#0F5F57</color>
     <color name="colorAccent">#0F5F57</color>
+    <string name="widget_snap">Snaps</string>
+    <string name="widget_snap_about">New snaps and stories, and the camera in one tap.</string>
+    <string name="widget_map">Campus map</string>
+    <string name="widget_map_about">Which friends are on campus, and the map.</string>
 </resources>
