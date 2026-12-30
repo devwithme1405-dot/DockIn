@@ -70,7 +70,7 @@ import { UpdatesSheet } from "@/components/UpdatesSheet";
 import { usePreview } from "@/lib/v3/flags";
 import { openOutpass } from "@/lib/v3/ui";
 import { LATEST, RELEASES } from "@/lib/changelog";
-import { setCampus, useCampus, useOnPreviewBuild } from "@/lib/campus/flag";
+import { useCampus } from "@/lib/campus/flag";
 import { seasonOf } from "@/lib/campus/season";
 import { Mark } from "@/components/campus/Mark";
 import { setSeasonOn, useSeasonOn } from "@/components/campus/Season";
@@ -132,7 +132,6 @@ export default function ProfilePage() {
   const preview = usePreview();
   const campus = useCampus();
   const seasonOn = useSeasonOn();
-  const testBuild = useOnPreviewBuild();
   const { data: marks } = useAttendanceData(profile?.target ?? 75);
 
   const [sheet, setSheet] = useState<SheetName>(null);
@@ -505,15 +504,6 @@ export default function ProfilePage() {
       </div>
 
       <Sheet open={sheet === "appearance"} onClose={close} title="Appearance">
-        {testBuild && (
-          <label className="mb-5 flex items-center gap-3 rounded-2xl bg-surface-2 px-4 py-3">
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-bold">New look (test)</span>
-              <span className="block text-[13px] text-muted">Changes only this phone. Switch it off any time.</span>
-            </span>
-            <input type="checkbox" role="switch" checked={campus} onChange={(e) => setCampus(e.target.checked)} className="size-6 accent-[var(--safe)]" aria-label="New look" />
-          </label>
-        )}
         {campus && seasonOf(toDateStr()) === "newyear" && (
           <label className="mb-5 flex items-center gap-3 rounded-2xl bg-surface-2 px-4 py-3">
             <span className="min-w-0 flex-1">

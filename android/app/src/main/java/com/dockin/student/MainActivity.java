@@ -55,7 +55,7 @@ public class MainActivity extends BridgeActivity {
     /** The page shown when a screen can't load; it retries every few seconds. */
     static String retryPage(String url) {
         String safe = url.replace("\\", "").replace("\"", "").replace("'", "").replace("<", "");
-        return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
+        String page = "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"
                 + "<style>html,body{margin:0;height:100%;background:#f6ecd9;color:#3b2414;font:16px/1.4 system-ui,Roboto,sans-serif}"
                 + "main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;box-sizing:border-box}"
                 + ".cap{width:84px;height:84px;border-radius:24px;background:linear-gradient(160deg,#c06a2b,#864220);display:grid;place-items:center;font-size:40px}"
@@ -65,6 +65,10 @@ public class MainActivity extends BridgeActivity {
                 + "<button onclick=\"location.replace('" + safe + "')\">Try again</button></main>"
                 + "<script>function t(){fetch('/',{cache:'no-store'}).then(function(r){if(r.ok)location.replace('" + safe + "')}).catch(function(){})}"
                 + "addEventListener('online',t);setInterval(t,4000)</script></body></html>";
+        // The new look's colours, and its letter in place of the cap.
+        return !Look.NEW ? page : page.replace("#f6ecd9", "#ffffff").replace("#3b2414", "#15171c").replace("#7a5a43", "#5d636b")
+                .replace("linear-gradient(160deg,#c06a2b,#864220)", "linear-gradient(135deg,#17998b,#0a4f49);color:#fff3df;font-weight:800")
+                .replace("#864220", "#15171c").replace("\uD83C\uDF93", "D");
     }
 
     @Override

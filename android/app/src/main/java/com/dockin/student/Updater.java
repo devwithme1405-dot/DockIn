@@ -706,7 +706,7 @@ final class Updater {
         ensureChannel(c);
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_dockin)
-                .setColor(0xFF7C3D1B)
+                .setColor(Look.note(0xFF7C3D1B))
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(text))

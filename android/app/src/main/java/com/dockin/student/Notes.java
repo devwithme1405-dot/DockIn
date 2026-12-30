@@ -80,7 +80,7 @@ final class Notes {
 
             NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL)
                     .setSmallIcon(R.drawable.ic_stat_dockin)
-                    .setColor(0xFF7C3D1B)
+                    .setColor(Look.note(0xFF7C3D1B))
                     .setContentTitle(title)
                     .setContentText(val(d.get("body"), ""))
                     .setStyle(style)

@@ -7,6 +7,7 @@
 <style>
   :root { --bg:#f2e4cb; --text:#3a2314; --muted:#86684d; --accent:#7c3d1b; }
   @media (prefers-color-scheme: dark) { :root { --bg:#0e0f11; --text:#f0f1f3; --muted:#9096a0; --accent:#5b92ff; } }
+  :root.new { --bg:#ffffff; --text:#15171c; --muted:#5d636b; --accent:#0f5f57; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
     font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -18,6 +19,7 @@
   button { margin-top:10px; height:46px; padding:0 22px; border:0; border-radius:999px; background:var(--accent);
     color:#fff; font:inherit; font-weight:600; }
 </style>
+<script>try{if(localStorage.getItem('dockin-channel')==='preview')document.documentElement.className='new'}catch(e){}</script>
 </head>
 <body>
 <main>

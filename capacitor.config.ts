@@ -24,7 +24,8 @@ const config: CapacitorConfig = {
   android: {
     // What shows in the instant between Android's animated splash and the
     // site's first paint: the same leather, so the opening reads as one motion.
-    backgroundColor: "#864220",
+    // The preview build has the new look: its splash is teal.
+    backgroundColor: process.env.DOCKIN_CHANNEL === "preview" ? "#0F5F57" : "#864220",
   },
   plugins: {
     // Show pushes even while DockIn is open (Android hides them otherwise).

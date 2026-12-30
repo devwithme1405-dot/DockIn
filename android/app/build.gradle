@@ -62,6 +62,8 @@ android {
         sourceSets {
             release {
                 manifest.srcFile 'src/preview/AndroidManifest.xml'
+                // The new look's icon and opening; anything not here comes from main as before.
+                res.srcDirs = ['src/preview/res']
             }
         }
     }

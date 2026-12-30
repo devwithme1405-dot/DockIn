@@ -1,6 +1,6 @@
 /* ===========================================================================
    Campus: the test look. Every rule is under html[data-ui="campus"], which is
-   set only on a preview build that switched it on (lib/campus/flag.ts), or is a cp-* class that
+   set only on the preview build (lib/campus/flag.ts), or is a cp-* class that
    only campus components use. The everyday app is not touched by this file.
 
    Made for budget phones: flat colour and SVG, no blur, no textures, nothing

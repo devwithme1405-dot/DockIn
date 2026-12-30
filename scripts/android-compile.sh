@@ -24,6 +24,12 @@ if [ "$code" -ne 0 ]; then
   exit 1
 fi
 
+# The preview build's own icon and opening live in src/preview/res: the build must be told to use them.
+if [ -d "$here/../android/app/src/preview/res" ] && ! grep -qE "^ *res\.srcDirs = \['src/preview/res'\]" "$here/../android/app/build.gradle"; then
+  echo "android: build.gradle never packs src/preview/res" >&2
+  exit 1
+fi
+
 # Every string and drawable the Java refers to must actually exist in res/. The
 # stub R would otherwise happily typecheck a name nobody ever defined.
 res="$here/../android/app/src/main/res"

@@ -126,7 +126,7 @@ let ok = 0;
 // The map is WebGL: this machine draws it in software.
 const browser = await chromium.launch({ ...(EXE ? { executablePath: EXE } : {}), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 
-async function open({ scene, width, theme, ui = "campus", channel = "preview", fresh = false, noMap = false, noSnaps = false }) {
+async function open({ scene, width, theme, channel = "preview", fresh = false, noMap = false, noSnaps = false }) {
   const sc = SCENES[scene];
   const today = sc.at.slice(0, 10);
   const hm = sc.at.slice(11, 16);
@@ -222,12 +222,11 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
   });
   const camu = sc.bare ? { connected: false } : { ...college(sc.start, { d: sc.until ?? today }, sc.posted, sc.until ? "23:59" : hm), syncedAt: now, historyAt: now };
   await page.addInitScript(
-    ({ camu, ref, session, ui, channel, fresh, passes }) => {
+    ({ camu, ref, session, channel, fresh, passes }) => {
       if (!fresh) {
         localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session));
         localStorage.setItem("dockin-setup-v1", "1");
       }
-      if (ui && !localStorage.getItem("dockin-ui")) localStorage.setItem("dockin-ui", ui);
       const calls = [];
       window.__calls = calls;
       const state = { camu, lms: { connected: false } };
@@ -257,13 +256,14 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
         nativeCallback: () => "1",
       };
     },
-    { camu, ref: REF, session, ui, channel, fresh, passes: sc.bare ? [] : gatePasses(today, scene === "mid") },
+    { camu, ref: REF, session, channel, fresh, passes: sc.bare ? [] : gatePasses(today, scene === "mid") },
   );
   await page.goto(`${BASE}/onboarding`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1200);
   if (fresh) {
+    if (process.env.PACKED && (await page.evaluate(() => document.documentElement.dataset.ui)) !== "campus") problems.push("a fresh install did not start in the new look");
     // The phone says "preview" once and it is remembered: the next open paints the new look.
-    await page.reload({ waitUntil: "domcontentloaded" });
+    if (!process.env.PACKED) await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForTimeout(1200);
     page.setDefaultTimeout(5000);
     return { ctx, page, sent };
@@ -869,14 +869,13 @@ for (const theme of THEMES)
 // a preview phone keeps the everyday look until its owner turns the new one on.
 if (!ONLY) {
   const look = (page) => page.evaluate(() => document.documentElement.dataset.ui ?? "");
-  const s = await open({ scene: "mid", width: 390, theme: "light", ui: "campus", channel: "stable" });
+  const s = await open({ scene: "mid", width: 390, theme: "light", channel: "stable" });
   await step("everyday build keeps the everyday look", async () => {
     if ((await look(s.page)) || (await s.page.locator(".cp-dock").count())) throw new Error("campus is on");
     if (/"ui":/.test(await s.page.evaluate(() => window.__widgets ?? ""))) throw new Error("the widgets were told to change");
     await s.page.getByRole("link", { name: "Cafeteria" }).first().waitFor({ timeout: 3000 });
     await go(s.page, "/settings");
     await s.page.getByRole("button", { name: /^Appearance/ }).filter({ visible: true }).click();
-    if (await s.page.getByRole("switch", { name: "New look" }).count()) throw new Error("the switch is there");
     // The campus map is part of the new look: not on Today, not on Friends, not even by its address.
     await go(s.page, "/circle?map=1");
     await s.page.waitForTimeout(800);
@@ -904,22 +903,13 @@ if (!ONLY) {
     if (await n.page.getByRole("button", { name: /snap/i }).filter({ visible: true }).count()) throw new Error("offers a snap");
   }, n.page);
   await n.ctx.close();
-  const p = await open({ scene: "mid", width: 390, theme: "light", ui: "" });
-  await step("preview build: off until switched on, stays on, and goes back", async () => {
-    if (await look(p.page)) throw new Error("on without asking");
+  const p = await open({ scene: "mid", width: 390, theme: "light" });
+  await step("preview build: always the new look, and no switch for it", async () => {
+    if ((await look(p.page)) !== "campus") throw new Error("not on");
     await go(p.page, "/settings");
     await p.page.getByRole("button", { name: /^Appearance/ }).filter({ visible: true }).click();
-    await p.page.waitForTimeout(400);
-    await p.page.screenshot({ path: `${SHOTS}/switch.png` });
-    await p.page.getByRole("switch", { name: "New look" }).click();
-    await p.page.waitForTimeout(500);
-    if ((await look(p.page)) !== "campus") throw new Error("did not switch on");
-    await p.page.reload();
-    await p.page.locator(".cp-dock").waitFor();
-    await p.page.getByRole("button", { name: /^Appearance/ }).filter({ visible: true }).click();
-    await p.page.getByRole("switch", { name: "New look" }).click();
-    await p.page.waitForTimeout(500);
-    if ((await look(p.page)) || (await p.page.locator(".cp-dock").count())) throw new Error("did not switch off");
+    await p.page.getByText("Text size").filter({ visible: true }).waitFor();
+    if (await p.page.getByText(/New look/).filter({ visible: true }).count()) throw new Error("the switch is still there");
   }, p.page);
   await p.ctx.close();
 }
