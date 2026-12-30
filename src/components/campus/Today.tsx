@@ -15,6 +15,7 @@ import { classesOn, cleanName, type AttendanceData, type ViewSession } from "@/l
 import { clock, joinLabs, moment, type DayClassInfo, type Go } from "@/lib/campus/day";
 import { outlook, outlookLine } from "@/lib/campus/semester";
 import { addDays, fmtDay, fmtTime, toMinutes } from "@/lib/dates";
+import { FRIENDS } from "@/lib/features";
 import { freeNow } from "@/lib/freeNow";
 import { useFriendStats } from "@/lib/friendStats";
 import { useFriends } from "@/lib/hooks";
@@ -28,6 +29,7 @@ import type { CamuState } from "@/lib/native";
 import type { Profile, Subject, Task } from "@/lib/types";
 import { H2, pctText } from "./bits";
 import { WeekBars } from "./Day";
+import { MapShort } from "./MapCard";
 import { PassSheet, usePassSvg } from "./MessPass";
 import { H_SKYLINE, skylineArt } from "./art";
 import { Art, SceneBar, skyVars, useMinute } from "./Scene";
@@ -241,6 +243,7 @@ export function CampusToday({
               </span>
             </button>
           )}
+          {FRIENDS && <MapShort />}
         </div>
 
         {(list.length > 0 || camu || hasSlots) && (

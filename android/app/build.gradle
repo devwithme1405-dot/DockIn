@@ -57,6 +57,15 @@ android {
         }
     }
 
+    // Only the preview APK may ask for location (the campus map).
+    if (channel == "preview") {
+        sourceSets {
+            release {
+                manifest.srcFile 'src/preview/AndroidManifest.xml'
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false

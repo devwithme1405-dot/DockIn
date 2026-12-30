@@ -121,9 +121,10 @@ const PEOPLE = ["Yash Rajput", "Riya Sharma", "Kabir Singh", "Ananya Gupta", "De
 
 const problems = [];
 let ok = 0;
-const browser = await chromium.launch(EXE ? { executablePath: EXE } : {});
+// The map is WebGL: this machine draws it in software.
+const browser = await chromium.launch({ ...(EXE ? { executablePath: EXE } : {}), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 
-async function open({ scene, width, theme, ui = "campus", channel = "preview", fresh = false }) {
+async function open({ scene, width, theme, ui = "campus", channel = "preview", fresh = false, noMap = false }) {
   const sc = SCENES[scene];
   const today = sc.at.slice(0, 10);
   const hm = sc.at.slice(11, 16);
@@ -134,6 +135,11 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
   const session = { access_token: "fake", refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(now / 1000) + 360000, user: { id: ME, aud: "authenticated", role: "authenticated", email: "x@dockin.app", app_metadata: {}, user_metadata: {}, created_at: sc.at } };
   const day = (classes) => ({ v: 1, at: now, target: 75, week: { [today]: classes } });
   const sent = [];
+  // On the map: two in the mess, one live, one in a hostel, one with nothing right now, one known only from class.
+  const row = (i, place, x = null, y = null, more = {}) => ({ user_id: PEOPLE[i].id, place, x, y, since: new Date(now - (i + 1) * 6 * 60_000).toISOString(), until: new Date(now + 3600_000).toISOString(), classes: true, look: null, ...more });
+  const onMap = sc.bare ? [] : [row(0, "mess", null, null, { look: "0-1-2" }), row(1, "mess", null, null, { look: "2-0-3" }), row(2, "football", 560, 490, { since: new Date(now - 20_000).toISOString(), look: "4-2-1" }), row(3, "hostel"), row(4, null)];
+  let myPlace = null;
+  const places = [];
   const friendStats = PEOPLE.slice(0, 6).map((p, i) => ({
     user_id: p.id,
     updated_at: sc.at,
@@ -151,6 +157,14 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
       const b = JSON.parse(route.request().postData() || "{}");
       sent.push(b);
       return json([{ author: ME, created_at: new Date().toISOString(), deleted_at: null, data: null, reply_to: null, ...b }], 201);
+    }
+    if (u.pathname.endsWith("/rpc/campus_people")) return !noMap ? json([...onMap, ...(myPlace ? [myPlace] : [])]) : json({ code: "PGRST202", message: "none" }, 404);
+    if (u.pathname.endsWith("/campus_places")) {
+      const verb = route.request().method();
+      if (verb === "POST") myPlace = { user_id: ME, ...[JSON.parse(route.request().postData() || "{}")].flat()[0] };
+      if (verb === "DELETE") myPlace = null;
+      places.push([verb, myPlace]);
+      return json([], verb === "POST" ? 201 : 200);
     }
     if (u.pathname.endsWith("/identities")) {
       const row = { user_id: ME, enrollment: "S25CSEU0155", verified_at: sc.at };
@@ -251,7 +265,7 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
   }
   await page.waitForTimeout(300);
   page.setDefaultTimeout(5000);
-  return { ctx, page, sent };
+  return { ctx, page, sent, places };
 }
 
 async function step(name, fn, page) {
@@ -305,7 +319,7 @@ for (const theme of THEMES)
   for (const width of WIDTHS)
     for (const scene of Object.keys(SCENES)) {
       if (ONLY && !ONLY.includes(scene)) continue;
-      const { ctx, page } = await open({ scene, width, theme });
+      const { ctx, page, places } = await open({ scene, width, theme });
       const tag = `${scene}-${theme}-${width}`;
       for (const [name, path] of Object.entries(PAGES)) {
         await step(`${tag} ${name}`, async () => {
@@ -331,10 +345,148 @@ for (const theme of THEMES)
         if (d.ui !== "campus") throw new Error("the summary does not say campus");
         if (SCENES[scene].until && !(d.att.pct === 0 && d.att.sem === "Sem 4")) throw new Error(`attendance widget is not at zero: ${d.att.sem} ${d.att.pct}`);
       }, page);
-      if (process.env.FLOWS !== "0" && !SCENES[scene].bare) await flows(page, tag, scene);
+      if (process.env.FLOWS !== "0" && !SCENES[scene].bare) {
+        await flows(page, tag, scene);
+        await campusMap(page, tag, places);
+        await liveMap(page, tag, places);
+      }
       await ctx.close();
       console.log(`done ${tag}`);
     }
+
+/** Live location: only a point on DockIn's own drawing, only on campus, and it stops with the map. */
+async function liveMap(page, tag, places) {
+  const map = page.getByRole("dialog", { name: "Campus map" });
+  const ctx = page.context();
+  await step(`${tag} map: live location on campus, outside it, and off`, async () => {
+    await ctx.grantPermissions(["geolocation"]);
+    await ctx.setGeolocation({ latitude: 28.45109, longitude: 77.58395, accuracy: 9 });
+    await go(page, "/circle");
+    await page.evaluate(() => [...document.querySelectorAll(".cm-card")].find((e) => e.offsetParent).click());
+    await map.getByRole("button", { name: "Turn on" }).click();
+    await map.getByRole("button", { name: "Hide me" }).waitFor();
+    await map.getByRole("switch", { name: /Live location/ }).click();
+    await map.getByText("Friends see you: Zero Point").waitFor();
+    const last = places.at(-1)[1];
+    if (last.place !== "zero" || Math.abs(last.x - 421) > 2 || Math.abs(last.y - 162) > 2) throw new Error(`shared ${JSON.stringify(last)}`);
+    if (/28\.4|77\.5/.test(JSON.stringify(places))) throw new Error("real coordinates left the phone");
+    await page.locator(".cm-face.live.me").waitFor({ state: "attached" });
+    await page.screenshot({ path: `${SHOTS}/${tag}-map-live.png` });
+    const n = places.length;
+    await ctx.setGeolocation({ latitude: 28.6139, longitude: 77.209, accuracy: 9 });
+    await page.getByText(/outside the campus/).first().waitFor({ timeout: 15000 });
+    if (places.length !== n) throw new Error("something was shared from outside");
+    const sw = map.getByRole("switch", { name: /Live location/ });
+    if ((await sw.getAttribute("aria-checked")) !== "true") throw new Error("a lost signal switched it off");
+    await sw.click();
+    await page.waitForTimeout(400);
+    if (places.at(-1)[1].x !== null) throw new Error("switched off, but the point stayed");
+    await map.getByRole("button", { name: "Hide me" }).click();
+    await map.getByText("You are hidden").waitFor();
+    if (places.at(-1)[0] !== "DELETE") throw new Error("hiding did not delete the row");
+    await page.goBack();
+    await map.waitFor({ state: "detached" });
+  }, page);
+}
+
+/** The campus map: opens at once, shows who chose to be seen, and shares nothing until asked. */
+async function campusMap(page, tag, places) {
+  const map = page.getByRole("dialog", { name: "Campus map" });
+  await step(`${tag} map: opening it never holds up a phone six times slower than this machine`, async () => {
+    await go(page, "/circle");
+    await page.waitForTimeout(500);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    await page.evaluate(() => {
+      window.__long = [];
+      new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(Math.round(e.duration)))).observe({ type: "longtask" });
+      window.__t0 = performance.now();
+    });
+    await page.evaluate(() => [...document.querySelectorAll(".cm-card")].find((e) => e.offsetParent).click());
+    await map.waitFor();
+    const seen = await page.evaluate(() => Math.round(performance.now() - window.__t0));
+    await map.getByText("Opening the campus").waitFor({ state: "detached", timeout: 30000 });
+    const { t, long } = await page.evaluate(() => ({ t: Math.round(performance.now() - window.__t0), long: window.__long }));
+    await page.waitForTimeout(1500);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    console.log(`     map at 6x slower: screen in ${seen} ms, campus drawn in ${t} ms, long tasks ${long.sort((a, b) => b - a).slice(0, 6).join(", ")}`);
+    await page.goBack();
+    await map.waitFor({ state: "detached" });
+  }, page);
+  await step(`${tag} map: opens from Friends with the friends who share`, async () => {
+    await go(page, "/circle");
+    await page.getByRole("button", { name: /^Campus map/ }).filter({ visible: true }).click();
+    await map.waitFor();
+    await map.getByText("4 friends on campus").waitFor();
+    await map.getByText(/You are hidden/).waitFor();
+    await map.getByText("Opening the campus").waitFor({ state: "detached", timeout: 15000 });
+    await page.locator(".cm-face.on").first().waitFor();
+    await page.waitForTimeout(3500);
+    await page.screenshot({ path: `${SHOTS}/${tag}-map.png` });
+    if (places.length) throw new Error("something was shared before it was switched on");
+    if (await page.locator(".cm-face").count() !== 2) throw new Error(`${await page.locator(".cm-face").count()} groups of faces on the map, expected the mess and the live one`);
+    const over = await wide(page);
+    if (over) throw new Error(`scrolls sideways by ${over}`);
+  }, page);
+  await step(`${tag} map: the finger moves the ground, not the page`, async () => {
+    const mid = async () => page.evaluate(() => document.querySelector(".cm-face.live").style.transform);
+    const was = await mid();
+    const box = await page.locator(".cm-world").boundingBox();
+    await page.mouse.move(box.width / 2, 300);
+    await page.mouse.down();
+    for (let i = 1; i <= 8; i++) await page.mouse.move(box.width / 2 - i * 9, 300);
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+    if ((await mid()) === was) throw new Error("dragging did not move the map");
+  }, page);
+  await step(`${tag} map: a place, who is there, and I'm here`, async () => {
+    await map.getByLabel("Search the campus", { exact: true }).fill("mess");
+    await map.locator(".cm-hits").getByRole("button", { name: "Mess", exact: true }).click();
+    await map.getByText("2 people you know here").waitFor();
+    await map.getByRole("button", { name: "I'm here, show my friends" }).click();
+    await map.getByText("3 people you know here").waitFor();
+    await page.waitForTimeout(1800);
+    await page.screenshot({ path: `${SHOTS}/${tag}-map-place.png` });
+    const last = places.at(-1)[1];
+    if (last.place !== "mess" || last.x !== null) throw new Error(`shared ${JSON.stringify(last)}`);
+  }, page);
+  await step(`${tag} map: a hostel is only ever "hostel", and a site takes nobody`, async () => {
+    await map.getByLabel("Search the campus", { exact: true }).fill("D4");
+    await map.locator(".cm-hits").getByRole("button", { name: "D4", exact: true }).click();
+    await map.getByRole("button", { name: "I'm here", exact: true }).click();
+    await map.getByText("You are here").waitFor();
+    const last = places.at(-1)[1];
+    if (last.place !== "hostel" || JSON.stringify(last).includes("d4")) throw new Error(`shared ${JSON.stringify(last)}`);
+    await map.getByLabel("Search the campus", { exact: true }).fill("O block");
+    await map.locator(".cm-hits").getByRole("button", { name: "O Block", exact: true }).click();
+    await map.getByText(/Under construction/).waitFor();
+    if (await map.getByRole("button", { name: /I'm here/ }).count()) throw new Error("a building site offers I'm here");
+  }, page);
+  await step(`${tag} map: hide me deletes it, Back closes it, a friend's chat opens`, async () => {
+    await map.getByRole("button", { name: "Close", exact: true }).click();
+    await map.getByText("Friends see you: In hostel").waitFor();
+    await page.screenshot({ path: `${SHOTS}/${tag}-map-on.png` });
+    await map.getByRole("button", { name: "Hide me" }).click();
+    await map.getByText(/You are hidden/).waitFor();
+    if (places.at(-1)[0] !== "DELETE") throw new Error("hiding did not delete the row");
+    await page.goBack();
+    await map.waitFor({ state: "detached" });
+    for (let i = 0; i < 3; i++) {
+      await go(page, "/");
+      await go(page, "/circle?map=1");
+      await map.waitFor();
+      if (i < 2) await page.goBack();
+      if (i < 2) await map.waitFor({ state: "detached" });
+    }
+    await map.getByLabel("Search the campus", { exact: true }).fill("mess");
+    await map.locator(".cm-hits").getByRole("button", { name: "Mess", exact: true }).click();
+    await map.getByRole("button", { name: "Message Yash Rajput" }).click();
+    await page.locator(".chat-root").waitFor();
+    await map.waitFor({ state: "detached" });
+    await page.goBack();
+    await page.waitForTimeout(500);
+  }, page);
+}
 
 async function flows(page, tag, scene) {
   const vis = (role, name, exact = false) => page.getByRole(role, { name, exact }).filter({ visible: true }).first();
@@ -600,8 +752,26 @@ if (!ONLY) {
     await go(s.page, "/settings");
     await s.page.getByRole("button", { name: /^Appearance/ }).filter({ visible: true }).click();
     if (await s.page.getByRole("switch", { name: "New look" }).count()) throw new Error("the switch is there");
+    // The campus map is part of the new look: not on Today, not on Friends, not even by its address.
+    await go(s.page, "/circle?map=1");
+    await s.page.waitForTimeout(800);
+    if (await s.page.locator(".cm-card, .cm-root").count()) throw new Error("the campus map is there");
+    if (s.places.length) throw new Error("a place was shared");
   }, s.page);
   await s.ctx.close();
+  // Before the database part is in place: the map itself works and offers nothing that would fail.
+  const n = await open({ scene: "mid", width: 390, theme: "light", noMap: true });
+  await step("map without its database part", async () => {
+    await go(n.page, "/circle?map=1");
+    const map = n.page.getByRole("dialog", { name: "Campus map" });
+    await map.getByText("Sharing starts soon").waitFor();
+    await map.getByText("Opening the campus").waitFor({ state: "detached", timeout: 15000 });
+    if (await map.getByRole("button", { name: "Turn on" }).count()) throw new Error("offers to share");
+    await map.getByLabel("Search the campus", { exact: true }).fill("library");
+    await map.locator(".cm-hits").getByRole("button", { name: "Library", exact: true }).click();
+    await map.getByText("None of your friends are here right now").waitFor();
+  }, n.page);
+  await n.ctx.close();
   const p = await open({ scene: "mid", width: 390, theme: "light", ui: "" });
   await step("preview build: off until switched on, stays on, and goes back", async () => {
     if (await look(p.page)) throw new Error("on without asking");

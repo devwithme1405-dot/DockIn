@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { pushPastLayer } from "@/lib/backClose";
@@ -62,6 +63,7 @@ import { useAuth } from "@/lib/auth";
 import { isCloudConfigured } from "@/lib/supabase";
 import { isCampus, useCampus } from "@/lib/campus/flag";
 import { PeopleActions, PeopleHead } from "@/components/campus/People";
+import { MapCard } from "@/components/campus/MapCard";
 import { toDateStr } from "@/lib/dates";
 import { dueLabel } from "@/lib/tasks";
 import type { Friend, Reaction, Share, ShareState } from "@/lib/types";
@@ -95,6 +97,9 @@ const ATTENDANCE_WORD = {
   none: "Not tracking yet",
 } as const;
 
+
+// Only the new look has it, so nobody else downloads it.
+const CampusMap = dynamic(() => import("@/components/campus/CampusMap").then((m) => m.CampusMap), { ssr: false });
 
 type Tab = "chats" | "friends" | "groups" | "work";
 const TABS = [
@@ -156,6 +161,9 @@ function Circle() {
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  // From Today: /circle?map=1 opens the campus map.
+  const wantsMap = campus && params.get("map") === "1";
   const [bell, setBell] = useState(false);
   // Past the title: the slim bar with title and buttons slides in.
   const scrolledFar = useScrolled(70);
@@ -209,6 +217,12 @@ function Circle() {
     // Drop the code from the address bar so a reload does not re-open the sheet.
     if (incoming || joining) window.history.replaceState({ dockinFromToday: false }, "", "/circle");
   }, [incoming, joining]);
+
+  // Opened while drawing, not later: the address is tidied right after, and that must not call it off.
+  if (wantsMap && !mapOpen) setMapOpen(true);
+  useEffect(() => {
+    if (wantsMap) window.history.replaceState({ dockinFromToday: !!(window.history.state as { dockinFromToday?: boolean } | null)?.dockinFromToday }, "", "/circle");
+  }, [wantsMap]);
 
   const accepted = useMemo(() => (friends ?? []).filter((f) => f.status === "accepted"), [friends]);
   const requests = useMemo(
@@ -592,6 +606,7 @@ function Circle() {
         </label>
       )}
 
+      {campus && !searching && <MapCard me={me} onOpen={() => setMapOpen(true)} />}
       {campus && !searching && (
         <PeopleActions
           onAdd={() => setSheet("add")}
@@ -845,6 +860,17 @@ function Circle() {
       </Sheet>
 
       {compareOpen && <ComparePanel friends={accepted} onClose={() => setCompareOpen(false)} />}
+      {campus && mapOpen && me && (
+        <CampusMap
+          friends={accepted}
+          me={me}
+          onClose={() => setMapOpen(false)}
+          onChat={(id) => {
+            setMapOpen(false);
+            openChat(directThread(me, id));
+          }}
+        />
+      )}
 
       {newGroupOpen && (
         <NewGroup
