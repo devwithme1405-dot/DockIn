@@ -10,6 +10,7 @@ import { classesOn, useCollege } from "@/lib/college";
 import { toDateStr } from "@/lib/dates";
 import { classesFor } from "@/lib/freeNow";
 import { useFriendStats } from "@/lib/friendStats";
+import { isNativeApp } from "@/lib/native";
 import { getProfile } from "@/lib/repo";
 import { skyAt } from "@/lib/campus/sky";
 import { CampusMap as Engine } from "@/lib/campus/map/engine";
@@ -315,7 +316,7 @@ export function CampusMap({ friends, me, onClose, onChat }: { friends: Friend[];
         // A phone loses the sky for a moment all the time, indoors above all: only a "no" switches it off.
         if (e.code !== 1) return say("rough", "Weak signal here. Step outside for a better fix");
         setLive(false);
-        toast.show("Location is off for DockIn. Update the app, or allow it in your phone's settings");
+        toast.show(isNativeApp() ? "Location is off for DockIn. Update the app, or allow it in your phone's settings" : "Location is off. Allow it for Safari Websites in Settings, Privacy, Location Services");
       },
       { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 },
     );

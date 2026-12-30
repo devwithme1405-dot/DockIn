@@ -7,6 +7,7 @@ import { Avatar, cx } from "@/components/ui";
 import { H_GATE, H_HALL, H_LAWN, gateArt, hallArt, lawnArt, lookFrom, personArt } from "./art";
 import { Art, skyVars, useMinute } from "./Scene";
 import { LENSES } from "@/lib/campus/camera";
+import { isNativeApp } from "@/lib/native";
 import type { Pic } from "@/lib/campus/dayoff";
 import { CampusView, Classroom, Pic3D } from "./View";
 
@@ -40,6 +41,8 @@ export function CampusIntro({ onDone }: { onDone: () => void }) {
   const t = Math.floor(useMinute() / 10) * 10;
   const [i, setI] = useState(0);
   const from = useRef<{ x: number; y: number } | null>(null);
+  // What a web app on an iPhone cannot do is not promised there.
+  const app = isNativeApp();
   const slides: { title: string; line: string; tint: string; stage: ReactNode; has?: string[] }[] = [
     { title: "Your whole college day in one app", line: "Made for Bennett. Everything below is inside.", tint: "", stage: null },
     {
@@ -74,7 +77,7 @@ export function CampusIntro({ onDone }: { onDone: () => void }) {
           />
         </div>
       ),
-      has: ["Every semester", "Subject history", "Trip planner", "Class reminders", "Timetable"],
+      has: ["Every semester", "Subject history", "Trip planner", ...(app ? ["Class reminders"] : []), "Timetable"],
     },
     { title: "Mess and outpass without the hassle", line: "Show your mess QR in one tap. Ask for an outpass and see when it is approved.", tint: "#ffd36b", stage: <Full src="/cp-w-mess.webp" w={900} h={900} className="inset-x-0 bottom-0 mx-auto h-auto max-h-[92%] w-[96%] object-contain" />, has: ["Today's menu", "Mess QR", "Day out and home pass", "Live status", "Gate pass"] },
     {
@@ -111,7 +114,7 @@ export function CampusIntro({ onDone }: { onDone: () => void }) {
       ),
       has: ["10 lenses", "Filters", "Stories", "Streaks", "Stickers"],
     },
-    { title: "Friends, tasks and reminders together", line: "Chat and share files, see who is free, and never miss an LMS deadline.", tint: "#bfe3dc", stage: <Full src="/cp-w-friends.webp" w={900} h={900} className="inset-x-0 bottom-0 mx-auto h-auto max-h-[92%] w-[96%] object-contain" />, has: ["Groups and polls", "Who is free now", "LMS tasks", "Compare attendance", "Home screen widgets"] },
+    { title: "Friends, tasks and reminders together", line: "Chat and share files, see who is free, and never miss an LMS deadline.", tint: "#bfe3dc", stage: <Full src="/cp-w-friends.webp" w={900} h={900} className="inset-x-0 bottom-0 mx-auto h-auto max-h-[92%] w-[96%] object-contain" />, has: ["Groups and polls", "Who is free now", "LMS tasks", "Compare attendance", ...(app ? ["Home screen widgets"] : [])] },
   ];
   const go = (n: number) => (n >= slides.length ? onDone() : setI(Math.max(0, n)));
   return (

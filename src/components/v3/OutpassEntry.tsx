@@ -55,7 +55,8 @@ export function OutpassEntry({ className, liveOnly }: { className?: string; /** 
     if (isNativeApp()) void ensureCamuLoginId();
   }, [on]);
 
-  if (web) return <WebOutpassEntry className={className} />;
+  // The new look has Outpass in its tab bar, so there only a pass that counts is shown, as on Android.
+  if (web && !campus) return <WebOutpassEntry className={className} />;
 
   if (!on) return null;
   const live: CamuPass | null = camu ? (liveCamu(camu.items, today).sort((a, b) => (a.fromDate + a.fromTime).localeCompare(b.fromDate + b.fromTime))[0] ?? null) : null;

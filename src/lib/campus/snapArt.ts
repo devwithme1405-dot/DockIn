@@ -1,4 +1,4 @@
-import { FILTERS, picture } from "./camera";
+import { drawFiltered, FILTERS, picture } from "./camera";
 
 /** What can lie on a snap, and how all of it becomes one picture. Positions are shares of the photo; sizes are in units of 1/400 of its width. */
 export type TextLook = "big" | "label" | "bar";
@@ -97,9 +97,7 @@ export async function flatten(photo: HTMLCanvasElement, filter: string, strokes:
   c.width = w;
   c.height = h;
   const x = c.getContext("2d")!;
-  if (f.css) x.filter = f.css;
-  x.drawImage(photo, 0, 0);
-  x.filter = "none";
+  drawFiltered(x, photo, f.css);
   if (f.wash) {
     const g = x.createLinearGradient(0, 0, w, h);
     g.addColorStop(0, f.wash[0]);

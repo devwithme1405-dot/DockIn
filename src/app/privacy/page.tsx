@@ -44,6 +44,50 @@ export default function Privacy() {
           </p>
         </Section>
 
+        <Section title="The campus map, if you turn it on">
+          <p>
+            On iPhone, and in DockIn&rsquo;s newer Android version, you can show your friends where you are
+            on campus. It is off until you switch it on, and only accepted friends can see it.
+          </p>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5">
+            <li>
+              What is saved is the name of a place, like Library. It stops showing after two hours, or
+              after nine for a hostel. A hostel is only ever saved as &ldquo;in hostel&rdquo;, never which one.
+            </li>
+            <li>
+              While the map is on, friends you share your timetable with also see the block your class is
+              in at that time.
+            </li>
+            <li>
+              Live location is a second switch. It works only while the map is open on your screen, and
+              your friends see your spot on the campus map. Your phone works that spot out itself, so your
+              GPS position is never sent. Outside the campus nothing is shared at all.
+            </li>
+            <li>Tap Hide me and everything about you on the map is deleted.</li>
+          </ul>
+        </Section>
+
+        <Section title="Snaps and stories">
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>
+              A snap is locked on your phone before it is uploaded. The person you send it to can open it
+              once. If they never do, it can no longer be opened after 24 hours.
+            </li>
+            <li>A story can be seen by all your friends for 24 hours, and you can see who watched it.</li>
+            <li>
+              The photo is deleted from DockIn&rsquo;s storage some time after that. Until then the server
+              holds its key: private from other people, but not end-to-end encrypted.
+            </li>
+            <li>
+              Lenses find your face on the phone itself. No picture of your face is sent anywhere for that.
+            </li>
+            <li>
+              On an iPhone or in a browser, DockIn cannot stop someone from taking a screenshot of your
+              snap. Send only what you would be fine with them keeping.
+            </li>
+          </ul>
+        </Section>
+
         <Section title="Camu and the LMS, if you connect them">
           <p>
             The Android app can read your own attendance and timetable from Camu, and your pending
@@ -95,7 +139,7 @@ export default function Privacy() {
 
         <Section title="What is never collected">
           <p>
-            No advertising, no ad tracking, no location, no contacts, no selling anything to anyone,
+            No advertising, no ad tracking, no location unless you switch it on for the map, no contacts, no selling anything to anyone,
             and nothing about what you look at or type in the app beyond what is listed above.
           </p>
         </Section>

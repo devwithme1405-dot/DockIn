@@ -1,6 +1,6 @@
 /* ===========================================================================
-   Campus: the test look. Every rule is under html[data-ui="campus"], which is
-   set only on the preview build (lib/campus/flag.ts), or is a cp-* class that
+   Campus: the new look. Every rule is under html[data-ui="campus"], which is
+   set only on iPhones and the preview build (lib/campus/flag.ts), or is a cp-* class that
    only campus components use. The everyday app is not touched by this file.
 
    Made for budget phones: flat colour and SVG, no blur, no textures, nothing
@@ -224,6 +224,14 @@ html[data-ui="campus"] .offline-hero { background: var(--accent-soft); color: va
 html[data-ui="campus"] .op-entry { background: var(--card); border: 0; box-shadow: none; }
 html[data-ui="campus"] .pass-ticket { box-shadow: none; }
 html[data-ui="campus"] .brand-hold { background: var(--bg); }
+/* An iPhone has no opening before this one: the teal and the mark are Android's own launch screen. */
+html.ios[data-ui="campus"] .brand-hold { background: #0f5f57; }
+html:not(.ios[data-ui="campus"]) .hold-campus, html.ios[data-ui="campus"] .hold-everyday { display: none; }
+/* The iPhone's keyboard (lib/webApp.ts): what is being typed stays above it. */
+html.ios.kb .sp-write { inset: var(--vv-top, 0px) 0 auto; height: var(--vv-h, 100%); }
+html.ios.kb .sp-foot { bottom: calc(100% - var(--vv-top, 0px) - var(--vv-h, 100%)); }
+html.ios.kb .cm-top { top: var(--vv-top, 0px); }
+html.ios.kb .cp-dock { display: none; }
 html[data-ui="campus"] .tab-show { animation: none; }
 /* One quick rise, no waiting in line. */
 html[data-ui="campus"][data-navved] .stagger > * { animation: none; }

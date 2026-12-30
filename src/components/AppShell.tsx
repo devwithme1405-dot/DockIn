@@ -16,6 +16,7 @@ import { StatsPublisher } from "@/components/StatsPublisher";
 import { TabHost } from "@/components/TabHost";
 import { WidgetsSync } from "@/components/WidgetsSync";
 import { CampusLayer } from "@/components/campus/Layer";
+import { Mark } from "@/components/campus/Mark";
 import { WebCamu } from "@/components/camu/WebCamu";
 import { DesktopNav } from "@/components/shell/DesktopNav";
 import { TabBar } from "@/components/shell/TabBar";
@@ -478,7 +479,8 @@ function BrandHold({ show }: { show: boolean }) {
   if (!mounted) return null;
   return (
     <div className={cx("brand-hold grid place-items-center", !show && "brand-hold-out")} aria-hidden>
-      <Logo size={104} />
+      <Logo size={104} className="hold-everyday" />
+      <Mark size={250} tile={false} className="hold-campus" />
     </div>
   );
 }

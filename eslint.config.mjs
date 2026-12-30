@@ -18,6 +18,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Somebody else's finished code (the face finder).
+    "public/face/**",
   ]),
 ]);
 

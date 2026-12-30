@@ -203,6 +203,13 @@ const ctx = await browser.newContext({
     "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Mobile Safari/537.36",
 });
 const page = await ctx.newPage();
+// The one-time cards were met long ago: they lie over the page and stop every tap.
+await page.addInitScript(() => {
+  try {
+    for (const seen of ["dockin-setup-v1", "dockin-whatsnew-outpass-1", "dockin-approver-tour"]) localStorage.setItem(seen, "1");
+    localStorage.setItem("dockin-install-hint", String(Date.now()));
+  } catch {}
+});
 
 page.on("console", (m) => {
   if (m.type() !== "error") return;
@@ -396,7 +403,7 @@ await step("moving between tabs never reloads the page", async () => {
     ["Attendance", "Overall attendance"],
     ["Tasks", "To do"],
   ]) {
-    await page.locator("nav[aria-label='Main'] a", { hasText: label }).first().click();
+    await page.locator("nav[aria-label='Main'] a:visible", { hasText: label }).first().click();
     await page.waitForFunction((needle) => document.body.innerText.includes(needle), expect, {
       timeout: 12000,
     });
@@ -436,7 +443,7 @@ await step("the tab bar moves between screens", async () => {
     ["Tasks", "To do"],
     ["Today", "Timetable"],
   ]) {
-    await page.locator("nav[aria-label='Main'] a", { hasText: label }).first().click();
+    await page.locator("nav[aria-label='Main'] a:visible", { hasText: label }).first().click();
     // The tab bar falls back to a full page load if the router stalls, so give
     // it longer than the router alone would need.
     await page.waitForTimeout(2400);
@@ -464,20 +471,20 @@ await step("tabs switch instantly with no network at all, and keep their place",
       ["Today", "Timetable"],
     ]) {
       const began = Date.now();
-      await page.locator("nav[aria-label='Main'] a", { hasText: label }).first().click();
+      await page.locator("nav[aria-label='Main'] a:visible", { hasText: label }).first().click();
       await page.waitForFunction((needle) => document.body.innerText.includes(needle), expect, { timeout: 1500 });
       const took = Date.now() - began;
       if (took > 1500) throw new Error(`${label} took ${took}ms offline`);
     }
     // Scroll Attendance, leave, come back: the place is kept.
-    await page.locator("nav[aria-label='Main'] a", { hasText: "Attendance" }).first().click();
+    await page.locator("nav[aria-label='Main'] a:visible", { hasText: "Attendance" }).first().click();
     await page.waitForTimeout(200);
     await page.evaluate(() => window.scrollTo(0, 300));
     await page.waitForTimeout(200);
     const before = await page.evaluate(() => window.scrollY);
-    await page.locator("nav[aria-label='Main'] a", { hasText: "Tasks" }).first().click();
+    await page.locator("nav[aria-label='Main'] a:visible", { hasText: "Tasks" }).first().click();
     await page.waitForTimeout(200);
-    await page.locator("nav[aria-label='Main'] a", { hasText: "Attendance" }).first().click();
+    await page.locator("nav[aria-label='Main'] a:visible", { hasText: "Attendance" }).first().click();
     await page.waitForTimeout(250);
     const after = await page.evaluate(() => window.scrollY);
     if (before > 50 && Math.abs(after - before) > 20) throw new Error(`Attendance lost its place (${before} → ${after})`);

@@ -10,7 +10,7 @@ import { Seg, pctText } from "@/components/campus/bits";
 import type { Sem } from "@/components/campus/useSem";
 import { cx } from "@/components/ui";
 import type { PastSemester, Term } from "@/lib/campus/semester";
-import { DockIn } from "@/lib/native";
+import { DockIn, isNativeApp } from "@/lib/native";
 import type { AttendanceState } from "@/lib/types";
 
 interface OverallProps {
@@ -33,7 +33,9 @@ interface OverallProps {
   totals: { present: number; total: number; };
 }
 
-export function Overall({ fromCamu, headline, left, missing, old, onTarget, over, picked, sem, setPicked, setTyping, shownN, tabs, target, toast, tone, totals }: OverallProps) {
+export function Overall({ fromCamu: camu, headline, left, missing, old, onTarget, over, picked, sem, setPicked, setTyping, shownN, tabs, target, toast, tone, totals }: OverallProps) {
+  // Only the Android app can open MyCamu's own page and read an old semester off it.
+  const fromCamu = camu && isNativeApp();
   return (
     <header className="px-5 pt-[calc(var(--sat)+0.7rem)] pb-12" style={{ background: tone === "danger" ? "var(--hall-low)" : tone === "warn" ? "var(--hall-line)" : "var(--hallbg)" }}>
       <div className="flex min-h-11 items-center gap-3">

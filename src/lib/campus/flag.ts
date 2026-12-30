@@ -2,11 +2,13 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { DockIn, isNativeApp } from "../native";
+import { isIOSWeb } from "../webApp";
 
 /**
- * The new look is the preview APK, all of it: no switch, every screen. The
- * everyday app, the web and iPhones keep the look they have, whatever is
- * deployed; that code stays as it is.
+ * The new look is for iPhones and iPads (the web app is the only DockIn they
+ * have) and the preview APK, all of it: no switch, every screen. The everyday
+ * Android app and other browsers keep the look they have, whatever is deployed;
+ * that code stays as it is.
  *
  * This is deliberately not `usePreview()`: that switch is on for everyone since
  * DockIn 3 went live, so it can no longer keep anything to the preview build.
@@ -29,7 +31,8 @@ function get(key: string): string | null {
 }
 
 export function isCampus(): boolean {
-  return typeof window !== "undefined" && isNativeApp() && get(CHANNEL) === "preview";
+  if (typeof window === "undefined") return false;
+  return isNativeApp() ? get(CHANNEL) === "preview" : isIOSWeb();
 }
 
 function paint() {

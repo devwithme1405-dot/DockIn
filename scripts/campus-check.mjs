@@ -1,9 +1,10 @@
 /**
- * The campus look (preview build only), page by page on a pretend phone with a
+ * The campus look (iPhones and the preview build), page by page on a pretend phone with a
  * full semester behind it: nothing from the everyday app is missing, no page
  * scrolls sideways, and the everyday look is untouched when it is off.
  *
  *   node scripts/campus-check.mjs            # against a production build on :3000
+ *   IPHONE=1 node scripts/campus-check.mjs   # the same, as the web app on an iPhone
  *   SHOTS=/tmp/x ONLY=mid,over THEME=dark WIDTH=360 node scripts/campus-check.mjs
  */
 import { chromium } from "playwright";
@@ -15,6 +16,9 @@ const WIDTHS = (process.env.WIDTH ?? "390").split(",").map(Number);
 const THEMES = (process.env.THEME ?? "light").split(",");
 const ONLY = process.env.ONLY?.split(",");
 const EXE = process.env.CHROME;
+/** As an iPhone: its own name, touch, no app around the page, and MyCamu through DockIn's server. */
+const IPHONE = !!process.env.IPHONE;
+const PHONE = IPHONE ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1", isMobile: true, hasTouch: true, serviceWorkers: "block" } : {};
 mkdirSync(SHOTS, { recursive: true });
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -138,7 +142,7 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
   const sc = SCENES[scene];
   const today = sc.at.slice(0, 10);
   const hm = sc.at.slice(11, 16);
-  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: Number(process.env.DPR ?? 1), colorScheme: theme });
+  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: Number(process.env.DPR ?? 1), colorScheme: theme, ...PHONE });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(new Date(sc.at));
   const now = new Date(sc.at).getTime();
@@ -255,19 +259,34 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
     }
     return json([]);
   });
+  const passes = sc.bare ? [] : gatePasses(today, scene === "mid");
+  if (IPHONE)
+    await ctx.route(/\/api\//, (route) => {
+      const what = new URL(route.request().url()).pathname.replace("/api/", "");
+      const data = (d) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, data: d }) });
+      if (what === "ping") return route.fulfill({ status: 204 });
+      if (what === "camu/status") return data({ linked: !sc.bare, name: "SACHIN KUMAR" });
+      if (what === "camu/passes") return data(passes);
+      // The figures are already on the phone; the server is not needed for the looks.
+      return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ ok: false, code: "down", message: "Not now" }) });
+    });
   page.on("pageerror", (e) => problems.push(`${scene}: uncaught ${e.message}`));
   page.on("console", (m) => {
     if (m.type() === "error" && !/Failed to load resource|net::ERR|WebSocket/.test(m.text())) problems.push(`${scene}: console ${m.text().slice(0, 200)}`);
   });
   const camu = sc.bare ? { connected: false } : { ...college(sc.start, { d: sc.until ?? today }, sc.posted, sc.until ? "23:59" : hm), syncedAt: now, historyAt: now };
   await page.addInitScript(
-    ({ camu, ref, session, channel, fresh, passes }) => {
+    ({ camu, ref, session, channel, fresh, passes, iphone }) => {
+      // Opened from the home screen, so the "Install DockIn" card stays away.
+      if (iphone) Object.defineProperty(navigator, "standalone", { value: true });
+      if (iphone && !fresh && camu.connected) localStorage.setItem("dockin-web-camu", JSON.stringify(camu));
       if (!fresh) {
         localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(session));
         localStorage.setItem("dockin-setup-v1", "1");
       }
       const calls = [];
       window.__calls = calls;
+      if (iphone) return;
       const state = { camu, lms: { connected: false } };
       const m = {
         status: () => ({ notifications: "granted", battery: true, sdk: 34, maker: "Pretend", version: "3.0", build: 100, exact: true }),
@@ -295,7 +314,7 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
         nativeCallback: () => "1",
       };
     },
-    { camu, ref: REF, session, channel, fresh, passes: sc.bare ? [] : gatePasses(today, scene === "mid") },
+    { camu, ref: REF, session, channel, fresh, passes, iphone: IPHONE },
   );
   await page.goto(`${BASE}/onboarding`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1200);
@@ -421,7 +440,7 @@ for (const theme of THEMES)
         }, page);
       }
       // What the home-screen widgets were handed, for scripts/widget-preview.mjs.
-      await step(`${tag} widgets get the new look`, async () => {
+      if (!IPHONE) await step(`${tag} widgets get the new look`, async () => {
         const w = await page.evaluate(() => window.__widgets ?? "");
         writeFileSync(`${SHOTS}/${scene}-widgets.json`, w);
         const d = JSON.parse(w);
@@ -774,13 +793,16 @@ async function flows(page, tag, scene) {
       await see(page, "Sem 3 subjects");
       await page.screenshot({ path: `${SHOTS}/${tag}-sem3.png` });
     }
-    await vis("tab", "Sem 2").click();
-    await see(page, "251 of 300");
-    await see(page, "Discrete Structures");
+    // Only the Android app can read an older semester off MyCamu's own page.
+    if (!IPHONE) {
+      await vis("tab", "Sem 2").click();
+      await see(page, "251 of 300");
+      await see(page, "Discrete Structures");
+    }
     await vis("tab", "Sem 1").click();
     await page.screenshot({ path: `${SHOTS}/${tag}-sem1.png` });
-    await vis("button", "Get it from MyCamu").waitFor();
-    await vis("button", "Type it").click();
+    if (!IPHONE) await vis("button", "Get it from MyCamu").waitFor();
+    await vis("button", IPHONE ? "Add Sem 1" : "Type it").click();
     await page.getByLabel("Classes attended").fill("212");
     await page.getByLabel("Classes held").fill("180");
     await see(page, /can't be more than held/);
@@ -993,20 +1015,22 @@ for (const theme of THEMES)
       await fv("button", "80%").click();
       await fs("name");
       await fv("button", "Let's go").click();
-      await f.page.getByText(/Skip the rest for now|Start using DockIn/).waitFor({ timeout: 8000 });
-      await fs("setup");
-      await f.page.getByText(/Skip the rest for now|Start using DockIn/).click();
+      // The phone's own permissions: a web app has none to set up.
+      if (!IPHONE) {
+        await f.page.getByText(/Skip the rest for now|Start using DockIn/).waitFor({ timeout: 8000 });
+        await fs("setup");
+        await f.page.getByText(/Skip the rest for now|Start using DockIn/).click();
+      }
       await f.page.locator(".cp-dock").waitFor({ timeout: 8000 });
     }, f.page);
     await f.ctx.close();
   }
 
-// Off means off: a stable phone never gets it, even with the switch left on, and
-// a preview phone keeps the everyday look until its owner turns the new one on.
+// Off means off: the everyday Android app never gets it.
 if (!ONLY || ONLY.includes("gate")) {
   const look = (page) => page.evaluate(() => document.documentElement.dataset.ui ?? "");
   const s = await open({ scene: "mid", width: 390, theme: "light", channel: "stable" });
-  await step("everyday build keeps the everyday look", async () => {
+  if (!IPHONE) await step("everyday build keeps the everyday look", async () => {
     if ((await look(s.page)) || (await s.page.locator(".cp-dock").count())) throw new Error("campus is on");
     if (/"ui":/.test(await s.page.evaluate(() => window.__widgets ?? ""))) throw new Error("the widgets were told to change");
     await s.page.getByRole("link", { name: "Cafeteria" }).first().waitFor({ timeout: 3000 });

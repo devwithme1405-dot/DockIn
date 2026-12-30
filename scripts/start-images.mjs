@@ -1,6 +1,6 @@
 /**
  * Draws public/start/*.png from the app's own launch cover (BrandHold), one per
- * iPhone size in src/lib/startImages.ts. Needs `npm start` running.
+ * iPhone size in src/lib/startImages.ts, and the home-screen icon from the mark. Needs `npm start` running.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
@@ -11,11 +11,12 @@ const list = [...readFileSync(new URL("../src/lib/startImages.ts", import.meta.u
 const out = new URL("../public/start/", import.meta.url);
 mkdirSync(out, { recursive: true });
 
-// Without scripts the page stays on its cover. The leather's grain (the browns below are its average) would make a picture of
-// megabytes and cannot be seen here; and the app is drawn at 0.9 on iPhones.
-const STYLE = ".brand-hold{background-image:radial-gradient(120% 75% at 50% 32%,#945521 0%,#7c4118 55%,#66340c 100%)!important}.brand-hold>*{transform:scale(0.9)}";
+// Without scripts the page stays on its cover, dressed here as an iPhone's (app/campus.css); the app is drawn at 0.9 on iPhones.
+const STYLE = ".brand-hold>*{transform:scale(0.9)}";
 const cover = (await (await fetch(BASE)).text())
   .replace(/<script[\s\S]*?<\/script>/g, "")
+  .replace("<html ", '<html data-ui="campus" ')
+  .replace(/(<html [^>]*class=")|<html /, (all, cls) => (cls ? `${cls}ios ` : '<html class="ios" '))
   .replace(/<head>/, `<head><base href="${BASE}/">`)
   .replace("</head>", `<style>${STYLE}</style></head>`);
 
@@ -30,3 +31,8 @@ for (const [width, height, deviceScaleFactor] of list) {
   await page.close();
 }
 await browser.close();
+
+// The icon on an iPhone's home screen: square, iOS rounds it.
+const mark = readFileSync(new URL("../src/components/campus/Mark.tsx", import.meta.url), "utf8").match(/const ART = `([^`]+)`/)[1];
+const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17998b"/><stop offset="1" stop-color="#0a4f49"/></linearGradient></defs><rect width="108" height="108" fill="url(#g)"/><svg width="108" height="108" viewBox="18 18 72 72">${mark}</svg></svg>`;
+await sharp(Buffer.from(icon), { density: 300 }).resize(180, 180).png({ compressionLevel: 9 }).toFile(new URL("../public/apple-icon.png", import.meta.url).pathname);

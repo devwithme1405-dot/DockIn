@@ -13,6 +13,7 @@ import { FILTERS, photoBlob } from "@/lib/campus/camera";
 import { COLORS, flatten, type Item, paintStrokes, type Stroke, type TextLook } from "@/lib/campus/snapArt";
 import { sendSnap, useSnaps } from "@/lib/campus/snaps";
 import { useChatMe } from "@/lib/chat";
+import { openDocument } from "@/lib/files";
 import { DockIn, isNativeApp } from "@/lib/native";
 
 let serial = 1;
@@ -247,20 +248,14 @@ export function SnapEdit({ photo, to, onBack, onDone }: { photo: HTMLCanvasEleme
   async function save() {
     try {
       const b = await photoBlob(await flatten(photo, filter, strokes, items));
-      if (isNativeApp()) {
-        const data = await new Promise<string>((done) => {
-          const r = new FileReader();
-          r.onload = () => done(String(r.result).split(",")[1]);
-          r.readAsDataURL(b);
-        });
-        await DockIn.saveImage({ data, type: b.type });
-      } else {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(b);
-        a.download = "dockin-snap.webp";
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      }
+      // On the web the phone's own share sheet has "Save Image".
+      if (!isNativeApp()) return await openDocument(b, `dockin-snap.${b.type === "image/webp" ? "webp" : "jpg"}`);
+      const data = await new Promise<string>((done) => {
+        const r = new FileReader();
+        r.onload = () => done(String(r.result).split(",")[1]);
+        r.readAsDataURL(b);
+      });
+      await DockIn.saveImage({ data, type: b.type });
       toast.show("Saved to your photos");
     } catch {
       toast.show("Could not save it on this phone");

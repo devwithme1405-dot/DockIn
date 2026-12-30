@@ -3,6 +3,8 @@ import { iosViewport, isIOSWeb } from "@/lib/webApp";
 import type { ThemePref } from "@/lib/types";
 
 const THEME_COLOR = { light: "#f2e4cb", dark: "#1c140e" } as const;
+/** The new look's own page colours (app/campus.css). */
+const CAMPUS_COLOR = { light: "#ffffff", dark: "#121417" } as const;
 
 // The whole interface was sized to read well a touch smaller than 1:1, so the
 // comfortable size — the one everything was drawn for — is the largest option,
@@ -48,7 +50,7 @@ export function applyTheme(pref: ThemePref, remember = true): void {
   const root = document.documentElement;
   root.dataset.theme = dark ? "dark" : "light";
   // Browser/status-bar colour follows the app's choice, not just the phone's.
-  const colour = dark ? THEME_COLOR.dark : THEME_COLOR.light;
+  const colour = (root.dataset.ui === "campus" ? CAMPUS_COLOR : THEME_COLOR)[dark ? "dark" : "light"];
   document
     .querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
     .forEach((m) => (m.content = colour));

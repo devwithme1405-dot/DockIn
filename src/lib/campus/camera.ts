@@ -75,6 +75,21 @@ export function crop(src: CanvasImageSource, sw: number, sh: number, ratio: numb
   return c;
 }
 
+/** A chosen photo, the right way up: an <img> turns it by itself on every phone, a bitmap does not on iPhones. */
+export async function openPhoto(f: Blob): Promise<HTMLImageElement | null> {
+  const url = URL.createObjectURL(f);
+  const i = new Image();
+  i.src = url;
+  try {
+    await i.decode();
+    return i;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export const photoBlob = (c: HTMLCanvasElement) =>
   new Promise<Blob>((done, fail) =>
     c.toBlob(
@@ -103,6 +118,53 @@ export const FILTERS: { id: string; name: string; css: string; wash?: [string, s
   { id: "fade", name: "Faded", css: "contrast(0.82) brightness(1.14) saturate(0.78)", wash: ["rgba(255,240,215,.22)", "rgba(255,240,215,.22)", "normal"] },
   { id: "neon", name: "Night out", css: "saturate(1.6) contrast(1.18)", wash: ["rgba(255,60,90,.34)", "rgba(20,120,255,.34)", "soft-light"] },
 ];
+
+/** The words of a CSS filter as what they do to red, green and blue: nine factors and one thing to add. */
+function steps(css: string): { m: number[]; add: number }[] {
+  const L = [0.2126, 0.7152, 0.0722];
+  /** Towards grey by `k`; past nothing (k < 0) is more colour. */
+  const grey = (k: number) => [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => L[c] * k + (r === c ? 1 - k : 0)));
+  return [...css.matchAll(/([a-z-]+)\((-?[\d.]+)(?:deg)?\)/g)].map(([, what, n]) => {
+    const v = Number(n);
+    if (what === "brightness") return { m: [v, 0, 0, 0, v, 0, 0, 0, v], add: 0 };
+    if (what === "contrast") return { m: [v, 0, 0, 0, v, 0, 0, 0, v], add: (255 * (1 - v)) / 2 };
+    if (what === "saturate") return { m: grey(1 - v), add: 0 };
+    if (what === "grayscale") return { m: grey(v), add: 0 };
+    if (what === "sepia") return { m: [0.393, 0.769, 0.189, 0.349, 0.686, 0.168, 0.272, 0.534, 0.131].map((x, i) => x * v + (i % 4 ? 0 : 1 - v)), add: 0 };
+    // hue-rotate
+    const [c, s] = [Math.cos((v * Math.PI) / 180), Math.sin((v * Math.PI) / 180)];
+    return { m: [0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928, 0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.14, 0.072 - c * 0.072 - s * 0.283, 0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072], add: 0 };
+  });
+}
+/** A CSS filter worked out dot by dot. `d` is red, green, blue, alpha, over and over. */
+export function tint(d: Uint8ClampedArray, css: string): void {
+  const all = steps(css);
+  const fit = (n: number) => (n < 0 ? 0 : n > 255 ? 255 : n);
+  for (let i = 0; i < d.length; i += 4) {
+    let [r, g, b] = [d[i], d[i + 1], d[i + 2]];
+    for (const { m, add } of all) {
+      const [x, y, z] = [m[0] * r + m[1] * g + m[2] * b + add, m[3] * r + m[4] * g + m[5] * b + add, m[6] * r + m[7] * g + m[8] * b + add];
+      r = fit(x);
+      g = fit(y);
+      b = fit(z);
+    }
+    d[i] = r;
+    d[i + 1] = g;
+    d[i + 2] = b;
+  }
+}
+/** The photo with its filter. An iPhone shows CSS filters but cannot draw with them, so there it is worked out here. */
+export function drawFiltered(x: CanvasRenderingContext2D, photo: HTMLCanvasElement, css: string): void {
+  const able = typeof x.filter === "string";
+  if (css && able) x.filter = css;
+  x.drawImage(photo, 0, 0);
+  if (able) x.filter = "none";
+  else if (css) {
+    const all = x.getImageData(0, 0, photo.width, photo.height);
+    tint(all.data, css);
+    x.putImageData(all, 0, 0);
+  }
+}
 
 // ---------- faces ----------
 

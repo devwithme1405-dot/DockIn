@@ -7,6 +7,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
+/** The box where a pass is said. */
+const SAY = /baje|market|kal|ghar|e\.g/i;
 const SHOTS = process.env.SHOTS ?? "/tmp/dockin-iphone";
 mkdirSync(SHOTS, { recursive: true });
 const REF = "qfwldkdwxkqjmscttlza";
@@ -138,6 +140,12 @@ const pull = (page, by) =>
   const { ctx, page } = await open(w);
   const vis = (role, name) => page.getByRole(role, { name }).filter({ visible: true }).first();
 
+  await step("an iPhone has the new look from its first frame", async () => {
+    must(await page.evaluate(() => document.documentElement.dataset.ui === "campus"), "the old look");
+    const html = await (await page.request.get(BASE)).text();
+    must(html.includes("hold-campus"), "the opening has no mark");
+  }, page);
+
   await step("the page cannot be zoomed by tapping a box", async () => {
     const v = await page.evaluate(() => document.querySelector("meta[name=viewport]").content);
     must(/initial-scale=0\.9,/.test(v) && /maximum-scale=0\.9,/.test(v) && /viewport-fit=cover/.test(v), v);
@@ -184,9 +192,9 @@ const pull = (page, by) =>
   }, page);
 
   await step("a day out goes into MyCamu from here", async () => {
-    await vis("button", /^Outpass/).click();
-    await page.getByRole("dialog", { name: "Outpass" }).waitFor();
-    await page.getByPlaceholder(/baje|market|kal|e\.g/i).first().fill("kal 3 baje se 6 baje market");
+    await vis("link", /^Outpass/).click();
+    await page.getByText("Tell me the pass you need").filter({ visible: true }).waitFor();
+    await page.getByPlaceholder(SAY).filter({ visible: true }).first().fill("kal 3 baje se 6 baje market");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}/outpass.png` });
@@ -197,6 +205,12 @@ const pull = (page, by) =>
     await page.getByText("Sent to MyCamu").waitFor();
     const sent = last(w, "camu/outpass");
     must(sent.kind === "dayout" && sent.from === "15:00" && sent.to === "18:00", JSON.stringify(sent));
+    // Whatever pops or flies in must not make the page wider than the phone.
+    for (let i = 0; i < 6; i++) {
+      const out = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => document.documentElement.scrollWidth > document.documentElement.clientWidth && e.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map((e) => `${e.tagName}.${e.getAttribute("class")}`)[0]);
+      must(!out, `sticks out: ${out}`);
+      await page.waitForTimeout(150);
+    }
     await page.screenshot({ path: `${SHOTS}/sent.png` });
   }, page);
 
@@ -204,8 +218,8 @@ const pull = (page, by) =>
     await page.reload({ waitUntil: "networkidle" });
     w.passes = [];
     w.refuse = { code: "DUP_GATEPASS_EXISTS", message: "" };
-    await vis("button", /^Outpass/).click();
-    await page.getByPlaceholder(/baje|market|kal|e\.g/i).first().fill("kal 3 baje se 6 baje market");
+    await vis("link", /^Outpass/).click();
+    await page.getByPlaceholder(SAY).filter({ visible: true }).first().fill("kal 3 baje se 6 baje market");
     await page.keyboard.press("Enter");
     await vis("button", "Submit to MyCamu").click();
     await page.getByRole("dialog", { name: "Send this to MyCamu?" }).getByRole("button", { name: /send|submit/i }).last().click();
@@ -215,9 +229,9 @@ const pull = (page, by) =>
 
   await step("a leave goes with its mail screenshot", async () => {
     await page.reload({ waitUntil: "networkidle" });
-    await vis("button", /^Outpass/).click();
+    await vis("link", /^Outpass/).click();
     const d = (n) => new Date(Date.now() + n * 86400_000).getDate();
-    await page.getByPlaceholder(/baje|market|kal|e\.g/i).first().fill(`leave ${d(3)} to ${d(5)} ghar`);
+    await page.getByPlaceholder(SAY).filter({ visible: true }).first().fill(`leave ${d(3)} to ${d(5)} ghar`);
     await page.keyboard.press("Enter");
     await page.locator('input[type="file"][accept*="image"]').first().setInputFiles({ name: "mail.png", mimeType: "image/png", buffer: readFileSync(new URL("../public/icon-192.png", import.meta.url)) });
     // MyCamu wants a time; whatever is still asked is answered with the first choice.
@@ -261,7 +275,7 @@ const pull = (page, by) =>
   const w = world({ linked: false });
   const { ctx, page } = await open(w);
   await step("not connected: Today offers it, and connecting lands on Today with data", async () => {
-    await page.getByRole("button", { name: /Connect MyCamu Sign in to see/ }).click();
+    await page.getByRole("button", { name: /Connect MyCamu/ }).click();
     const c = page.getByRole("dialog", { name: "Connect MyCamu" });
     await c.getByLabel("MyCamu email or username").fill("parent@example.com");
     await c.getByLabel("MyCamu password", { exact: true }).fill("right");
@@ -290,7 +304,7 @@ const pull = (page, by) =>
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${SHOTS}/signup-2.png` });
     await page.getByRole("button", { name: /Create my account/ }).click();
-    await page.getByText("You're in!").waitFor();
+    await page.getByText("You're in!").first().waitFor();
     must(last(w, "identity/signup").ticket === "slip", "the server's proof was not used");
   }, page);
   await ctx.close();

@@ -1829,6 +1829,8 @@ html.lite .adm-top, html.lite .adm-bottom { backdrop-filter: none; -webkit-backd
 /* The iPhone's keyboard is up (lib/webApp.ts): what fills the screen fills only
    the part above it, and nothing keeps room for the home bar it covers. */
 html.ios.kb { --sab: 0px; }
+/* Something that pops in large must not make the page wider than the phone: Safari would let it slide sideways. */
+html.ios main { overflow-x: clip; }
 html.ios.kb .chat-root {
   top: var(--vv-top, 0px);
   bottom: auto;

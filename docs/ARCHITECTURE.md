@@ -43,9 +43,9 @@ through it: `import { sendMessage } from "@/lib/chat"`. The list at its top says
 
 ## Two looks
 
-The everyday look is what everyone has. The new one ("campus") is on when `useCampus()` says so
-(`src/lib/campus/flag.ts`), which today is the preview APK only. Shared logic is in `lib`; only the
-drawing differs.
+The everyday look is what the Android app and other browsers have. The new one ("campus") is on when
+`useCampus()` says so (`src/lib/campus/flag.ts`): on iPhones and iPads, and in the preview APK. Shared
+logic is in `lib`; only the drawing differs. The map and snaps are part of the new look.
 
 ## The web app on an iPhone
 
@@ -57,6 +57,8 @@ iPhones have no DockIn app, so the web app does the same work another way:
 - **Making a pass** follows MyCamu's own list, as on Android: a pass is made when it is in that list.
 - **`src/lib/webApp.ts`** is what an installed web app does not get from iOS: no zooming in on a text box, room for
   the keyboard, the new version when the app comes back. `shell/PullToRefresh.tsx` is the refresh.
+- **Snaps**: Safari shows CSS filters but cannot draw with them, so `lib/campus/camera.ts` works them out itself. A
+  screenshot cannot be blocked on the web, and the privacy page says so.
 - **Start pictures** (`public/start`) stop the white page at the start. A new iPhone size goes in `src/lib/startImages.ts`.
 - **A failed question is not a no.** `lib/camu/web.ts` keeps the last known answer, or a weak signal looks like "not connected".
 - The server runs in Mumbai (`vercel.json`), next to the database, MyCamu and the students.
