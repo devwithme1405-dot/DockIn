@@ -19,7 +19,8 @@
 | `CAMU_ENC_KEY` | Vercel only | Change it; everyone connects MyCamu again on the web |
 | MyCamu and LMS sessions (web) | Database, encrypted with the key above, no student can read them | They end by themselves; `unlink` deletes them |
 | MyCamu and LMS sessions (Android) | The phone, encrypted by the phone's own keystore, never in a backup | |
-| Passwords | Nowhere in DockIn: Supabase keeps only a hash; MyCamu's own page takes MyCamu's | |
+| DockIn passwords | Supabase, as a hash only | Reset them |
+| MyCamu password, web and iPhone only | Database, encrypted with `CAMU_ENC_KEY`, so DockIn can sign in again when MyCamu ends the session. Android never sends it here: MyCamu's own page takes it | Change `CAMU_ENC_KEY`, empty `camu_creds`, tell those students to change it |
 | APK signing key | GitHub Actions secrets | Nobody can update the app without it: keep a copy offline |
 
 Never put a secret in the code, a commit, a chat or a screenshot. `src/server/env.ts` is the only reader.
@@ -35,7 +36,9 @@ Never put a secret in the code, a commit, a chat or a screenshot. `src/server/en
 ## Known, and still open
 
 - **Whose enrollment is it?** At sign-up the phone tells DockIn which MyCamu student it is, and the server
-  believes it. Someone who changes the app could register an enrollment that nobody uses yet. An account used in
+  believes it. The app itself only reads it from a real MyCamu sign-in, but someone who writes their own request
+  could register an enrollment that nobody uses yet. Supabase's own sign-up is a second way round it: keep
+  "Allow new users to sign up" off (the server makes accounts with its own key, so sign-up still works). An account used in
   the last 30 days cannot be taken over this way. The full fix is the server asking MyCamu itself.
 - Deleting an account removes its rows (every table refers to the login) and its files (`src/lib/wipeFiles.ts`).
   A new bucket must be added there.
