@@ -1,12 +1,10 @@
-import { todo } from "@/lib/lms/client";
-import { withLms, lmsStatus } from "@/lib/lms/session";
-import { run } from "@/lib/lms/route";
+import { todo } from "@/server/lms/client";
+import { lmsEndpoint } from "@/server/lms/route";
+import { lmsStatus, withLms } from "@/server/lms/session";
 
-/** The student's LMS to-do list (assignments/quizzes with deadlines). */
-export async function GET(req: Request): Promise<Response> {
-  return run(req, async (userId) => {
-    const items = await withLms(userId, (token) => todo(token));
-    const s = await lmsStatus(userId);
-    return { connected: true, name: s.name, items, syncedAt: Date.now() };
-  });
-}
+/** The student's LMS to-do list: assignments and quizzes with deadlines. */
+export const GET = lmsEndpoint("todo", {}, async ({ me }) => {
+  const items = await withLms(me, todo);
+  const { name } = await lmsStatus(me);
+  return { connected: true, name, items, syncedAt: Date.now() };
+});

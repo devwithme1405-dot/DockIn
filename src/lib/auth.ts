@@ -1,8 +1,10 @@
 "use client";
 
+import { wipeMyFiles } from "./wipeFiles";
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { ALLOWED_DOMAIN, SUPABASE_URL, getSupabase, isCloudConfigured } from "./supabase";
+import { longEnough, MIN_PASSWORD } from "./password";
 
 export interface AuthState {
   session: Session | null;
@@ -78,12 +80,6 @@ export async function signInWithGoogle(): Promise<string | null> {
   });
   return error ? error.message : null;
 }
-
-/** Only used to word an error better; the database decides who may sign up. */
-export const matchesAllowedDomain = (email: string) =>
-  !ALLOWED_DOMAIN || email.trim().toLowerCase().endsWith(`@${ALLOWED_DOMAIN}`);
-
-const clean = (email: string) => email.trim().toLowerCase();
 const network = (m: string) => /Failed to fetch|NetworkError|fetch failed/i.test(m);
 
 /**
@@ -102,7 +98,7 @@ export function accountName(email: string | undefined | null): string {
   return email.endsWith("@dockin.app") ? email.slice(0, -"@dockin.app".length) : email;
 }
 
-export function usernameEmail(username: string): string {
+function usernameEmail(username: string): string {
   const u = username.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "");
   return `${u}@dockin.app`;
 }
@@ -124,7 +120,7 @@ export async function signUpWithUsername(username: string, password: string): Pr
   const sb = getSupabase();
   if (!sb) return "Cloud sync is not set up.";
   if (username.trim().length < 3) return "Username needs at least 3 characters.";
-  if (password.length < 6) return "Password needs at least 6 characters.";
+  if (!longEnough(password)) return `Password needs at least ${MIN_PASSWORD} characters.`;
   const { data, error } = await sb.auth.signUp({ email: usernameEmail(username), password });
   if (error) {
     if (network(error.message)) return "No internet right now.";
@@ -141,63 +137,11 @@ export async function signUpWithUsername(username: string, password: string): Pr
   return null;
 }
 
-/** Signs in with an email and password. Returns an error to show, or null on success. */
-export async function signInWithPassword(email: string, password: string): Promise<string | null> {
-  const sb = getSupabase();
-  if (!sb) return "Cloud sync is not set up.";
-  const { error } = await sb.auth.signInWithPassword({ email: clean(email), password });
-  if (!error) return null;
-  if (network(error.message)) return "No internet right now.";
-  if (/Invalid login credentials/i.test(error.message))
-    return "Wrong email or password. Forgot it? Tap below.";
-  if (/Email not confirmed/i.test(error.message))
-    return "Check your inbox and confirm your email first, then sign in.";
-  return error.message;
-}
-
-/**
- * Emails a six-digit code to set or reset a password — the in-app path.
- *
- * A link cannot be used here: inside the Android app the email opens in a
- * separate browser, and the sign-in it does there never reaches the app. A code
- * is typed back into this screen, so the session is created where it is needed.
- * `shouldCreateUser` means the same flow is the first sign-in for a brand-new
- * email and the "forgot password" for an old one.
- */
-export async function sendEmailCode(email: string): Promise<string | null> {
-  const sb = getSupabase();
-  if (!sb) return "Cloud sync is not set up.";
-  const { error } = await sb.auth.signInWithOtp({
-    email: clean(email),
-    options: { shouldCreateUser: true },
-  });
-  if (!error) return null;
-  if (network(error.message)) return "No internet right now.";
-  if (!matchesAllowedDomain(email)) return `Use your college email (@${ALLOWED_DOMAIN}).`;
-  if (/rate limit|too many|after \d+ seconds/i.test(error.message))
-    return "Too many codes asked for. Wait a minute and try again.";
-  if (/database error|P0001/i.test(error.message))
-    return ALLOWED_DOMAIN ? `Only @${ALLOWED_DOMAIN} accounts can use DockIn.` : "That email cannot be used.";
-  return error.message;
-}
-
-/** Checks the six-digit code and, on success, signs the person in on this device. */
-export async function verifyEmailCode(email: string, token: string): Promise<string | null> {
-  const sb = getSupabase();
-  if (!sb) return "Cloud sync is not set up.";
-  const { error } = await sb.auth.verifyOtp({ email: clean(email), token: token.trim(), type: "email" });
-  if (!error) return null;
-  if (network(error.message)) return "No internet right now.";
-  if (/expired|invalid|incorrect|token/i.test(error.message))
-    return "That code did not work. Check it, or ask for a new one.";
-  return error.message;
-}
-
 /** Sets a new password for whoever is signed in right now (after a code, or from Settings). */
 export async function updatePassword(password: string): Promise<string | null> {
   const sb = getSupabase();
   if (!sb) return "Cloud sync is not set up.";
-  if (password.length < 6) return "Use at least 6 characters.";
+  if (!longEnough(password)) return `Use at least ${MIN_PASSWORD} characters.`;
   const { error } = await sb.auth.updateUser({ password });
   if (!error) return null;
   if (network(error.message)) return "No internet right now.";
@@ -248,6 +192,7 @@ export async function deleteAccount(password: string): Promise<string | null> {
   // Re-enter the password: a wrong one stops here, nothing is deleted.
   const { error: authErr } = await sb.auth.signInWithPassword({ email, password });
   if (authErr) return "That password is not right.";
+  if (data.user) await wipeMyFiles(sb, data.user.id);
   const { error } = await sb.rpc("delete_me");
   if (error) return error.message || "Could not delete the account just now.";
   await sb.auth.signOut({ scope: "local" });

@@ -1,6 +1,6 @@
 "use client";
 
-import type { BotMood } from "@/components/v3/DockBot";
+import type { BotMood } from "@/components/v3/botMood";
 import { cx } from "@/components/ui";
 
 /**

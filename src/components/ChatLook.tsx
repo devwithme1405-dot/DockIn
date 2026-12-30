@@ -2,24 +2,10 @@
 
 import { useRef, useState } from "react";
 import { Check, ImagePlus, RotateCcw } from "lucide-react";
-import {
-  ACCENTS,
-  BUBBLES,
-  PALETTES,
-  THEME_ORDER,
-  WALLPAPERS,
-  chatVars,
-  hasOwnLook,
-  paletteOf,
-  resetChatLook,
-  setChatLook,
-  setChatPhoto,
-  useChatLook,
-  useChatPhoto,
-  type BubbleStyle,
-  type ChatLook,
-  type Density,
-} from "@/lib/chatLook";
+import { ACCENTS, BUBBLES, chatVars, hasOwnLook, paletteOf, resetChatLook, setChatLook, setChatPhoto, useChatLook, useChatPhoto } from "@/lib/chatLook";
+import { type BubbleStyle, type ChatLook, type Density } from "@/lib/chatLookTypes";
+import { PALETTES, THEME_ORDER } from "@/lib/chatPalettes";
+import { WALLPAPERS } from "@/lib/chatWallpapers";
 import { Sheet, cx, useToast } from "./ui";
 
 function Label({ children }: { children: React.ReactNode }) {

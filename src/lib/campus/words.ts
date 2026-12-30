@@ -44,7 +44,7 @@ function letters(w: string): string {
   return out;
 }
 
-export function fromHindi(raw: string): string {
+function fromHindi(raw: string): string {
   return raw
     .replace(/[०-९]/g, (d) => String("०१२३४५६७८९".indexOf(d)))
     .replace(/[\u0900-\u097F]+/g, (w) => ` ${HINDI[w] ?? BARE.get(w.normalize("NFD").replace(NUKTA, "")) ?? letters(w.normalize("NFD").replace(NUKTA, ""))} `);

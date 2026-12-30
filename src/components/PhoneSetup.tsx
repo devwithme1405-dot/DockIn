@@ -272,7 +272,7 @@ function androidName(sdk: number): string {
 type OemWhich = "autostart" | "battery";
 
 /** Each maker's own "let it run" switches, which stock Android does not have. */
-export function oemGuide(maker: string): { name: string; how: string; buttons: { label: string; which: OemWhich }[] } | null {
+function oemGuide(maker: string): { name: string; how: string; buttons: { label: string; which: OemWhich }[] } | null {
   const m = maker.toLowerCase();
   const lock = " Then open Recents, long-press the DockIn card and tap the lock, so “clear all” never stops it.";
   if (/xiaomi|redmi|poco/.test(m))

@@ -179,15 +179,6 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
   );
 }
 
-export function Label({ children, action }: { children: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="mb-2 flex items-center justify-between gap-2">
-      <p className="text-[12px] font-bold tracking-[0.06em] text-muted uppercase">{children}</p>
-      {action}
-    </div>
-  );
-}
-
 export function Loading({ label = "Loading…" }: { label?: string }) {
   return (
     <div className="flex items-center justify-center gap-2 py-10 text-[13.5px] text-muted">

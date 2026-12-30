@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { directThread, sendMessage } from "@/lib/chat";
 import { isOffline } from "@/lib/net";
+import { isMissing } from "@/lib/remote";
 import { getSupabase } from "@/lib/supabase";
 import { askCamera } from "./camera";
 import { lock, store, unlock, type OutSnap } from "./snapStore";
@@ -62,7 +63,6 @@ const set = (s: Partial<SnapState>) => {
   state = { ...state, ...s };
   subs.forEach((f) => f());
 };
-const missing = (e: { code?: string }) => e.code === "PGRST202" || e.code === "PGRST205" || e.code === "42P01" || e.code === "42883";
 
 export function useSnaps(): SnapState {
   return useSyncExternalStore(
@@ -104,7 +104,7 @@ export function pullSnaps(me: string, stale = 0): Promise<void> {
     try {
       const [mine, friends, stories, streaks] = await Promise.all([sb.rpc("snaps_mine"), sb.rpc("snap_friends"), sb.rpc("snap_stories_now"), sb.rpc("snap_streaks")]);
       if (owner !== me) return;
-      if (mine.error) return set({ problem: missing(mine.error) ? "setup" : "offline", at: Date.now() });
+      if (mine.error) return set({ problem: isMissing(mine.error) ? "setup" : "offline", at: Date.now() });
       // One opened here a moment ago stays opened, whatever an answer from just before says.
       const here = new Set(state.list.filter((x) => x.opened).map((x) => x.id));
       const seen = new Set(state.stories.filter((x) => x.seen).map((x) => x.id));
@@ -115,7 +115,7 @@ export function pullSnaps(me: string, stale = 0): Promise<void> {
         streaks: streaks.error ? state.streaks : new Map(rows<{ friend: string; days: number; today_done: boolean }>(streaks.data).map((r) => [r.friend, { days: r.days, today: r.today_done }])),
         at: Date.now(),
         problem: null,
-        plus: !(stories.error && missing(stories.error)),
+        plus: !(stories.error && isMissing(stories.error)),
       });
       void fetchAhead(me);
       void tidy();
@@ -237,7 +237,7 @@ async function sendOne(o: OutSnap): Promise<boolean> {
   }
   const { data, error } = await sb.rpc("snap_send", args);
   if (error) {
-    if (missing(error) && state.plus) {
+    if (isMissing(error) && state.plus) {
       set({ plus: false });
       void box.remove([path]);
       return false;
@@ -271,7 +271,7 @@ export async function openSnap(id: string): Promise<{ photo: Blob; secs: number 
   const v = await sb.rpc("snap_view", { p_id: id });
   let error = v.error;
   if (!error) got = rows<{ path: string; key: string | null; secs: number }>(v.data)[0] ?? null;
-  else if (missing(error)) {
+  else if (isMissing(error)) {
     const old = await sb.rpc("snap_open", { p_id: id });
     error = old.error;
     if (!error) got = { path: old.data as string, key: null, secs: 10 };

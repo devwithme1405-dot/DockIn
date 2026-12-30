@@ -10,7 +10,7 @@ import { getSupabase } from "./supabase";
 
 // ------------------------------------------------------------------ shapes
 
-export interface DayPoint {
+interface DayPoint {
   d: string;
   signups: number;
   active: number;
@@ -68,7 +68,7 @@ export interface Overview2 {
   series: DayPoint[];
 }
 
-export interface OnlineUser {
+interface OnlineUser {
   user_id: string;
   last_seen: string;
   platform: string | null;
@@ -129,12 +129,12 @@ export interface Features {
 }
 
 export type SignalId = "name_mismatch" | "link_attempt" | "unverified" | "username_mismatch" | "year_mismatch" | "reported" | "spam" | "banned_before" | "ghost";
-export interface Signal {
+interface Signal {
   id: SignalId;
   w: number;
   text: string;
 }
-export interface RiskRow {
+interface RiskRow {
   id: string;
   username: string;
   name: string;
@@ -422,13 +422,6 @@ export function ago(iso: string | null | undefined): string {
 
 /** A clock time in India, e.g. "4:05 pm". */
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
-/** A date in India, e.g. "28 Nov". */
-export const dayLabel = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00+05:30` : iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
-/** Today's date in India as YYYY-MM-DD (the database counts days in IST too). */
-export function istDay(offsetDays = 0): string {
-  const d = new Date(Date.now() + 5.5 * 3600_000 - offsetDays * 86400_000);
-  return d.toISOString().slice(0, 10);
-}
 
 export const pctOf = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
 /** Seen within the last `mins` minutes. */
@@ -473,7 +466,7 @@ export const SIGNAL_LABEL: Record<SignalId, string> = {
 };
 
 /** Readable names for the product events the app records. */
-export const EVENT_LABEL: Record<string, string> = {
+const EVENT_LABEL: Record<string, string> = {
   "outpass.made": "Outpass made",
   "outpass.sent": "Outpass sent to MyCamu",
   "outpass.approve": "Self-approval",

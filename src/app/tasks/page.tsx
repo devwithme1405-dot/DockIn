@@ -1,40 +1,32 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFlip } from "@/lib/flip";
+import { ClipboardCheck, GraduationCap, Plus, Share2 } from "lucide-react";
 import { HeroHeader, PageHeader } from "@/components/PageHeader";
-import { ConnectLms, timeAgo } from "@/components/College";
-import { syncCollege, useCollege } from "@/lib/college";
-import { TasksSkeleton } from "@/components/Skeleton";
-import { ShareTask } from "@/components/ShareTask";
-import { ArrowUp, CalendarClock, ClipboardCheck, GraduationCap, MapPin, Plus, RefreshCw, Share2 } from "lucide-react";
-import { useReactions, useShareState, useShares, useSubjects, useTasks } from "@/lib/hooks";
-import { pullSocial } from "@/lib/social";
-import { useAuth } from "@/lib/auth";
-import { isCloudConfigured } from "@/lib/supabase";
-import { addTask } from "@/lib/repo";
-import { FRIENDS } from "@/lib/features";
-import { isPreview } from "@/lib/v3/flags";
-import { TAB_SHOWN } from "@/lib/tabs";
-import {
-  BUCKET_LABEL,
-  KIND_BY_ID,
-  bucketOf,
-  compareTasks,
-  countdownText,
-  daysBetween,
-  groupPending,
-  parseQuick,
-  subtaskProgress,
-} from "@/lib/tasks";
-import { fmtDay, fmtTime, toDateStr } from "@/lib/dates";
-import type { Task } from "@/lib/types";
-import { EmptyState, Sheet, SubjectTile, cx, useToast } from "@/components/ui";
-import { TaskForm, TaskRow, KIND_ICON } from "@/components/TaskParts";
 import { ShareRow } from "@/components/ShareParts";
+import { ShareTask } from "@/components/ShareTask";
+import { TasksSkeleton } from "@/components/Skeleton";
 import { TaskHistory } from "@/components/TaskHistory";
-import { useCampus } from "@/lib/campus/flag";
+import { TaskRow } from "@/components/TaskParts";
 import { DeskHead } from "@/components/campus/Desk";
+import { ExamCard, LmsLine, Stat } from "@/components/task/ExamCard";
+import { TaskForm } from "@/components/task/TaskForm";
+import { cx, EmptyState, Sheet, useToast } from "@/components/ui";
+import { useAuth } from "@/lib/auth";
+import { useCampus } from "@/lib/campus/flag";
+import { fmtDay, toDateStr } from "@/lib/dates";
+import { FRIENDS } from "@/lib/features";
+import { useFlip } from "@/lib/flip";
+import { useReactions, useShares, useShareState, useSubjects, useTasks } from "@/lib/hooks";
+import { addTask } from "@/lib/repo";
+import { pullSocial } from "@/lib/social";
+import { isCloudConfigured } from "@/lib/supabase";
+import { TAB_SHOWN } from "@/lib/tabs";
+import { bucketOf, compareTasks, countdownText, daysBetween, groupPending, KIND_BY_ID, parseQuick } from "@/lib/tasks";
+import type { Task } from "@/lib/types";
+import { isPreview } from "@/lib/v3/flags";
+import { TaskGroups } from "@/components/task/TaskGroups";
+import { QuickAdd } from "@/components/task/QuickAdd";
 
 type Tab = "todo" | "exams" | "done";
 
@@ -190,50 +182,7 @@ export default function TasksPage() {
         </button>
       )}
 
-      <div className="mt-4 px-5">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitQuick();
-          }}
-          className="flex items-center gap-2 rounded-2xl bg-surface px-3 shadow-[0_0_0_1px_var(--line)] focus-within:shadow-[0_0_0_2px_var(--accent)]"
-        >
-          <input
-            value={quick}
-            onChange={(e) => setQuick(e.target.value)}
-            placeholder="Quick add: DSA quiz monday"
-            aria-label="Quick add a task"
-            enterKeyHint="done"
-            className="h-12 min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted"
-          />
-          <button
-            type="submit"
-            aria-label="Add the task you typed"
-            disabled={!preview?.title}
-            className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent text-on-accent transition disabled:opacity-35"
-          >
-            <ArrowUp size={18} />
-          </button>
-        </form>
-        {preview && preview.title && (
-          <div className="mt-2 flex flex-wrap gap-1.5 text-[12px]" aria-live="polite">
-            <span className={cx("rounded-full px-2.5 py-1 font-medium", KIND_BY_ID[preview.kind].tint, KIND_BY_ID[preview.kind].ink)}>
-              {KIND_BY_ID[preview.kind].label}
-            </span>
-            {preview.subjectId && (
-              <span className="rounded-full bg-surface-2 px-2.5 py-1 font-medium">
-                {subjectById.get(preview.subjectId)?.code}
-              </span>
-            )}
-            <span className="rounded-full bg-surface-2 px-2.5 py-1 font-medium">
-              {preview.dueDate ? fmtDay(preview.dueDate) : "No date"}
-            </span>
-            {preview.priority === "high" && (
-              <span className="rounded-full bg-danger-soft px-2.5 py-1 font-medium text-danger">High priority</span>
-            )}
-          </div>
-        )}
-      </div>
+      <QuickAdd preview={preview} quick={quick} setQuick={setQuick} subjectById={subjectById} submitQuick={submitQuick} />
 
       <div className="mt-4 grid grid-cols-3 gap-2.5 px-5" role="tablist">
         {([
@@ -309,35 +258,7 @@ export default function TasksPage() {
             sharedOpen.length === 0 && lmsPending.length === 0 ? (
               <EmptyState title="All clear" body="Add an assignment, quiz or project and DockIn will keep track." />
             ) : null
-          ) : (
-            <div className="space-y-5 px-5">
-              {groups.map((g) => (
-                <section key={g.bucket}>
-                  <h2
-                    className={cx(
-                      "mb-1.5 flex items-center gap-2 text-[13px] font-semibold",
-                      g.bucket === "overdue" ? "text-danger" : "text-muted",
-                    )}
-                  >
-                    {BUCKET_LABEL[g.bucket]}
-                    <span className="font-normal tabular-nums">{g.items.length}</span>
-                  </h2>
-                  <ul className="divide-y divide-line overflow-hidden rounded-2xl lift">
-                    {g.items.map((t) => (
-                      <TaskRow
-                        key={t.id}
-                        task={t}
-                        today={today}
-                        subject={t.subjectId ? subjectById.get(t.subjectId) : undefined}
-                        onOpen={() => open(t)}
-                        onDone={(id) => setJustDone((cur) => new Set(cur).add(id))}
-                      />
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          ))}
+          ) : <TaskGroups groups={groups} open={open} setJustDone={setJustDone} subjectById={subjectById} today={today} />)}
 
         {tab === "exams" &&
           (exams.length === 0 ? (
@@ -425,128 +346,5 @@ export default function TasksPage() {
         )}
       </Sheet>
     </>
-  );
-}
-
-function Stat({ label, value, ink }: { label: string; value: number; ink?: string }) {
-  return (
-    <div className="min-w-0 px-3 py-3.5 text-center">
-      <p className={cx("text-[22px] font-semibold leading-none tabular-nums", ink)}>{value}</p>
-      <p className="mt-1.5 truncate text-[12px] text-muted">{label}</p>
-    </div>
-  );
-}
-
-function ExamCard({
-  task,
-  today,
-  subject,
-  onOpen,
-}: {
-  task: Task;
-  today: string;
-  subject?: { name: string; code: string; color: string };
-  onOpen: () => void;
-}) {
-  const days = task.dueDate ? daysBetween(today, task.dueDate) : null;
-  const prog = subtaskProgress(task);
-  const Icon = KIND_ICON[task.kind];
-  const urgent = days !== null && days >= 0 && days <= 3;
-  const past = days !== null && days < 0;
-  return (
-    <button
-      onClick={onOpen}
-      className="flex w-full items-stretch gap-4 lift rounded-3xl bg-surface p-4 text-left transition active:scale-[0.99]"
-    >
-      <div
-        className={cx(
-          "grid w-[4.5rem] shrink-0 place-items-center rounded-2xl py-3 text-center",
-          past ? "bg-surface-2 text-muted" : urgent ? "bg-danger-soft text-danger" : "bg-rose-soft text-rose",
-        )}
-      >
-        {days === null ? (
-          <Icon size={26} />
-        ) : past ? (
-          <div>
-            <p className="text-[20px] font-semibold leading-none tabular-nums">{-days}</p>
-            <p className="mt-1 text-[11px]">days ago</p>
-          </div>
-        ) : days <= 1 ? (
-          <p className="text-[15px] font-semibold">{countdownText(days)}</p>
-        ) : (
-          <div>
-            <p className="text-[28px] font-semibold leading-none tabular-nums">{days}</p>
-            <p className="mt-1 text-[11px]">days</p>
-          </div>
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          {subject && <SubjectTile name={subject.name} code={subject.code} color={subject.color} size={26} />}
-          <p className="line-clamp-2 min-w-0 text-[16px] font-semibold leading-snug [overflow-wrap:anywhere]">{task.title}</p>
-        </div>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-muted">
-          {task.dueDate && (
-            <span className="inline-flex items-center gap-1">
-              <CalendarClock size={14} />
-              {fmtDay(task.dueDate)}
-              {task.dueTime && ` · ${fmtTime(task.dueTime)}`}
-            </span>
-          )}
-          {task.room && (
-            <span className="inline-flex items-center gap-1">
-              <MapPin size={14} />
-              {task.room}
-            </span>
-          )}
-        </p>
-        {prog.total > 0 && (
-          <div className="mt-2.5">
-            <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-              <div className="h-full rounded-full bg-safe" style={{ width: `${(prog.done / prog.total) * 100}%` }} />
-            </div>
-            <p className="mt-1 text-xs text-muted tabular-nums">
-              {prog.done} of {prog.total} topics revised
-            </p>
-          </div>
-        )}
-      </div>
-    </button>
-  );
-}
-
-/**
- * Where LMS deadlines come from. Not connected yet: the card to connect it.
- * Connected: one quiet line with how fresh the list is.
- */
-function LmsLine() {
-  const { state, native } = useCollege();
-  const [spin, setSpin] = useState(false);
-  if (!native) return <div className="h-4" />;
-  const lms = state.lms;
-  if (!lms?.connected)
-    return (
-      <div className="mx-5 mt-2 mb-4">
-        <ConnectLms />
-      </div>
-    );
-  return (
-    <div className="mx-5 mt-1 mb-2 flex items-center gap-2 text-[12.5px] text-muted">
-      <span className={cx("size-1.5 shrink-0 rounded-full", lms.error ? "bg-warn" : "bg-safe")} aria-hidden />
-      <span className="min-w-0 flex-1 truncate">
-        LMS deadlines added by themselves · {lms.error ? lms.error : `checked ${timeAgo(lms.syncedAt)}`}
-      </span>
-      <button
-        onClick={async () => {
-          setSpin(true);
-          await syncCollege();
-          setSpin(false);
-        }}
-        aria-label="Check the LMS now"
-        className="grid size-8 shrink-0 place-items-center rounded-full"
-      >
-        <RefreshCw size={15} className={cx(spin && "animate-spin")} />
-      </button>
-    </div>
   );
 }

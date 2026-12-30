@@ -13,7 +13,7 @@ import {
   updateEvent,
 } from "@/lib/repo";
 import { bucketOf, countdownText, daysBetween, dueLabel, groupPending, parseQuick } from "@/lib/tasks";
-import { buildDayMap, monthGrid } from "@/lib/calendar";
+import { } from "@/lib/calendar";
 import type { Subject, Task } from "@/lib/types";
 
 const TODAY = "2026-10-02"; // Friday
@@ -95,28 +95,6 @@ describe("task helpers", () => {
     expect((await db.tasks.get(t.id))?.doneAt).toBeTruthy();
     await setTaskDone(t.id, false);
     expect((await db.tasks.get(t.id))?.doneAt).toBeNull();
-  });
-});
-
-describe("calendar", () => {
-  it("builds a 6-week Monday-first grid", () => {
-    const g = monthGrid("2026-10");
-    expect(g).toHaveLength(42);
-    expect(g[0]).toBe("2026-09-28"); // Oct 1 2026 is a Thursday
-    expect(g).toContain("2026-10-31");
-  });
-  it("maps tasks, exams and multi-day events onto days", () => {
-    const m = buildDayMap(
-      [mkTask({ dueDate: "2026-10-09" }), mkTask({ dueDate: "2026-10-09", kind: "exam" })],
-      [{ id: "e", title: "Diwali break", kind: "holiday", date: "2026-10-10", endDate: "2026-10-12", note: "", createdAt: 0, updatedAt: 0 }],
-      [],
-      "2026-09-28",
-      "2026-11-08",
-    );
-    expect(m.get("2026-10-09")?.due).toHaveLength(1);
-    expect(m.get("2026-10-09")?.exams).toHaveLength(1);
-    expect(m.get("2026-10-11")?.holiday).toHaveLength(1);
-    expect(m.get("2026-10-13")).toBeUndefined();
   });
 });
 

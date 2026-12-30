@@ -16,9 +16,6 @@ const set = (next: Partial<V3Screens>) => {
   state = { ...state, ...next };
   listeners.forEach((f) => f());
 };
-
-export const openAssistant = () => set({ ask: true });
-export const closeAssistant = () => set({ ask: false });
 export const openOutpass = (tab: "new" | "history" = "new", draft?: PassDraft, focus?: string, kind?: PassKind) =>
   set({ pass: { tab, draft, focus, kind } });
 export const closeOutpass = () => set({ pass: null });

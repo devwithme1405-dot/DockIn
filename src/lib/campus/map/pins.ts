@@ -24,7 +24,7 @@ export interface Face {
 
 export const KIND_COLOR: Record<Kind, string> = { study: "#d4571f", food: "#c8372c", sport: "#1f7a54", hostel: "#a86a00", gate: "#33404f", spot: "#17706c", service: "#46586b", site: "#8f5600" };
 /** 16 by 16, white strokes. */
-export const KIND_ICON: Record<Kind, string> = {
+const KIND_ICON: Record<Kind, string> = {
   study: `<path d="M8 4.200C6.300 3 4.200 2.800 2.300 3.200v9c1.900-.4 4-.2 5.700 1 1.700-1.200 3.800-1.400 5.700-1v-9C11.800 2.800 9.700 3 8 4.200zM8 4.200v9"/>`,
   food: `<path d="M4 2v4a1.800 1.800 0 0 0 3.600 0V2M5.800 2v12M11.500 14V2c-2 .8-2.700 3-2.500 6h2.500"/>`,
   sport: `<circle cx="8" cy="8" r="5.800"/><path d="M2.300 7c3 .8 5.500-.6 6-4.800M13.700 9c-3-.8-5.500.6-6 4.800"/>`,

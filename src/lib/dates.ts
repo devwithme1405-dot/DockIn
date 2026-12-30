@@ -63,13 +63,6 @@ export function fmtDayLong(s: string): string {
   return `${WEEKDAYS_LONG[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
-export function relativeDayLabel(s: string, today: string): string {
-  if (s === today) return "Today";
-  if (s === addDays(today, -1)) return "Yesterday";
-  if (s === addDays(today, 1)) return "Tomorrow";
-  return fmtDay(s);
-}
-
 export function toMinutes(t: string): number {
   const [h, m] = t.split(":").map(Number);
   return h * 60 + m;
@@ -77,14 +70,6 @@ export function toMinutes(t: string): number {
 
 export function nowHM(d: Date = new Date()): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-/** "45 min", "1 h 20 min" */
-export function fmtDuration(mins: number): string {
-  if (mins < 60) return `${mins} min`;
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return m ? `${h} h ${m} min` : `${h} h`;
 }
 
 export function greetingFor(d: Date = new Date()): string {

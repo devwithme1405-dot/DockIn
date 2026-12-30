@@ -9,6 +9,7 @@ import { isNativeApp } from "@/lib/native";
 import { forgetPushToken } from "@/lib/push";
 import { getProfile, saveProfile } from "@/lib/repo";
 import { Button, cx } from "../ui";
+import { longEnough, PASSWORD_HINT } from "@/lib/password";
 
 const field = "field h-[52px] w-full pl-11 text-[16px] placeholder:text-muted/70";
 
@@ -75,7 +76,7 @@ export function CamuSignUp({ muted, onSignInInstead }: { muted: string; onSignIn
   }
 
   async function create(notMine = false) {
-    if (!id || password.length < 6 || busy) return;
+    if (!id || !longEnough(password) || busy) return;
     setBusy(true);
     setError(null);
     const r = await signUpWithCamu(id, password, notMine);
@@ -112,7 +113,7 @@ export function CamuSignUp({ muted, onSignInInstead }: { muted: string; onSignIn
             className={cx(field, "pr-11")}
             type={show ? "text" : "password"}
             autoComplete="new-password"
-            placeholder="At least 6 characters"
+            placeholder={PASSWORD_HINT}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void create()}
@@ -123,7 +124,7 @@ export function CamuSignUp({ muted, onSignInInstead }: { muted: string; onSignIn
         </div>
         <p className={cx("mt-1.5 text-[12px]", muted)}>You&apos;ll sign in with {id.enrollment} and this password. There&apos;s no email reset — remember it.</p>
       </div>
-      <Button className="w-full" onClick={() => void create()} disabled={busy || password.length < 6}>
+      <Button className="w-full" onClick={() => void create()} disabled={busy || !longEnough(password)}>
         {busy ? <Loader2 size={18} className="animate-spin" /> : null}
         Create my account {!busy && <ArrowRight size={17} />}
       </Button>

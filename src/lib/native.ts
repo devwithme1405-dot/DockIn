@@ -8,10 +8,10 @@
 
 import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 
-export type NotifState = "granted" | "denied" | "prompt";
+type NotifState = "granted" | "denied" | "prompt";
 
 /** What the phone reports after sending a pass to MyCamu. */
-export interface CamuSendResult {
+interface CamuSendResult {
   made: boolean;
   already?: boolean;
   code?: string;

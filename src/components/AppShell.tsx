@@ -1,93 +1,45 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CalendarDays, ChartNoAxesColumn, House, Menu, MessagesSquare, Settings, SquareCheckBig, UsersRound, UtensilsCrossed } from "lucide-react";
-import { useUnreadChats } from "@/lib/chat";
-import { FRIENDS } from "@/lib/features";
-import { applyTextScale, applyTheme, ensureCategories, getProfile } from "@/lib/repo";
-import { db } from "@/lib/db";
-import { toDateStr } from "@/lib/dates";
-import { ToastProvider, cx } from "./ui";
-import { RemindersSync } from "./RemindersSync";
-import { StatsPublisher } from "./StatsPublisher";
-import { NotifyAsk } from "./NotifyAsk";
-import { CropHost } from "./PhotoCropper";
-import { SocialSync } from "./SocialSync";
-import { AppUpdate } from "./AppUpdate";
-import { ShareInbox } from "./ShareInbox";
-import { WidgetsSync } from "./WidgetsSync";
-import { V3Host } from "./v3/V3Host";
-import { WebCamu } from "./camu/WebCamu";
+import { usePathname, useRouter } from "next/navigation";
+import { BannedScreen } from "@/components/AccountNotices";
+import { AppUpdate } from "@/components/AppUpdate";
+import { InstallPrompt } from "@/components/InstallPrompt";
+import { NotifyAsk } from "@/components/NotifyAsk";
+import { OfflineLayer } from "@/components/Offline";
+import { CropHost } from "@/components/PhotoCropper";
+import { RemindersSync } from "@/components/RemindersSync";
+import { ShareInbox } from "@/components/ShareInbox";
+import { SocialSync } from "@/components/SocialSync";
+import { StatsPublisher } from "@/components/StatsPublisher";
+import { TabHost } from "@/components/TabHost";
+import { WidgetsSync } from "@/components/WidgetsSync";
+import { CampusLayer } from "@/components/campus/Layer";
+import { WebCamu } from "@/components/camu/WebCamu";
+import { DesktopNav } from "@/components/shell/DesktopNav";
+import { TabBar } from "@/components/shell/TabBar";
+import { cx, ToastProvider } from "@/components/ui";
+import { IdentityGate, NicknameAsk } from "@/components/v3/Identity";
+import { V3Host } from "@/components/v3/V3Host";
+import { signOutCloud, useAuth } from "@/lib/auth";
+import { installBackHandler } from "@/lib/backClose";
 import { startWebCamu } from "@/lib/college";
-import { usePreview } from "@/lib/v3/flags";
+import { FRIENDS } from "@/lib/features";
 import { useIdentityStatus } from "@/lib/identity";
-import { IdentityGate, NicknameAsk } from "./v3/Identity";
-import { BannedScreen } from "./AccountNotices";
+import { showMessPass } from "@/lib/messPass";
+import { appReady, DockIn, isNativeApp, onPhone } from "@/lib/native";
+import { startNet } from "@/lib/net";
 import { installErrorReports, startPresence, useBan } from "@/lib/presence";
 import { forgetPushToken } from "@/lib/push";
-import { signOutCloud } from "@/lib/auth";
-import { useAuth } from "@/lib/auth";
-import { DockIn, appReady, isNativeApp, onPhone } from "@/lib/native";
+import { applyTextScale, applyTheme, getProfile } from "@/lib/repo";
 import { setupSeen } from "@/lib/setup";
 import { getSupabase } from "@/lib/supabase";
 import { getSyncStatus, startSync, subscribeSync } from "@/lib/sync";
 import { goTab, tabOf } from "@/lib/tabs";
-import { showMessPass } from "@/lib/messPass";
-import { TabHost } from "./TabHost";
-import { CampusLayer } from "./campus/Layer";
-import { OfflineLayer } from "./Offline";
-import { InstallPrompt } from "./InstallPrompt";
-import { startNet } from "@/lib/net";
-import { useCampus } from "@/lib/campus/flag";
-import { Dock } from "./campus/Dock";
-import { installBackHandler } from "@/lib/backClose";
 import { startTelemetry, takeBroadcastOpen } from "@/lib/telemetry";
+import { usePreview } from "@/lib/v3/flags";
 import { syncWebPush } from "@/lib/webpush";
-
-/**
- * How many things want attention right now: your own tasks that are overdue or
- * due today, plus anything shared with you that you have not ticked off. It
- * rides on the Tasks tab so the nudge is there without a notification.
- */
-function useNeedsAttention(): number {
-  return (
-    useLiveQuery(async () => {
-      const today = toDateStr();
-      const mine = await db.tasks
-        .filter((t) => !t.deletedAt && !t.done && !!t.dueDate && t.dueDate <= today)
-        .count();
-      if (!FRIENDS) return mine;
-      const states = new Map((await db.shareState.toArray()).map((s) => [s.id, s]));
-      const shared = (await db.shares.toArray()).filter((s) => {
-        const st = states.get(s.id);
-        if (st?.done || st?.hidden) return false;
-        return !s.dueDate || s.dueDate <= today;
-      }).length;
-      return mine + shared;
-    }, []) ?? 0
-  );
-}
-
-const TABS = [
-  { href: "/", label: "Today", icon: House },
-  { href: "/attendance", label: "Attendance", icon: ChartNoAxesColumn },
-  { href: "/timetable", label: "Timetable", icon: CalendarDays },
-  { href: "/cafeteria", label: "Cafeteria", icon: UtensilsCrossed },
-  { href: "/tasks", label: "Tasks", icon: SquareCheckBig },
-  ...(FRIENDS ? [{ href: "/circle", label: "Friends", icon: UsersRound }] : []),
-];
-
-/** DockIn 3 (preview): Friends moves to the middle as a raised chat button. */
-const TABS_V3 = [
-  { href: "/", label: "Today", icon: House },
-  { href: "/attendance", label: "Attendance", icon: ChartNoAxesColumn },
-  { href: "/timetable", label: "Timetable", icon: CalendarDays },
-  ...(FRIENDS ? [{ href: "/circle", label: "Friends", icon: MessagesSquare, raised: true }] : []),
-  { href: "/cafeteria", label: "Cafeteria", icon: UtensilsCrossed },
-  { href: "/tasks", label: "Tasks", icon: SquareCheckBig },
-];
 
 /**
  * Pages that stand on their own, outside the app's tabs and its sign-in gate:
@@ -165,10 +117,6 @@ export function AppShell({ children }: { children: ReactNode }) {
     // after onboarding — and once for anyone who had the app before it existed.
     if (onboarded && pathname !== "/setup" && isNativeApp() && !setupSeen()) router.replace("/setup");
   }, [bare, profile, pathname, router, authLoading, userId, sync.ready, gaveUp]);
-
-  useEffect(() => {
-    void ensureCategories();
-  }, []);
 
   // DockIn Admin: that this student opened the app (version, setup health) and any crash.
   useEffect(() => {
@@ -531,188 +479,3 @@ function IdentityLayer({ userId, email, name }: { userId: string | null; email: 
   if (status === "verified" && name !== undefined && !name.trim() && !named) return <NicknameAsk onDone={() => setNamed(true)} />;
   return null;
 }
-
-/**
- * Desktop/laptop navigation: a proper left sidebar (≥ lg only — phones and
- * tablets keep the bottom TabBar untouched). The hamburger collapses it to an
- * icon rail; the choice is remembered. Same tabs, badges and Settings the app
- * has, so everything is one click from any screen on a big screen.
- */
-function DesktopNav({ pathname }: { pathname: string }) {
-  const attention = useNeedsAttention();
-  const chats = useUnreadChats();
-  const asks = useLiveQuery(() => db.friends.filter((f) => f.status === "pending" && f.theyAsked).count(), []) ?? 0;
-  const unread = chats + asks;
-  const v3 = usePreview();
-  const tabs: { href: string; label: string; icon: typeof House }[] = v3 ? TABS_V3 : TABS;
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem("dockin-nav-collapsed") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const toggle = () =>
-    setCollapsed((c) => {
-      const n = !c;
-      try {
-        localStorage.setItem("dockin-nav-collapsed", n ? "1" : "0");
-      } catch {
-        /* private mode */
-      }
-      return n;
-    });
-
-  const item = (href: string, label: string, Icon: typeof House, badge: number) => {
-    const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
-    return (
-      <li key={href}>
-        <a
-          href={href}
-          aria-current={active ? "page" : undefined}
-          title={collapsed ? label : undefined}
-          className={cx(
-            "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[14.5px] font-bold transition active:scale-[0.98]",
-            collapsed && "justify-center",
-            active ? "bg-accent text-white shadow-sm" : "text-muted hover:bg-black/5 dark:hover:bg-white/5",
-          )}
-        >
-          <span className="relative shrink-0">
-            <Icon size={21} strokeWidth={active ? 2.4 : 2} />
-            {badge > 0 && (
-              <span className="absolute -top-1.5 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold text-white tabular-nums">
-                {badge > 9 ? "9+" : badge}
-              </span>
-            )}
-          </span>
-          {!collapsed && <span className="truncate">{label}</span>}
-        </a>
-      </li>
-    );
-  };
-
-  return (
-    <aside
-      className={cx(
-        "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface-2/60 backdrop-blur lg:flex",
-        collapsed ? "w-[4.75rem]" : "w-64",
-      )}
-    >
-      <div className={cx("flex items-center gap-2 px-3 pt-4 pb-2", collapsed && "justify-center")}>
-        <button
-          onClick={toggle}
-          aria-label={collapsed ? "Expand menu" : "Collapse menu"}
-          className="grid size-10 shrink-0 place-items-center rounded-xl text-muted transition hover:bg-black/5 active:scale-95 dark:hover:bg-white/5"
-        >
-          <Menu size={22} />
-        </button>
-        {!collapsed && <span className="font-display text-[20px] font-extrabold tracking-tight">DockIn</span>}
-      </div>
-      <nav aria-label="Main" className="flex-1 overflow-y-auto px-2 py-2">
-        <ul className="flex flex-col gap-1">
-          {tabs.map(({ href, label, icon }) => item(href, label, icon, href === "/tasks" ? attention : href === "/circle" ? unread : 0))}
-        </ul>
-      </nav>
-      <div className="border-t border-line px-2 py-3">
-        <ul className="flex flex-col gap-1">{item("/settings", "Settings", Settings, 0)}</ul>
-      </div>
-    </aside>
-  );
-}
-
-function TabBar({ pathname }: { pathname: string }) {
-  const attention = useNeedsAttention();
-  const chats = useUnreadChats();
-  const asks = useLiveQuery(() => db.friends.filter((f) => f.status === "pending" && f.theyAsked).count(), []) ?? 0;
-  const unread = chats + asks;
-  const v3 = usePreview();
-  const campus = useCampus();
-  const tabs: { href: string; label: string; icon: typeof House; raised?: boolean }[] = v3 ? TABS_V3 : TABS;
-  if (campus) return <Dock pathname={pathname} tasks={attention} chats={unread} />;
-  return (
-    // A strip of stitched leather floating over the page; the current tab is a
-    // glowing orange tile, the way a lit key looks on a desk.
-    <nav
-      aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 mx-auto w-full max-w-md px-3 pb-[max(0.625rem,var(--sab))] lg:hidden"
-    >
-      <ul
-        className={cx(
-          "glass-nav grid h-[70px] items-center gap-0.5 rounded-[26px] px-1.5",
-          tabs.length > 5 ? "grid-cols-6" : "grid-cols-5",
-        )}
-      >
-        {tabs.map(({ href, label, icon: Icon, raised }) => {
-          const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
-          if (raised) {
-            const badge = unread;
-            return (
-              <li key={href} className="relative z-[2] flex justify-center">
-                <a href={href} aria-current={active ? "page" : undefined} aria-label={badge ? `${label}, ${badge} new` : label} className="nav-raised-wrap">
-                  <span className={cx("nav-raised", active && "nav-raised-on")}>
-                    <Icon size={24} strokeWidth={2.3} />
-                    {badge > 0 && (
-                      <span className="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full border-2 border-[#6c3416] bg-danger px-1 text-[10.5px] font-bold text-white tabular-nums">
-                        {badge > 9 ? "9+" : badge}
-                      </span>
-                    )}
-                  </span>
-                  <span className={cx("mt-0.5 text-[9.5px] font-bold tracking-[0.01em]", active ? "text-white" : "text-[#f6dcbd]/85")}>{label}</span>
-                </a>
-              </li>
-            );
-          }
-          return (
-            <li key={href} className="relative z-[1]">
-              {/* A plain link: the shell turns the tap into an instant tab switch. */}
-              <a
-                href={href}
-                aria-current={active ? "page" : undefined}
-                className={cx(
-                  "flex h-[54px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-[16px] text-[9.5px] font-bold tracking-[0.01em] transition-[color,transform] duration-200 active:scale-95",
-                  active ? "tab-glow" : "text-[#f6dcbd]/85",
-                )}
-              >
-                <Tab label={label} icon={Icon} active={active} badge={href === "/tasks" ? attention : href === "/circle" ? unread : 0} />
-              </a>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
-  );
-}
-
-/**
- * The inside of a tab. There is no "loading" state any more, and no timer that
- * reloads the page if a tab is slow — a tab switch has nothing to wait for.
- */
-function Tab({
-  label,
-  icon: Icon,
-  active,
-  badge,
-}: {
-  label: string;
-  icon: typeof House;
-  active: boolean;
-  badge: number;
-}) {
-  return (
-    <>
-      <span className="relative">
-        <Icon size={21} strokeWidth={active ? 2.4 : 2} />
-        {badge > 0 && (
-          <span
-            className="absolute -top-1.5 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full border border-[#6c3416] bg-danger px-1 text-[10px] font-bold text-white tabular-nums"
-            aria-label={`${badge} need attention`}
-          >
-            {badge > 9 ? "9+" : badge}
-          </span>
-        )}
-      </span>
-      <span className="max-w-full truncate px-0.5">{label}</span>
-    </>
-  );
-}
-

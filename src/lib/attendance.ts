@@ -1,5 +1,5 @@
 import { addDays } from "./dates";
-import type { AttendanceSummary, Session, SessionStatus, Subject } from "./types";
+import type { AttendanceSummary, Session, Subject } from "./types";
 
 /**
  * Attendance maths.
@@ -102,36 +102,6 @@ interface Dated {
   weight: number;
 }
 
-/**
- * Marking streak: how many class days in a row are fully marked, counting back
- * from today. Today only counts once every class today is marked, and an
- * unfinished today never breaks the streak. Days with only cancelled/holiday
- * classes are skipped.
- */
-export function computeStreak(
-  sessions: Pick<Dated, "date" | "status">[],
-  today: string,
-): number {
-  const byDate = new Map<string, Pick<Dated, "status">[]>();
-  for (const s of sessions) {
-    if (s.date > today) continue;
-    const list = byDate.get(s.date);
-    if (list) list.push(s);
-    else byDate.set(s.date, [s]);
-  }
-  const dates = [...byDate.keys()].sort().reverse();
-  let streak = 0;
-  for (const d of dates) {
-    const day = byDate.get(d)!;
-    const allMarked = day.every((s) => s.status !== "unmarked");
-    if (d === today && !allMarked) continue;
-    if (!allMarked) break;
-    const counted = day.some((s) => s.status === "present" || s.status === "absent");
-    if (counted) streak += 1;
-  }
-  return streak;
-}
-
 export interface TrendPoint {
   /** Monday of that week, YYYY-MM-DD */
   week: string;
@@ -178,23 +148,6 @@ export function countCancelled(sessions: Pick<Session, "status">[]): number {
 }
 
 /**
- * The last few classes you actually marked, oldest first.
- *
- * Shown as a strip under the ring, so a run of absences is visible as a shape
- * before you have read a single number. Unmarked, cancelled and holiday classes
- * are skipped: a gap you never answered says nothing about how you are doing.
- */
-export function recentForm<T extends { status: SessionStatus; date: string; start: string }>(
-  sessions: T[],
-  n = 14,
-): T[] {
-  return sessions
-    .filter((s) => s.status === "present" || s.status === "absent")
-    .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start))
-    .slice(-n);
-}
-
-/**
  * What missing the next few classes would do to you.
  *
  * This is the question the app exists to answer. MyCamu will tell you what your
@@ -217,49 +170,6 @@ export function ifYouMiss(
 export function countable(sessions: Pick<Session, "status">[]): number {
   return sessions.filter((s) => s.status === "unmarked" || s.status === "present" || s.status === "absent")
     .length;
-}
-
-export type DayForm = "none" | "all" | "some" | "missed" | "holiday" | "future";
-
-/**
- * The last seven days, as one square each.
- *
- * A percentage says where you stand; it says nothing about whether this week
- * went well. Seven squares do, in the space of a line — and a run of red is a
- * thing you notice long before a number moves.
- */
-export function weekForm(
-  sessions: Pick<Session, "date" | "status">[],
-  today: string,
-  days = 7,
-): { date: string; form: DayForm }[] {
-  const byDate = new Map<string, Pick<Session, "date" | "status">[]>();
-  for (const s of sessions) byDate.set(s.date, [...(byDate.get(s.date) ?? []), s]);
-
-  const out: { date: string; form: DayForm }[] = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const date = addDays(today, -i);
-    const list = byDate.get(date) ?? [];
-    if (date > today) {
-      out.push({ date, form: "future" });
-      continue;
-    }
-    if (list.length > 0 && list.every((s) => s.status === "holiday")) {
-      out.push({ date, form: "holiday" });
-      continue;
-    }
-    const counted = list.filter((s) => s.status === "present" || s.status === "absent");
-    if (counted.length === 0) {
-      out.push({ date, form: "none" });
-      continue;
-    }
-    const absent = counted.filter((s) => s.status === "absent").length;
-    out.push({
-      date,
-      form: absent === 0 ? "all" : absent === counted.length ? "missed" : "some",
-    });
-  }
-  return out;
 }
 
 /**

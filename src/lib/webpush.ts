@@ -12,12 +12,12 @@ import { getSupabase } from "./supabase";
 
 const VAPID = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim();
 
-export function webPushSupported(): boolean {
+function webPushSupported(): boolean {
   return typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && !!VAPID;
 }
 
 /** iOS needs the PWA added to the home screen before it will allow push. */
-export function iosNeedsInstall(): boolean {
+function iosNeedsInstall(): boolean {
   if (typeof navigator === "undefined") return false;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true;

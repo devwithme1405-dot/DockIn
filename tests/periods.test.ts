@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { addSlot, addSubject, appliesOn, applyWeekPlan, ensureSessionsForDate, resetAll } from "@/lib/repo";
+import { addSlot, addSubject, appliesOn, resetAll } from "@/lib/repo";
 import {
   DEFAULT_GRID,
   inferGrid,
@@ -89,61 +89,6 @@ describe("a timetable that changes mid-semester", () => {
     expect(appliesOn({ from: "2026-10-06", until: null }, "2026-10-06")).toBe(true);
     expect(appliesOn({ from: null, until: "2026-10-05" }, "2026-10-06")).toBe(false);
   });
-
-  it("leaves attendance already recorded against the old week alone", async () => {
-    const dsa = await addSubject({ name: "Data Structures", code: "DSA" });
-    await addSlot({ subjectId: dsa.id, weekday: 1, start: "09:25", end: "10:25", kind: "lecture" });
-
-    const firstMonday = "2026-10-05";
-    await ensureSessionsForDate(firstMonday);
-    const [before] = await db.sessions.toArray();
-    await db.sessions.update(before.id, { status: "present" });
-
-    // From the 12th the class moves to the afternoon.
-    const changeDay = "2026-10-12";
-    await applyWeekPlan(
-      {
-        subjects: [{ name: "Data Structures", code: "DSA" }],
-        classes: [{ subject: 0, weekday: 1, start: "13:45", end: "14:45", kind: "lecture" }],
-      },
-      changeDay,
-    );
-
-    // The marked class is untouched, and nothing new appears on that old day.
-    await ensureSessionsForDate(firstMonday);
-    const old = await db.sessions.where("date").equals(firstMonday).toArray();
-    expect(old).toHaveLength(1);
-    expect(old[0]).toMatchObject({ status: "present", start: "09:25" });
-
-    // The new week starts on the change day, and only the new time shows up.
-    await ensureSessionsForDate(changeDay);
-    const now = await db.sessions.where("date").equals(changeDay).toArray();
-    expect(now).toHaveLength(1);
-    expect(now[0].start).toBe("13:45");
-
-    // The subject was reused rather than duplicated.
-    expect(await db.subjects.filter((s) => !s.deletedAt).count()).toBe(1);
-  });
-
-  it("replaces outright when there is no history to protect", async () => {
-    await applyWeekPlan({
-      subjects: [{ name: "DBMS" }, { name: "Full Stack" }],
-      classes: [
-        { subject: 0, weekday: 4, start: "09:25", end: "10:25", kind: "lecture" },
-        { subject: 1, weekday: 2, start: "08:20", end: "12:35", kind: "practical" },
-      ],
-    });
-    expect(await db.subjects.filter((s) => !s.deletedAt).count()).toBe(2);
-    expect(await db.slots.filter((s) => !s.deletedAt).count()).toBe(2);
-
-    await applyWeekPlan({
-      subjects: [{ name: "DBMS" }],
-      classes: [{ subject: 0, weekday: 4, start: "11:35", end: "12:35", kind: "lecture" }],
-    });
-    const slots = await db.slots.filter((s) => !s.deletedAt).toArray();
-    expect(slots).toHaveLength(1);
-    expect(slots[0].start).toBe("11:35");
-  });
 });
 
 describe("changing a class that already has attendance", () => {
@@ -217,25 +162,5 @@ describe("changing a class that already has attendance", () => {
     expect(kept!.deletedAt).toBeNull();
     expect(kept!.until).toBeTruthy();
     expect(await db.sessions.get(`${slot.id}:2026-09-07`)).toBeTruthy();
-  });
-});
-
-describe("a retired class disappears from the week ahead", () => {
-  it("is left off the days it no longer runs on", async () => {
-    const { slotsOn } = await import("@/lib/calendar");
-    const base = {
-      id: "s1", subjectId: "x", weekday: 1, start: "09:25", end: "10:25",
-      kind: "lecture" as const, weight: 1, createdAt: 0, updatedAt: 0, deletedAt: null,
-    };
-    const mondayBefore = "2026-10-05";
-    const mondayAfter = "2026-10-19";
-    const stopped = { ...base, until: "2026-10-12" };
-
-    expect(slotsOn([stopped], mondayBefore)).toHaveLength(1);
-    expect(slotsOn([stopped], mondayAfter)).toHaveLength(0);
-
-    const starts = { ...base, from: "2026-10-12" };
-    expect(slotsOn([starts], mondayBefore)).toHaveLength(0);
-    expect(slotsOn([starts], mondayAfter)).toHaveLength(1);
   });
 });

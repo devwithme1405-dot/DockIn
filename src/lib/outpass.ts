@@ -144,7 +144,7 @@ const NUMBER_WORDS: Record<string, number> = {
 const NUMS = Object.keys(NUMBER_WORDS).join("|");
 
 /** Lower-case, fixed spellings, number words and "saade 4" made into plain clocks. */
-export function normalisePass(raw: string): string {
+function normalisePass(raw: string): string {
   let t = ` ${raw.toLowerCase().replace(/[–—]/g, "-").replace(/[,!?;"'()]/g, " ").replace(/\s+/g, " ")} `;
   for (const [re, to] of SPELLINGS) t = t.replace(re, to);
   // "saat baje", "das se paanch", "teen tak" — number words only next to time words.

@@ -1,11 +1,10 @@
 "use client";
 
 import { useId } from "react";
-import { cx } from "../ui";
+import { Bot } from "@/components/campus/Bot";
+import { cx } from "@/components/ui";
+import type { BotMood } from "@/components/v3/botMood";
 import { useCampus } from "@/lib/campus/flag";
-import { Bot } from "../campus/Bot";
-
-export type BotMood = "idle" | "listening" | "thinking" | "talking" | "happy" | "wave";
 
 /**
  * DockBot — DockIn's little leather robot. Drawn, not an image: stitched

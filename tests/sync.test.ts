@@ -1,8 +1,13 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { addExpense, addSubject, addTask, deleteTask, resetAll, saveProfile, updateTask } from "@/lib/repo";
+import { addSubject, addTask, deleteTask, resetAll, saveProfile, updateTask } from "@/lib/repo";
 import { SYNC_KINDS, clearSyncState, resetSyncStatus, syncOnce, type Remote, type RemoteRow } from "@/lib/sync";
+
+// Money kept by early versions still backs up.
+const old = { createdAt: 1, updatedAt: 1, deletedAt: null };
+const addExpense = (e: { amount: number; category: string; date: string }) => db.expenses.put({ ...old, id: `e${e.date}`, note: "", ...e });
+const addDue = (d: { person: string; amount: number; dir: "owed" | "owe"; date: string }) => db.dues.put({ ...old, id: `d${d.date}`, note: "", paid: 0, settledAt: null, ...d });
 
 // localStorage is not available in the node test environment
 const store = new Map<string, string>();
@@ -179,7 +184,6 @@ describe("a server that does not know a new kind yet", () => {
   }
 
   it("still backs up everything else, and tries the new kind again later", async () => {
-    const { addDue } = await import("@/lib/repo");
     const { getSyncStatus } = await import("@/lib/sync");
     const old = new OldServer();
     await addExpense({ amount: 60, category: "food", date: "2026-11-07" });

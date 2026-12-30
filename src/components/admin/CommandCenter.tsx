@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, BellRing, Bug, CheckCircle2, Download, Flag, Megaphone, Radio, ShieldAlert, Smartphone, UserPlus, Users, Wifi } from "lucide-react";
+import { Activity, BellRing, Bug, Download, Flag, Radio, ShieldAlert, Smartphone, UserPlus, Users, Wifi } from "lucide-react";
 import { change, overview2, pctOf, type Overview2 } from "@/lib/adminApi";
 import { AreaChart, Donut, Sparkline } from "./charts";
 import { Card, Delta, Failed, fmt, Freshness, Kpi, LiveDot, Skeleton, useAuto, useLoad } from "./parts";
@@ -176,15 +176,3 @@ function buildAlerts(o: Overview2) {
     a.push({ key: "ghost", tone: "warn", icon: <Radio size={18} />, title: "Nobody online right now", sub: `${fmt(o.active_24h)} were active in the last day` });
   return a.slice(0, 2);
 }
-
-/** A nothing-wrong reassurance used elsewhere. */
-export function AllClear({ label }: { label: string }) {
-  return (
-    <div className="flex items-center gap-2 rounded-xl border border-safe/30 bg-safe-soft px-3.5 py-2.5 text-[13px] font-semibold text-safe">
-      <CheckCircle2 size={16} /> {label}
-    </div>
-  );
-}
-
-/** A compact "sent a notification" marker reused by the activity feed. */
-export const FEED_ICON = Megaphone;

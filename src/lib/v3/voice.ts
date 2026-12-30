@@ -4,20 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { PluginListenerHandle } from "@capacitor/core";
 import { DockIn, isNativeApp, type SpeechEvent } from "../native";
 
-/** Languages the phone's recogniser takes, in the order students are most likely to want them. */
-export const VOICE_LANGS: { tag: string; label: string }[] = [
-  { tag: "hi-IN", label: "Hindi + English" },
-  { tag: "en-IN", label: "English" },
-  { tag: "bn-IN", label: "বাংলা" },
-  { tag: "ta-IN", label: "தமிழ்" },
-  { tag: "te-IN", label: "తెలుగు" },
-  { tag: "mr-IN", label: "मराठी" },
-  { tag: "gu-IN", label: "ગુજરાતી" },
-  { tag: "kn-IN", label: "ಕನ್ನಡ" },
-  { tag: "ml-IN", label: "മലയാളം" },
-  { tag: "pa-IN", label: "ਪੰਜਾਬੀ" },
-];
-
 const LANG_KEY = "dockin-voice-lang";
 
 export function savedVoiceLang(): string {
@@ -266,24 +252,4 @@ export function useVoice(onFinal: (text: string) => void, opts?: { hints?: strin
   }, []);
 
   return { state, partial, level, error, start, finish, cancel };
-}
-
-/** Read text aloud in a language. Emoji are skipped so they aren't spelt out. */
-export function speak(text: string, lang: string) {
-  const clean = text.replace(/[\u{1F300}-\u{1FAFF}☀-➿️]/gu, "").trim();
-  if (!clean) return;
-  if (isNativeApp()) {
-    void DockIn.speak({ text: clean, lang }).catch(() => {});
-    return;
-  }
-  if (typeof speechSynthesis === "undefined") return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(clean);
-  u.lang = lang;
-  speechSynthesis.speak(u);
-}
-
-export function stopSpeaking() {
-  if (isNativeApp()) void DockIn.stopSpeaking().catch(() => {});
-  else if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel();
 }

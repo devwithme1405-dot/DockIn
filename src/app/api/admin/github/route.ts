@@ -1,4 +1,4 @@
-import { adminCaller } from "@/lib/adminServer";
+import { adminCaller } from "@/server/admin";
 
 /**
  * DockIn Admin → APK downloads as GitHub counts them. Each build replaces its

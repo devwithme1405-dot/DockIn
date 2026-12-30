@@ -92,6 +92,10 @@ final class ShareIn {
     }
 
     private static JSONObject copy(Context c, Uri uri, File base) throws Exception {
+        // Only what another app truly hands over. A "file:" address, or one of our own, would
+        // have DockIn read its private files and send them on in a chat.
+        String from = uri.getAuthority();
+        if (!"content".equals(uri.getScheme()) || from == null || from.startsWith(c.getPackageName())) return null;
         ContentResolver cr = c.getContentResolver();
         String type = cr.getType(uri);
         if (type != null && type.startsWith("image/")) return null; // documents only
@@ -109,7 +113,9 @@ final class ShareIn {
         }
         if (size > MAX_FILE) return null;
         if (name == null || name.trim().isEmpty()) name = uri.getLastPathSegment() == null ? "document" : uri.getLastPathSegment();
-        name = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+        name = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+        if (name.startsWith(".")) name = "_" + name;
+        if (name.length() > 120) name = name.substring(name.length() - 120);
         if (!base.exists() && !base.mkdirs()) return null;
         File out = new File(base, name);
         long total = 0;

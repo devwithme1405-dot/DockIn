@@ -289,7 +289,7 @@ export async function makeCopy(
  * Draws the Word file as pages (docx-preview) and has the phone print that to
  * an A4 PDF. Needs the app: a browser would show a print dialog instead.
  */
-export async function docxToPdf(docx: Blob): Promise<Blob> {
+async function docxToPdf(docx: Blob): Promise<Blob> {
   if (!isNativeApp()) throw new SolutionError("Turning Word into PDF works in the DockIn app.");
   const html = await docxHtml(docx);
   let data: string;
@@ -309,7 +309,7 @@ export async function docxToPdf(docx: Blob): Promise<Blob> {
 }
 
 /** The Word file as one printable HTML page per Word page. Exported for tests. */
-export async function docxHtml(docx: Blob): Promise<string> {
+async function docxHtml(docx: Blob): Promise<string> {
   const { renderAsync } = await import("docx-preview");
   const host = document.createElement("div");
   const styles = document.createElement("div");
@@ -347,7 +347,7 @@ section.docx:last-of-type { break-after: auto; page-break-after: auto; }
 // Making Word files smaller
 
 /** Re-encodes big photos inside a .docx (same names, same places) until it fits. */
-export async function shrinkDocx(docx: Blob, target: number): Promise<Blob> {
+async function shrinkDocx(docx: Blob, target: number): Promise<Blob> {
   if (docx.size <= target) return docx;
   const JSZip = (await import("jszip")).default;
   const zip = await JSZip.loadAsync(docx);

@@ -1,12 +1,4 @@
 "use client";
-
-/**
- * Browser side of the server LMS bridge: thin, typed calls to /api/lms/*. This is
- * what gives iPhone and any browser the LMS feature (connect, to-do, hand-in) the
- * Android app has — the request goes to DockIn's server, which talks to Moodle.
- */
-
-import { useCallback, useEffect, useState } from "react";
 import { getSupabase } from "../supabase";
 import type { LmsItem } from "../native";
 
@@ -79,27 +71,3 @@ export const lmsWeb = {
     return call<{ status: string }>("/api/lms/submit", { method: "POST", body: fd });
   },
 };
-
-/** Live LMS link status, refreshed on mount and when the tab comes back. */
-export function useLmsLink(): { status: LmsLinkStatus | null; loading: boolean; refresh: () => void } {
-  const [status, setStatus] = useState<LmsLinkStatus | null>(null);
-  const [loading, setLoading] = useState(true);
-  const refresh = useCallback(() => {
-    setLoading(true);
-    lmsWeb
-      .status()
-      .then((s) => setStatus(s))
-      .catch(() => setStatus({ connected: false }))
-      .finally(() => setLoading(false));
-  }, []);
-  useEffect(() => {
-    const t = setTimeout(refresh, 0);
-    const on = () => document.visibilityState === "visible" && refresh();
-    document.addEventListener("visibilitychange", on);
-    return () => {
-      clearTimeout(t);
-      document.removeEventListener("visibilitychange", on);
-    };
-  }, [refresh]);
-  return { status, loading, refresh };
-}

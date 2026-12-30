@@ -3,7 +3,7 @@
 import { ShieldCheck } from "lucide-react";
 import { cx } from "@/components/ui";
 import { howLong, passTotals } from "@/lib/campus/passStats";
-import type { CamuPass } from "@/lib/v3/pass";
+import type { CamuPass } from "@/lib/v3/camuPass";
 import { Seg } from "./bits";
 import { SceneBar } from "./Scene";
 

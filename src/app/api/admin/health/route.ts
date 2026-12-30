@@ -1,5 +1,6 @@
-import { adminCaller } from "@/lib/adminServer";
-import { account, googleToken } from "@/lib/fcm";
+import { adminCaller } from "@/server/admin";
+import { env } from "@/server/env";
+import { account, googleToken } from "@/server/push/fcm";
 
 /**
  * DockIn Admin → "is the server side set up?" Each thing notifications and the
@@ -67,7 +68,7 @@ export async function GET(req: Request): Promise<Response> {
   }
 
   const fb = account();
-  if (!process.env.FIREBASE_SERVICE_ACCOUNT) {
+  if (!env.firebaseAccount()) {
     checks.push({ id: "firebase", label: "Firebase (sending)", ok: false, detail: "FIREBASE_SERVICE_ACCOUNT isn't set in Vercel → Settings → Environment Variables." });
   } else if (!fb) {
     checks.push({ id: "firebase", label: "Firebase (sending)", ok: false, detail: "FIREBASE_SERVICE_ACCOUNT is set but isn't a valid service-account JSON (needs project_id, client_email, private_key)." });

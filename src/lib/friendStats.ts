@@ -2,7 +2,8 @@
 
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "./db";
-import { getSupabase } from "./supabase";
+import { callServer } from "./remote";
+import { getSupabase, signedInId } from "./supabase";
 
 /**
  * What one person shares for the Compare screen. Small on purpose (a few KB):
@@ -17,7 +18,7 @@ export interface StatsSubject {
   total: number;
 }
 
-export interface StatsTask {
+interface StatsTask {
   /** Shared tasks carry the same origin on every phone, so they can be lined up. */
   origin: string;
   title: string;
@@ -58,8 +59,7 @@ const KEY = "dockin-stats-published";
 export async function publishStats(data: FriendStatsData | null): Promise<void> {
   const sb = getSupabase();
   if (!sb) return;
-  const { data: auth } = await sb.auth.getUser();
-  const me = auth.user?.id;
+  const me = await signedInId();
   if (!me) return;
   const body = data ? JSON.stringify({ ...data, at: 0 }) : "off";
   let last: string | null = null;
@@ -89,9 +89,11 @@ export async function publishStats(data: FriendStatsData | null): Promise<void> 
 export async function pullFriendStats(): Promise<void> {
   const sb = getSupabase();
   if (!sb) return;
-  const { data, error } = await sb.from("friend_stats").select("user_id,data,updated_at");
-  if (error) return;
-  const rows = (data ?? []) as { user_id: string; data: FriendStatsData; updated_at: string }[];
+  type StatsRow = { user_id: string; data: FriendStatsData; updated_at: string };
+  const one = await callServer<StatsRow[]>(sb, "friend_stats_mine");
+  const got = one === "missing" ? await sb.from("friend_stats").select("user_id,data,updated_at") : one;
+  if ("error" in got && got.error) return;
+  const rows = ("data" in got ? (got.data ?? []) : []) as StatsRow[];
   await db.transaction("rw", db.friendStats, async () => {
     await db.friendStats.clear();
     await db.friendStats.bulkPut(rows.map((r) => ({ userId: r.user_id, data: r.data, at: Date.parse(r.updated_at) || 0 })));

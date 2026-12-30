@@ -1,8 +1,5 @@
-import { attendance } from "@/lib/camu/client";
-import { withCamu } from "@/lib/camu/session";
-import { run } from "@/lib/camu/route";
+import { attendance } from "@/server/camu/client";
+import { camuSession } from "@/server/camu/route";
 
 /** Overall and per-subject attendance. */
-export async function GET(req: Request): Promise<Response> {
-  return run(req, (userId) => withCamu(userId, (s) => attendance(s)));
-}
+export const GET = camuSession("attendance", {}, attendance);

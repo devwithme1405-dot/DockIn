@@ -1,6 +1,6 @@
 // Every record carries sync-ready fields so the local database can later be
 // mirrored to Supabase without changing the shape of the data.
-export interface Base {
+interface Base {
   id: string;
   createdAt: number;
   updatedAt: number;
@@ -138,7 +138,7 @@ export interface AttendanceSummary {
  * "Monginis" and "Tuck Shop" are the real answers, and every campus has
  * different ones.
  */
-export type ExpenseCategory = string;
+type ExpenseCategory = string;
 
 export interface Category extends Base {
   label: string;

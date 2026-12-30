@@ -1,11 +1,8 @@
-import { deleteCreds, service } from "@/lib/lms/store";
-import { run } from "@/lib/lms/route";
+import { lmsEndpoint } from "@/server/lms/route";
+import { deleteCreds } from "@/server/lms/store";
 
-/** Forget this user's stored LMS login. */
-export async function POST(req: Request): Promise<Response> {
-  return run(req, async (userId) => {
-    const sb = service();
-    if (sb) await deleteCreds(sb, userId);
-    return { connected: false };
-  });
-}
+/** Forgets this student's saved LMS login. */
+export const POST = lmsEndpoint("unlink", {}, async ({ me, sb }) => {
+  await deleteCreds(sb, me);
+  return { connected: false };
+});

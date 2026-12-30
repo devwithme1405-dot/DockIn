@@ -16,7 +16,7 @@ import { skyAt, type Sky } from "@/lib/campus/sky";
 // ---------- people ----------
 
 export const HAIR = ["short", "curly", "long", "bun", "cap"] as const;
-export type Hair = (typeof HAIR)[number] | "chef" | "guard";
+type Hair = (typeof HAIR)[number] | "chef" | "guard";
 export const SKIN = ["#e8b78f", "#cf9366", "#b06f43", "#80502f"] as const;
 export const HOODIES = ["#ff7a33", "#2f7fc1", "#2c8a63", "#d9415d", "#33373f"] as const;
 
@@ -84,7 +84,7 @@ const GUARD: Look = { hair: "guard", skin: SKIN[2], shirt: "#8fa3b8", pants: "#3
 
 // ---------- outdoors ----------
 
-export const tree = (x: number, y: number, z: number, s: Sky) => {
+const tree = (x: number, y: number, z: number, s: Sky) => {
   const c = s.night ? "#12473f" : s.ground === "#74bf5c" ? "#2f8a4e" : "#5f6b2c";
   return `<g transform="translate(${x} ${y}) scale(${z})"><path d="M-3 0h6v-30h-6z" fill="${s.night ? "#2a2a33" : "#7a4a2b"}"/><path d="M0-86c20 0 31 16 29 33S14-22 0-22s-27-13-29-31S-20-86 0-86z" fill="${c}"/><path d="M6-85c17 3 25 17 23 32S14-22 0-22c16-12 21-39 6-63z" fill="#0002"/></g>`;
 };
@@ -102,46 +102,11 @@ function orb(t: number, s: Sky, x0 = 40, x1 = 340, base = 190, h = 165): string 
 const hands = (t: number, r: number) =>
   `<g stroke="#15171c" stroke-linecap="round" stroke-width="3"><path d="M0 0v-${r * 0.47}" transform="rotate(${(t % 720) / 2})"/><path d="M0 0v-${r * 0.72}" stroke-width="2" transform="rotate(${(t % 60) * 6})"/></g>`;
 
-export const H_CAMPUS = 300;
-/** Today: the main block, its tower clock telling the real time. */
-export function campusArt(t: number): string {
-  const s = skyAt(t);
-  const n = s.night;
-  const shade = n ? "#0a1a38" : "#0002";
-  const win = n ? "#ffd76a" : t > 1050 || t < 400 ? "#ffe2a0" : "#4c86ad";
-  let w = "";
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 11; c++) if (c !== 5) w += `<rect x="${41 + c * 28.5}" y="${178 + r * 25}" width="17" height="15" rx="2.5" fill="${n && (r * 7 + c * 5) % 4 === 0 ? "#29456f" : win}"/>`;
-  return `${orb(t, s)}<path d="M-60 206c30-22 88-12 144-24s52-20 88-4 54-14 92-6 74-6 186 22v106H-60z" fill="${s.far}" opacity=".55"/><g transform="translate(97 0)"><path d="M168 96h54v170h-54z" fill="${s.wall}"/><path d="M204 96h18v170h-18z" fill="${shade}"/><path d="M160 98l35-30 35 30z" fill="${n ? "#7a3324" : "#d9502a"}"/><path d="M195 68l35 30h-26z" fill="#0002"/><g transform="translate(195 128)"><circle r="18" fill="#fff"/>${hands(t, 18)}</g></g><path d="M24 164h342v102H24z" fill="${s.wall}"/><path d="M24 164h342v6H24z" fill="#fff" opacity="${n ? 0.12 : 0.6}"/><path d="M222 170h144v96H222z" fill="${shade}" opacity=".45"/>${w}<path d="M174 266v-40a21 21 0 0 1 42 0v40z" fill="${n ? "#ffd76a" : "#15344a"}"/><path d="M194 206h2v60h-2z" fill="${s.wall}"/><path d="M-60 262h510v40H-60z" fill="${s.ground}"/><path d="M180 262h30l-1 40h-28z" fill="${s.path}"/>${tree(14, 272, 1, s)}${tree(62, 276, 0.66, s)}${tree(374, 274, 1.08, s)}${tree(322, 277, 0.62, s)}`;
-}
-
-// ---------- the skyline behind Today ----------
-
-export const H_SKYLINE = 96;
-/** Two flat layers of campus roofs, in the sky's own colours. */
-export function skylineArt(t: number): string {
-  const s = skyAt(t);
-  return `<path d="M-60 96V52h46V36h58v16h30V44h52v-9h38v9h26v14h36V30h7V14l9-10 9 10v16h7v24h44V40h64v12h34V44h60v52z" fill="${s.far}" opacity=".32"/><path d="M-60 96V72h70V60h74v12h40V64h88v14h46V58h30v-6h36v6h28v18h38V66h70v30z" fill="${s.far}" opacity=".6"/>`;
-}
-
 // ---------- the auto ----------
 
-export function autoArt(rider = ""): string {
+function autoArt(rider = ""): string {
   return `<ellipse cx="52" cy="2" rx="50" ry="4" fill="#0002"/><path d="M6-34C9-56 18-62 38-62h26c15 0 21 12 26 28z" fill="#f7c52b"/><path d="M16-34c2-14 8-20 20-20h6v20zM49-54h14c9 0 13 9 16 20H49z" fill="#d9f0fb"/>${rider}<path d="M3-36h88c9 2 13 10 13 24H3z" fill="#2f8f5b"/><path d="M3-24h100v4H3z" fill="#f7c52b"/><circle cx="101" cy="-26" r="3.500" fill="#fff6cf"/><g fill="#20242b"><circle cx="24" cy="-9" r="10"/><circle cx="84" cy="-9" r="10"/></g><g fill="#aeb6bd"><circle cx="24" cy="-9" r="4"/><circle cx="84" cy="-9" r="4"/></g>`;
 }
-
-// ---------- stickers ----------
-
-const STICKERS = [
-  `<path d="M16 14h32l-5 40c-1 4-3 5-6 5H27c-3 0-5-1-6-5z" fill="#d98a48"/><path d="M15 12h34l-1 9H16z" fill="#f7dcb4"/><path d="M36 21h11l-4 33c-1 3-2 5-5 5z" fill="#0000001c"/>`,
-  `<g transform="translate(1 56) scale(.6)">${autoArt()}</g>`,
-  `<path d="M32 4l22 24-22 28L10 28z" fill="#e23f4e"/><path d="M32 4l22 24H32z" fill="#ffc531"/><path d="M32 28h22L32 56z" fill="#2f7fc1"/><path d="M30 54h4l5 8H25z" fill="#ffc531"/>`,
-  `<path d="M32 8c4 0 26 36 26 42s-8 8-26 8-26-2-26-8S28 8 32 8z" fill="#e39a37"/><path d="M34 9c6 5 24 36 24 41s-8 8-22 8c10-12 8-34-2-49z" fill="#c67c22"/><path d="M12 48c8 5 32 5 40 0" stroke="#fbd08a" stroke-width="3" fill="none"/>`,
-  `<path d="M42 4l8 6-9 14-8-6z" fill="#e23f4e"/><path d="M33 17l10 8-19 32c-3 5-16-4-12-9z" fill="#eec383"/><path d="M38 21l5 4-19 32c-1 2-4 2-7 1z" fill="#c99957"/><circle cx="50" cy="50" r="9" fill="#e23f4e"/>`,
-  `<path d="M8 34a24 24 0 0 1 48 0v14H46V34a14 14 0 0 0-28 0v14H8z" fill="#33506e"/><rect x="5" y="34" width="15" height="22" rx="6" fill="#ff7a33"/><rect x="44" y="34" width="15" height="22" rx="6" fill="#ff7a33"/>`,
-];
-/** Monday to Saturday. */
-export const STICKER_NAME = ["chai", "auto", "kite", "samosa", "bat", "headphones"] as const;
-export const stickerArt = (i: number) => `<g stroke="#fff" stroke-width="9" stroke-linejoin="round">${STICKERS[i % 6]}</g>${STICKERS[i % 6]}`;
 
 // ---------- indoors ----------
 

@@ -52,3 +52,35 @@ export function getSupabase(): SupabaseClient | null {
   }
   return client;
 }
+
+/**
+ * The signed-in user's id. Asking Supabase can need the network (an expired
+ * token gets refreshed); on a dead line that fails — so fall back to the
+ * session saved on this phone. A weak signal must never look like "signed out":
+ * that is how a message used to vanish.
+ */
+export async function signedInId(): Promise<string | null> {
+  const sb = getSupabase();
+  if (!sb) return null;
+  try {
+    const { data } = await sb.auth.getSession();
+    if (data.session?.user.id) return data.session.user.id;
+  } catch {
+    /* fall through to what is saved */
+  }
+  return savedUserId();
+}
+
+function savedUserId(): string | null {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || !/^sb-.+-auth-token$/.test(k)) continue;
+      const v = JSON.parse(localStorage.getItem(k) || "null") as { user?: { id?: string } } | null;
+      if (v?.user?.id) return v.user.id;
+    }
+  } catch {
+    /* nothing saved */
+  }
+  return null;
+}

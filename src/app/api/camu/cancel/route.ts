@@ -1,9 +1,6 @@
-import { cancelPass } from "@/lib/camu/client";
-import { withCamu } from "@/lib/camu/session";
-import { body, run } from "@/lib/camu/route";
+import { z } from "zod";
+import { cancelPass } from "@/server/camu/client";
+import { camuSession } from "@/server/camu/route";
 
-/** Cancel a pass: { passId }. */
-export async function POST(req: Request): Promise<Response> {
-  const { passId } = await body<{ passId?: string }>(req);
-  return run(req, (userId) => withCamu(userId, (s) => cancelPass(s, String(passId ?? ""))));
-}
+/** Cancels a pass. */
+export const POST = camuSession("cancel", { body: z.object({ passId: z.string().min(1).max(64) }), perHour: 30 }, (s, { body }) => cancelPass(s, body.passId));

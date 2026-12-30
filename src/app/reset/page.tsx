@@ -7,6 +7,7 @@ import { ArrowRight, Check, Eye, EyeOff, Lock } from "lucide-react";
 import { onPasswordRecovery, updatePassword } from "@/lib/auth";
 import { Button, cx } from "@/components/ui";
 import { Logo } from "@/components/Logo";
+import { longEnough, PASSWORD_HINT } from "@/lib/password";
 
 /**
  * Where the "forgot password" email link lands.
@@ -71,7 +72,7 @@ export default function ResetPage() {
                 className={field}
                 type={show ? "text" : "password"}
                 autoComplete="new-password"
-                placeholder="At least 6 characters"
+                placeholder={PASSWORD_HINT}
                 value={password}
                 disabled={!ready}
                 onChange={(e) => setPassword(e.target.value)}
@@ -87,7 +88,7 @@ export default function ResetPage() {
               </button>
             </div>
 
-            <Button className="mt-4 w-full" onClick={save} disabled={busy || !ready || password.length < 6}>
+            <Button className="mt-4 w-full" onClick={save} disabled={busy || !ready || !longEnough(password)}>
               <Lock size={17} /> Save password <ArrowRight size={17} />
             </Button>
 

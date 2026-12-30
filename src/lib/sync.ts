@@ -18,7 +18,7 @@ export const SYNC_KINDS = ["profile", "subjects", "slots", "sessions", "expenses
  * again next time.
  */
 const NEWER_KINDS = new Set<string>(["dues", "incomes"]);
-export type SyncKind = (typeof SYNC_KINDS)[number];
+type SyncKind = (typeof SYNC_KINDS)[number];
 
 export interface RemoteRow {
   kind: SyncKind;
@@ -48,7 +48,7 @@ const CHUNK = 300;
 
 // ---------- small persisted state ----------
 
-export function loadState(): Stored | null {
+function loadState(): Stored | null {
   try {
     const raw = localStorage.getItem(KEY);
     return raw ? (JSON.parse(raw) as Stored) : null;
@@ -118,7 +118,7 @@ export function afterFirstSync(timeoutMs = 20_000): Promise<void> {
 // ---------- the sync itself ----------
 
 let applyingRemote = false;
-export const isApplyingRemote = () => applyingRemote;
+const isApplyingRemote = () => applyingRemote;
 
 type AnyTable = {
   filter(fn: (r: Record<string, unknown>) => boolean): { toArray(): Promise<Record<string, unknown>[]> };
@@ -241,7 +241,7 @@ export function syncOnce(remote: Remote, userId: string): Promise<void> {
 
 // ---------- Supabase transport ----------
 
-export function supabaseRemote(client: SupabaseClient, userId: string): Remote {
+function supabaseRemote(client: SupabaseClient, userId: string): Remote {
   return {
     async pull(since, limit) {
       let q = client
@@ -279,7 +279,7 @@ function scheduleSync() {
   timer = setTimeout(() => trigger?.(), 3000);
 }
 
-export function installChangeHooks() {
+function installChangeHooks() {
   if (hooksInstalled) return;
   hooksInstalled = true;
   for (const kind of SYNC_KINDS) {

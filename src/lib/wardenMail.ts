@@ -10,14 +10,14 @@ export const WARDEN_EMAIL = "hostel.warden@bennett.edu.in";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "2026-11-04" → "4 Nov 2026". */
-export function mailDate(iso: string): string {
+function mailDate(iso: string): string {
   const [y, m, d] = (iso || "").split("-").map(Number);
   if (!y || !m || !d) return iso;
   return `${d} ${MONTHS[m - 1] ?? m} ${y}`;
 }
 
 /** "14:30" → "2:30 PM". */
-export function mailTime(hm: string): string {
+function mailTime(hm: string): string {
   const [h, mn] = (hm || "").split(":").map(Number);
   if (Number.isNaN(h)) return hm;
   const ap = h < 12 ? "AM" : "PM";
@@ -45,7 +45,7 @@ I am fully aware of their outing activity.
 Thanks`;
 }
 
-export function wardenMailSubject(o: Pick<WardenMailInput, "name" | "enrollment">): string {
+function wardenMailSubject(o: Pick<WardenMailInput, "name" | "enrollment">): string {
   const who = [o.name.trim(), o.enrollment.trim()].filter(Boolean).join(" ");
   return who ? `Outing permission — ${who}` : "Outing permission";
 }

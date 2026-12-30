@@ -79,7 +79,7 @@ export function useApproverState(): ApproverState {
  * DockIn can do it on its own afterwards. Resolves with the new state.
  */
 /** This phone's app is too old for self-approval (the native side isn't there). */
-export const OLD_APP = "Update DockIn to the latest app — this version doesn't have self-approval yet.";
+const OLD_APP = "Update DockIn to the latest app — this version doesn't have self-approval yet.";
 
 export async function connectApprover(note?: string): Promise<ApproverState> {
   if (!isNativeApp()) return approverState();

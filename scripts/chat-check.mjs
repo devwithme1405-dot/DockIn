@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
 const REF = (process.env.SUPABASE_REF ?? "qfwldkdwxkqjmscttlza").trim();
-const SHOTS = "/tmp/dockin-shots";
+const SHOTS = process.env.SHOTS ?? "/tmp/dockin-shots";
 mkdirSync(SHOTS, { recursive: true });
 
 const ME = "00000000-0000-4000-8000-000000000001";
@@ -167,6 +167,9 @@ await page.route(`https://${REF}.supabase.co/**`, async (route) => {
     requested.push(b.them);
     return json({ status: "pending" });
   }
+  if (name === "identities") return json({ user_id: ME, enrollment: "S25CSEU0155", verified_at: new Date().toISOString() });
+  // This pretend database is from before migration 0039: DockIn must still read it table by table.
+  if (isRpc && ["social_pull", "chat_pull", "chat_older", "friend_stats_mine"].includes(name)) return json({ code: "PGRST202", message: "none" }, 404);
   if (isRpc) return json(rpcs[name] ?? []);
   if (req.method() === "POST" && name === "messages" && net.dropSends) return route.abort("internetdisconnected");
   if (req.method() === "POST" && name === "messages") {
@@ -233,7 +236,7 @@ await page.evaluate(async () => {
     };
     r.onerror = () => res();
   });
-  localStorage.setItem("dockin-setup-v1", "1");
+  for (const seen of ["dockin-setup-v1", "dockin-whatsnew-outpass-1", "dockin-approver-tour"]) localStorage.setItem(seen, "1");
 });
 
 async function step(name, fn) {
@@ -636,7 +639,7 @@ await step("Back from a chat returns to the list", async () => {
 await step("Android Back goes through the page: chat → Friends → Today, one screen at a time", async () => {
   // Start the way a phone does: on Today, then the Friends tab.
   await page.goto(`${BASE}/`, { waitUntil: "networkidle" });
-  await page.locator('nav[aria-label="Main"] a', { hasText: "Friends" }).click();
+  await page.locator('nav[aria-label="Main"] a:visible', { hasText: "Friends" }).click();
   await page.getByRole("button", { name: /Yash.*(You:|Bhai|DBMS_|OS viva)/ }).first().click();
   await page.getByRole("dialog", { name: /Chat with/ }).waitFor({ timeout: 3000 });
   const back = () => page.evaluate(() => window.__dockinBack());
@@ -672,7 +675,7 @@ await step("a friend's solution: card, my name in, animation, check", async () =
   const check = page.getByRole("dialog", { name: "Check your copy" });
   await check.getByText(/places changed/).waitFor({ timeout: 15000 });
   await check.getByText("Their name is gone").waitFor({ timeout: 2000 });
-  await check.getByText("Submitting works in the DockIn app", { exact: false }).waitFor({ timeout: 2000 });
+  await check.getByText("Connect your LMS", { exact: false }).waitFor({ timeout: 2000 });
   await page.screenshot({ path: `${SHOTS}/solution-preview.png` });
   await check.getByLabel("Close").click();
   await page.waitForTimeout(300);

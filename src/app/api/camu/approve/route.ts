@@ -1,9 +1,6 @@
-import { approvePass } from "@/lib/camu/client";
-import { withCamu } from "@/lib/camu/session";
-import { body, run } from "@/lib/camu/route";
+import { z } from "zod";
+import { approvePass } from "@/server/camu/client";
+import { camuSession } from "@/server/camu/route";
 
-/** Approve a pass: { passId }. */
-export async function POST(req: Request): Promise<Response> {
-  const { passId } = await body<{ passId?: string }>(req);
-  return run(req, (userId) => withCamu(userId, (s) => approvePass(s, String(passId ?? "")).then((code) => ({ code }))));
-}
+/** Approves the student's own pass. */
+export const POST = camuSession("approve", { body: z.object({ passId: z.string().min(1).max(64) }), perHour: 30 }, async (s, { body }) => ({ code: await approvePass(s, body.passId) }));

@@ -6,7 +6,7 @@ import { term, termsBefore } from "@/lib/campus/semester";
 import { readTime } from "@/components/campus/TimeBox";
 import { placeSemesters } from "@/components/campus/useSem";
 import type { PassDraft } from "@/lib/outpass";
-import type { CamuPass } from "@/lib/v3/pass";
+import type { CamuPass } from "@/lib/v3/camuPass";
 
 // Tuesday 29 Dec 2026, 10:40 am.
 const NOW = new Date("2026-12-29T10:40:00");

@@ -1,10 +1,9 @@
-import { messMenu, messQr } from "@/lib/camu/client";
-import { withCamu } from "@/lib/camu/session";
-import { run } from "@/lib/camu/route";
+import { messMenu, messQr } from "@/server/camu/client";
+import { camuSession } from "@/server/camu/route";
 
 /** Today's mess menu and the student's permanent cafeteria QR. */
-export async function GET(req: Request): Promise<Response> {
-  return run(req, (userId) =>
-    withCamu(userId, async (s) => ({ menu: await messMenu(s), qr: await messQr(s).catch(() => null) })),
-  );
-}
+export const GET = camuSession("mess", {}, async (s) => {
+  // The menu is worth showing without the QR.
+  const [menu, qr] = await Promise.all([messMenu(s), messQr(s).catch(() => null)]);
+  return { menu, qr };
+});

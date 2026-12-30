@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { after, classesLeft, keepSemester, nextTerm, outlook, outlookLine, phaseOf, seatsOf, term, termName, termOf, termsBefore } from "@/lib/campus/semester";
-import { joinLabs, moment, stickerFor, type DayClassInfo, type MomentInput } from "@/lib/campus/day";
+import { joinLabs, moment, type DayClassInfo, type MomentInput } from "@/lib/campus/day";
 import { skyAt } from "@/lib/campus/sky";
 import { mealsOf } from "@/lib/meals";
 import type { CamuPeriod, CamuState } from "@/lib/native";
@@ -184,16 +184,6 @@ describe("what Today leads with", () => {
   });
   it("never throws or shows nothing, any minute", () => {
     for (let t = 0; t < 1440; t += 7) for (const cl of [base.classes, []]) expect(at(t, { classes: cl }).title.length).toBeGreaterThan(0);
-  });
-});
-
-describe("stickers", () => {
-  it("need every class of the day", () => {
-    expect(stickerFor("2027-01-05", "2027-01-06", ["present", "present", "cancelled"])).toBe("won");
-    expect(stickerFor("2027-01-05", "2027-01-06", ["present", "absent"])).toBe("missed");
-    expect(stickerFor("2027-01-06", "2027-01-06", ["present", "unmarked"])).toBe("today");
-    expect(stickerFor("2027-01-07", "2027-01-06", ["unmarked"])).toBe("later");
-    expect(stickerFor("2027-01-05", "2027-01-06", [])).toBe("none");
   });
 });
 

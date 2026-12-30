@@ -35,6 +35,7 @@ function messagesTable() {
 }
 
 vi.mock("@/lib/supabase", () => ({
+  signedInId: async () => "me", // the session, or what the phone saved: see supabase.test.ts
   getSupabase: () => ({
     auth: {
       getSession: async () => {

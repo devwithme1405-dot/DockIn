@@ -1,0 +1,66 @@
+# How DockIn is built
+
+```
+ phone                                         cloud
+ ─────                                         ─────
+ screen (src/app, src/components)
+    │ reads with live queries
+ phone's own database (IndexedDB, lib/db.ts)
+    ▲ writes only through lib/repo, chat, social
+    │
+    ├── lib/sync ────────────────────────────▶ Supabase: my records (user_id = me)
+    ├── lib/chat, lib/social ────────────────▶ Supabase: rows and functions, each guarded by RLS
+    ├── /api/* (src/app/api → src/server) ───▶ push, AI, MyCamu and LMS for the web app
+    └── DockIn.java plugins (lib/native.ts) ─▶ MyCamu and LMS straight from an Android phone
+```
+
+**The phone comes first.** A screen reads the phone's database and never waits for the network. The
+network fills that database behind it. So every screen opens at once, and offline is not a special case.
+
+## The folders
+
+| Folder | What goes there |
+| --- | --- |
+| `src/app` | One file per address. It decides what is on the screen; the parts are in `components`. |
+| `src/app/api` | One small file per server address: its rules, and a call into `src/server`. |
+| `src/components` | What is drawn. A folder per area: `chat`, `circle`, `outpass`, `solution`, `settings`, `attendance`, `mess`, `task`, `today`, `shell`. `campus` is the new look. |
+| `src/lib` | What the app knows and does; nothing is drawn here. |
+| `src/lib/campus` | The new look's own logic: the map, snaps, semesters. |
+| `src/server` | Code that holds keys. It never reaches a phone. |
+| `supabase/migrations` | The database, in order. Run by hand, once each. |
+| `android` | What only an app can do. |
+
+A folder with an `index.ts` (`lib/chat`, `lib/social`, `lib/repo`, `lib/college`, `lib/pdfSwap`) is used
+through it: `import { sendMessage } from "@/lib/chat"`. The list at its top says what each file inside does.
+
+## Rules, checked by `tests/structure.test.ts` and lint
+
+1. No two files import each other, however long the way round.
+2. Nothing a phone downloads can reach `src/server`.
+3. Secrets are read in `src/server/env.ts` only.
+4. Every API route goes through `endpoint()` (`src/server/http.ts`): who may call it, how often, how big, and the body's shape are checked before any work.
+5. No file over 800 lines. No unused code.
+
+## Two looks
+
+The everyday look is what everyone has. The new one ("campus") is on when `useCampus()` says so
+(`src/lib/campus/flag.ts`), which today is the preview APK only. Shared logic is in `lib`; only the
+drawing differs.
+
+## The database and the app can be of different ages
+
+Vercel puts new code live in minutes; a migration is run by hand. So:
+
+- A migration never breaks the app that is already out: it adds, and keeps what older phones call.
+- New code asks for a new function through `callServer()` (`src/lib/remote.ts`). "Not there yet" is an
+  ordinary answer, and it then reads the older way.
+- Every migration can be run twice.
+
+## Many students at once
+
+- A phone asks one question on opening (`chat_pull`, `social_pull`), and the database answers starting
+  from *my* chats and *my* friends. It never looks through everyone's rows. (`0039_scale.sql`)
+- MyCamu and the LMS are asked by each phone for itself, with a growing pause after a failure.
+- Limits (`src/server/limits.ts`) are counted in the database, so they hold across all of Vercel's machines.
+- What will need attention next: Supabase Realtime. Each new message is checked against every open
+  phone that listens. When there are thousands open at once, move chat to one private channel per student.

@@ -97,7 +97,7 @@ function setTone(light: boolean) {
   if (phone()) void SystemBars.setStyle({ style: light ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
 }
 /** The theme set the bars itself: forget what was set here. */
-export function forgetTone() {
+function forgetTone() {
   toneNow = "";
 }
 

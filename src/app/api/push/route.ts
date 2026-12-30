@@ -1,7 +1,10 @@
 import { after } from "next/server";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { account, googleToken } from "@/lib/fcm";
-import { deliveryTicket } from "@/lib/pushTicket";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { env } from "@/server/env";
+import { endpoint, wording } from "@/server/http";
+import { account, type Phone, phonesOf, sendToPhones, showsItself } from "@/server/push/fcm";
+import { deliveryTicket } from "@/server/push/ticket";
 
 /**
  * Sends push notifications for social events.
@@ -18,31 +21,17 @@ import { deliveryTicket } from "@/lib/pushTicket";
 
 export const runtime = "nodejs";
 
-type Event =
-  | { type: "test" }
-  | { type: "message"; id: string }
-  | { type: "share"; id: string }
-  | { type: "friend"; to?: string; code?: string };
+const Event = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("test") }),
+  z.object({ type: z.literal("message"), id: z.uuid() }),
+  z.object({ type: z.literal("share"), id: z.uuid() }),
+  z.object({ type: z.literal("friend"), to: z.uuid().optional(), code: z.string().max(20).optional() }).refine((e) => e.to || e.code),
+]);
+type Event = z.infer<typeof Event>;
 type Note = { title: string; body: string; path: string; tag: string; nid?: string; thread?: string; at?: string };
-
-const URL = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
-const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
 /** Happened just now. Some stamps come from the phone's own clock, which can drift, hence the slack. */
 const fresh = (ms: number, windowMs = 10 * 60_000) => Number.isFinite(ms) && Math.abs(Date.now() - ms) < windowMs;
-
-// A light per-person cap on this instance: plenty for real chatting, useless for
-// a script trying to flood people. (Each server instance keeps its own count.)
-const recent = new Map<string, number[]>();
-function overLimit(me: string, perMinute = 40): boolean {
-  const now = Date.now();
-  const list = (recent.get(me) ?? []).filter((t) => now - t < 60_000);
-  list.push(now);
-  recent.set(me, list);
-  if (recent.size > 5000) for (const [k, v] of recent) if (!v.length || now - v[v.length - 1] > 60_000) recent.delete(k);
-  return list.length > perMinute;
-}
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
@@ -151,138 +140,49 @@ async function sweepSnaps(sb: SupabaseClient): Promise<void> {
   }
 }
 
-export async function POST(req: Request): Promise<Response> {
-  const fb = account();
-  if (!URL || !ANON || !SERVICE || !fb) return Response.json({ ok: false, reason: "push not configured" }, { status: 503 });
-
-  const jwt = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!jwt) return Response.json({ ok: false }, { status: 401 });
-  const asUser = createClient(URL, ANON, { auth: { persistSession: false } });
-  const { data: auth } = await asUser.auth.getUser(jwt);
-  const me = auth.user?.id;
-  if (!me) return Response.json({ ok: false }, { status: 401 });
-
-  let event: Event;
-  try {
-    event = (await req.json()) as Event;
-  } catch {
-    return Response.json({ ok: false }, { status: 400 });
+/** What one phone gets. New app: the notification as data (shown by DockIn itself, with a receipt). Older app: a plain notification. */
+function messageFor(p: Phone, note: Note): Record<string, unknown> {
+  if (showsItself(p)) {
+    const data: Record<string, string> = { kind: "note", title: note.title, body: note.body, path: note.path, tag: note.tag, nid: note.nid ?? note.tag };
+    if (note.thread && note.at) Object.assign(data, { uid: p.user_id, thread: note.thread, at: note.at, sig: deliveryTicket(env.serviceKey()!, p.user_id, note.thread, note.at) });
+    return { data, android: { priority: "high", ttl: "86400s" } };
   }
-  const valid =
-    event?.type === "test" ||
-    ((event?.type === "message" || event?.type === "share") ? typeof event.id === "string" : event?.type === "friend" && (typeof event.to === "string" || typeof event.code === "string"));
-  if (!valid) return Response.json({ ok: false }, { status: 400 });
-  if (overLimit(me)) return Response.json({ ok: false, reason: "slow down" }, { status: 429 });
+  return {
+    notification: { title: note.title, body: note.body },
+    data: { path: note.path },
+    android: {
+      priority: "high",
+      ttl: "86400s",
+      notification: { channel_id: "social", tag: note.tag, icon: "ic_stat_dockin", color: "#7C3D1B", default_sound: true, notification_priority: "PRIORITY_HIGH", visibility: "PRIVATE" },
+    },
+  };
+}
 
-  const sb = createClient(URL, SERVICE, { auth: { persistSession: false } });
-  const p =
-    event.type === "test"
-      ? {
-          to: [me],
-          note: {
-            title: "DockIn notifications work ✓",
-            body: "Messages, shared tasks and requests will show up like this.",
-            path: "/settings",
-            tag: "test",
-            // A receipt too, so the test can tell whether this phone sends ✓✓ back.
-            nid: `test-${Date.now()}`,
-            thread: `test:${me}`,
-            at: new Date().toISOString(),
-          },
-        }
-      : await plan(sb, me, event);
-  if (!p || p.to.length === 0) return Response.json({ ok: true, sent: 0 });
-  // A snap just went out: a good moment to delete the pictures nobody can open any more.
-  if (event.type === "message") after(() => sweepSnaps(sb));
-  // People who muted this chat are not told about its messages.
-  if (event.type === "message" && p.note.tag) {
+const testNote = (me: string): Note => ({
+  title: "DockIn notifications work ✓",
+  body: "Messages, shared tasks and requests will show up like this.",
+  path: "/settings",
+  tag: "test",
+  // A receipt too, so the test can tell whether this phone sends one back.
+  nid: `test-${Date.now()}`,
+  thread: `test:${me}`,
+  at: new Date().toISOString(),
+});
+
+// Counted on this machine only: this runs for every message, and the database has its own limit on those (0038).
+export const POST = endpoint({ name: "push", who: "student", say: wording.push, ready: () => !!account(), body: Event, maxBytes: 4096, limit: { times: 40, secs: 60, here: true } }, async ({ me, sb, body: event }) => {
+  const p = event.type === "test" ? { to: [me], note: testNote(me) } : await plan(sb, me, event);
+  if (!p?.to.length) return { ok: true, sent: 0 };
+  if (event.type === "message") {
+    // A snap may just have gone out: a good moment to delete the pictures nobody can open any more.
+    after(() => sweepSnaps(sb));
+    // People who muted this chat are not told about its messages.
     const { data: muted } = await sb.from("thread_reads").select("user_id").eq("thread", p.note.tag).eq("muted", true);
     const off = new Set((muted ?? []).map((r) => r.user_id as string));
     p.to = p.to.filter((u) => !off.has(u));
-    if (!p.to.length) return Response.json({ ok: true, sent: 0 });
   }
-
-  // Older rows (before the caps column) still work: select what exists.
-  let rows: { token: string; user_id: string; caps?: string | null }[] = [];
-  {
-    const withCaps = await sb.from("push_tokens").select("token,user_id,caps").in("user_id", p.to.slice(0, 200));
-    if (!withCaps.error) rows = (withCaps.data ?? []) as typeof rows;
-    else {
-      const plain = await sb.from("push_tokens").select("token,user_id").in("user_id", p.to.slice(0, 200));
-      rows = (plain.data ?? []) as typeof rows;
-    }
-  }
-  const tokens = rows.map((r) => r.token);
-  if (!tokens.length) return Response.json({ ok: true, sent: 0, tokens: 0 });
-
-  let access: string;
-  try {
-    access = await googleToken(fb);
-  } catch (e) {
-    return Response.json({ ok: false, sent: 0, tokens: tokens.length, errors: [`google auth: ${(e as Error).message}`] }, { status: 200 });
-  }
-  const note = p.note;
-  /** What one phone gets. New app: the notification as data (shown by DockIn itself, with a ✓✓ receipt). Older app: a plain notification. */
-  const messageFor = (r: (typeof rows)[number]) => {
-    if (r.caps?.includes("data1")) {
-      const data: Record<string, string> = { kind: "note", title: note.title, body: note.body, path: note.path, tag: note.tag, nid: note.nid ?? note.tag };
-      if (note.thread && note.at) Object.assign(data, { uid: r.user_id, thread: note.thread, at: note.at, sig: deliveryTicket(SERVICE!, r.user_id, note.thread, note.at) });
-      return { token: r.token, data, android: { priority: "high", ttl: "86400s" } };
-    }
-    return {
-      token: r.token,
-      notification: { title: note.title, body: note.body },
-      data: { path: note.path },
-      android: {
-        priority: "high",
-        ttl: "86400s",
-        notification: {
-          channel_id: "social",
-          tag: note.tag,
-          icon: "ic_stat_dockin",
-          color: "#7C3D1B",
-          default_sound: true,
-          notification_priority: "PRIORITY_HIGH",
-          visibility: "PRIVATE",
-        },
-      },
-    };
-  };
-  const dead: string[] = [];
-  const errors: string[] = [];
-  let sent = 0;
-  await Promise.all(
-    rows.map(async (r) => {
-      // Google's own hiccups (busy, internal error) are retried — a notification must not be lost to one.
-      for (let attempt = 0; attempt < 4; attempt++) {
-        if (attempt) await new Promise((ok) => setTimeout(ok, 300 * 3 ** (attempt - 1)));
-        let res: Response;
-        try {
-          res = await fetch(`https://fcm.googleapis.com/v1/projects/${fb.project_id}/messages:send`, {
-            method: "POST",
-            headers: { authorization: `Bearer ${access}`, "content-type": "application/json" },
-            body: JSON.stringify({ message: messageFor(r) }),
-          });
-        } catch {
-          if (attempt === 3) errors.push("network");
-          continue;
-        }
-        if (res.ok) {
-          sent += 1;
-          return;
-        }
-        const j = (await res.json().catch(() => null)) as { error?: { status?: string; message?: string; details?: { errorCode?: string }[] } } | null;
-        const code = j?.error?.details?.find((d) => d.errorCode)?.errorCode ?? j?.error?.status ?? String(res.status);
-        if ((res.status === 429 || res.status >= 500) && attempt < 3) continue;
-        errors.push(code);
-        // Only tokens FCM says are gone are dropped — a bad payload must never wipe good tokens.
-        if (code === "UNREGISTERED" || res.status === 404 || (code === "INVALID_ARGUMENT" && /registration token/i.test(j?.error?.message ?? ""))) dead.push(r.token);
-        return;
-      }
-    }),
-  );
-  if (dead.length) await sb.from("push_tokens").delete().in("token", dead);
-  // Phones on the new notification system (they show pushes themselves and send ✓✓ receipts).
-  const instant = rows.filter((r) => r.caps?.includes("data1")).length;
-  return Response.json({ ok: true, sent, tokens: tokens.length, instant, errors: [...new Set(errors)] });
-}
+  const phones = await phonesOf(sb, p.to);
+  if (!phones.length) return { ok: true, sent: 0, tokens: 0 };
+  const { sent, errors } = await sendToPhones(sb, account()!, phones.map((x) => ({ token: x.token, message: messageFor(x, p.note) })));
+  return { ok: true, sent: sent.length, tokens: phones.length, instant: phones.filter(showsItself).length, errors: Object.keys(errors) };
+});

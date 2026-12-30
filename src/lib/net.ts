@@ -57,7 +57,7 @@ function set(patch: Partial<NetState>) {
 
 export const getNet = (): NetState => state;
 export const isOffline = (): boolean => state.offline;
-export function subscribeNet(l: () => void): () => void {
+function subscribeNet(l: () => void): () => void {
   listeners.add(l);
   return () => listeners.delete(l);
 }
@@ -108,7 +108,7 @@ let rawFetch: typeof fetch | null = null;
  * not, how it failed — "timeout" (a weak line, still there) or "error" (the
  * connection itself failed: no network at all).
  */
-export async function probe(): Promise<{ ok: boolean; ms: number; fail?: "timeout" | "error" }> {
+async function probe(): Promise<{ ok: boolean; ms: number; fail?: "timeout" | "error" }> {
   const t0 = Date.now();
   if (typeof navigator !== "undefined" && navigator.onLine === false) return { ok: false, ms: 0, fail: "error" };
   const f = rawFetch ?? fetch;
@@ -279,7 +279,7 @@ export function dismissWeak(): void {
 }
 
 /** Something hinted the line is bad (a request that failed or hung). */
-export function trouble(): void {
+function trouble(): void {
   if (!state.offline) void check();
 }
 

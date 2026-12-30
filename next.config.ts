@@ -14,6 +14,17 @@ const BUILD =
   process.env.NEXT_PUBLIC_BUILD ??
   String(Date.now());
 
+const dev = process.env.NODE_ENV === "development";
+const CSP = [
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ""}`,
+  "worker-src 'self' blob:",
+  "frame-src 'none'",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_BUILD: BUILD },
   // Hides the round "N" dev badge that overlaps the tab bar while developing.
@@ -22,10 +33,10 @@ const nextConfig: NextConfig = {
   // Tree-shake icon imports instead of shipping the whole icon set.
   experimental: { optimizePackageImports: ["lucide-react"] },
 
-  // Standard hardening for every response. No script rules here (Next's own
-  // inline scripts would need nonces); these block the attacks that need none:
-  // framing the app (clickjacking), MIME sniffing, a hijacked <base>, and
-  // browser features DockIn never uses.
+  // Standard hardening for every response. Next's and our own first scripts are
+  // inline, so inline is allowed; code from any other site is not, nor are other
+  // sites' frames, plugins, forms or a changed <base>. "wasm-unsafe-eval" is for
+  // the face finder behind the snap lenses.
   async headers() {
     return [
       {
@@ -36,7 +47,7 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
           { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" },
+          { key: "Content-Security-Policy", value: CSP },
         ],
       },
     ];

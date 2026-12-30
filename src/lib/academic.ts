@@ -87,11 +87,6 @@ export function holidaysBetween(from: string, to: string): { date: string; name:
   return out;
 }
 
-/** The next named (festival) holiday on or after a date — weekends are skipped. */
-export function nextFestival(from: string): Holiday | null {
-  return ACADEMIC_HOLIDAYS.find((h) => h.date >= from) ?? null;
-}
-
 /** The next holiday of any kind strictly after a date (so "next" is never today). */
 export function nextHolidayAfter(from: string): { date: string; name: string; kind: HolidayKind } | null {
   for (let d = add(from, 1), i = 0; i < 400; d = add(d, 1), i++) {

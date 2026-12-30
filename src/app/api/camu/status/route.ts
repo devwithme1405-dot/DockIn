@@ -1,9 +1,5 @@
-import { camuStatus } from "@/lib/camu/session";
-import { callerId } from "@/lib/identityServer";
+import { camuStatus } from "@/server/camu/session";
+import { endpoint, wording } from "@/server/http";
 
-/** Is this user's MyCamu linked? (for showing Connect vs connected). */
-export async function GET(req: Request): Promise<Response> {
-  const userId = await callerId(req);
-  if (!userId) return Response.json({ ok: false, error: "Sign in again." }, { status: 401 });
-  return Response.json({ ok: true, data: await camuStatus(userId) });
-}
+/** Is this student's MyCamu linked? For showing Connect or connected. */
+export const GET = endpoint({ name: "camu.status", who: "student", say: wording.text }, async ({ me }) => ({ ok: true, data: await camuStatus(me) }));

@@ -36,6 +36,7 @@ export function SocialSync() {
       // Same signal a DockIn notification gives (e.g. "update ready" opens the update popup).
       window.dispatchEvent(new CustomEvent("dockin-open", { detail: path }));
       const url = new URL(path, window.location.href);
+      if (url.origin !== window.location.origin) return; // a DockIn screen, never another site
       if (tabOf(url.pathname)) goTab(url.pathname + url.search);
       else window.location.assign(path);
     };

@@ -69,21 +69,6 @@ export function AttendanceSkeleton() {
   );
 }
 
-export function MoneySkeleton() {
-  return (
-    <Screen label="Loading money">
-      <Bone className="mx-5 h-[11.5rem] rounded-3xl" />
-      <div className="mt-3 grid grid-cols-3 gap-2.5 px-5">
-        {[0, 1, 2].map((i) => (
-          <Bone key={i} className="h-[4.5rem] rounded-2xl" />
-        ))}
-      </div>
-      <Bone className="mx-5 mt-6 h-6 w-36" />
-      <Rows n={4} className="mx-5 mt-3" />
-    </Screen>
-  );
-}
-
 export function TasksSkeleton() {
   return (
     <Screen label="Loading tasks">
@@ -95,16 +80,6 @@ export function TasksSkeleton() {
       <Bone className="mx-5 mt-3 h-12 rounded-2xl" />
       <Bone className="mx-5 mt-3 h-11 rounded-xl" />
       <Rows n={4} className="mx-5 mt-4" />
-    </Screen>
-  );
-}
-
-export function CalendarSkeleton() {
-  return (
-    <Screen label="Loading calendar">
-      <Bone className="mx-5 h-[22rem] rounded-3xl" />
-      <Bone className="mx-5 mt-5 h-6 w-32" />
-      <Rows n={2} className="mx-5 mt-3" />
     </Screen>
   );
 }

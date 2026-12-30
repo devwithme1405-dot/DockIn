@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { isMissing } from "@/lib/remote";
 import { getSupabase } from "@/lib/supabase";
 import type { MapRow } from "./where";
 
@@ -50,7 +51,6 @@ function restore(me: string) {
   subs.forEach((f) => f());
 }
 
-const missing = (e: { code?: string; message?: string }) => e.code === "PGRST202" || e.code === "PGRST205" || e.code === "42P01" || e.code === "42883";
 
 /** `stale`: skip when the last answer is younger than this. */
 export async function pullMap(me: string, stale = 0): Promise<void> {
@@ -60,7 +60,7 @@ export async function pullMap(me: string, stale = 0): Promise<void> {
   try {
     const { data, error } = await sb.rpc("campus_people");
     if (loaded !== me) return;
-    if (error) return set({ problem: missing(error) ? "setup" : "offline" });
+    if (error) return set({ problem: isMissing(error) ? "setup" : "offline" });
     const all = (Array.isArray(data) ? data : []) as MapRow[];
     set({ rows: all.filter((r) => r.user_id !== me), mine: all.find((r) => r.user_id === me) ?? null, at: Date.now(), problem: null });
     keep(me);
@@ -85,7 +85,7 @@ export async function putMe(me: string, next: Partial<Omit<MapRow, "user_id">>):
     keep(me);
     return true;
   } catch (e) {
-    set({ mine: before, problem: missing(e as { code?: string }) ? "setup" : "offline" });
+    set({ mine: before, problem: isMissing(e as { code?: string }) ? "setup" : "offline" });
     return false;
   }
 }

@@ -1,8 +1,5 @@
-import { passes } from "@/lib/camu/client";
-import { withCamu } from "@/lib/camu/session";
-import { run } from "@/lib/camu/route";
+import { passes } from "@/server/camu/client";
+import { camuSession } from "@/server/camu/route";
 
-/** This student's gate passes / leaves. */
-export async function GET(req: Request): Promise<Response> {
-  return run(req, (userId) => withCamu(userId, (s) => passes(s)));
-}
+/** This student's gate passes and leaves. */
+export const GET = camuSession("passes", {}, passes);

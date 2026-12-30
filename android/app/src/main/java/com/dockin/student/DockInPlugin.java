@@ -1328,7 +1328,8 @@ public class DockInPlugin extends Plugin {
                 intent.setData(null);
             }
         }
-        if (path == null || !path.startsWith("/")) return;
+        // A screen of DockIn's own, never another site ("//somewhere"): any app may send this.
+        if (path == null || !path.startsWith("/") || path.startsWith("//") || path.startsWith("/\\") || path.length() > 600) return;
         // Taken, so reopening the app from recents does not jump there again.
         intent.removeExtra(MainActivity.EXTRA_OPEN);
         JSObject d = new JSObject();

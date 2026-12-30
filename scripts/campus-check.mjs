@@ -138,7 +138,7 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
   const sc = SCENES[scene];
   const today = sc.at.slice(0, 10);
   const hm = sc.at.slice(11, 16);
-  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 1, colorScheme: theme });
+  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: Number(process.env.DPR ?? 1), colorScheme: theme });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(new Date(sc.at));
   const now = new Date(sc.at).getTime();
@@ -177,12 +177,19 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
   const story = (n, who, min, seen, views = 0) => ({ id: uid(n), sender: who, path: `${who}/${uid(n)}.bin`, key: LOCK.key, secs: 5, created_at: new Date(now - min * 60_000).toISOString(), expires_at: new Date(now - min * 60_000 + 86400_000).toISOString(), seen, views });
   const stories = sc.bare ? [] : [story(311, PEOPLE[2].id, 50, false), story(312, PEOPLE[2].id, 20, false), story(313, ME, 90, true, 3)];
   const snapped = [];
+  const people = () => (sc.bare ? [] : PEOPLE.map((p) => ({ user_id: p.id, name: p.name, avatar: null, branch: "CSE", year: 2, section: "E1", bio: null, attendance_state: "safe", friend_status: "accepted", requested_by: ME, requested_at: now - 1e8, since: now - 1e8 })));
   await ctx.route(/supabase\.co/, (route) => {
     const u = new URL(route.request().url());
     const json = (b, s = 200) => route.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b) });
     if (u.pathname.includes("/auth/v1/user")) return json(session.user);
     if (u.pathname.includes("/auth/v1/")) return json({});
-    if (u.pathname.endsWith("/rpc/my_people")) return json(sc.bare ? [] : PEOPLE.map((p) => ({ user_id: p.id, name: p.name, avatar: null, branch: "CSE", year: 2, section: "E1", bio: null, attendance_state: "safe", friend_status: "accepted", requested_by: ME, requested_at: now - 1e8, since: now - 1e8 })));
+    // The database's newer functions (migration 0039). OLD_SERVER=1: it has none of them yet.
+    const fn = u.pathname.match(/\/rpc\/(social_pull|chat_pull|chat_older|friend_stats_mine)$/)?.[1];
+    if (fn && process.env.OLD_SERVER) return json({ code: "PGRST202", message: "none" }, 404);
+    if (fn === "social_pull") return json({ people: people(), groups: [], members: [], profiles: [], shares: [], reactions: [], progress: [], blocks: [] });
+    if (fn === "chat_pull") return json({ messages: talk, changed: [], marks: [], reactions: [], votes: [], people: people().map((p) => ({ user_id: p.user_id, name: p.name, avatar: null })) });
+    if (fn === "friend_stats_mine") return json(sc.bare ? [] : friendStats);
+    if (u.pathname.endsWith("/rpc/my_people")) return json(people());
     if (u.pathname.endsWith("/rpc/ensure_profile")) return json([{ user_id: ME, code: "SACH1234", name: "Sachin", avatar: null, share_attendance: false }]);
     if (u.pathname.endsWith("/friend_stats") && !sc.bare) return json(friendStats);
     if (/\/rpc\/snap/.test(u.pathname) && noSnaps) return json({ code: "PGRST202", message: "none" }, 404);

@@ -27,17 +27,11 @@ export const STATE_TEXT: Record<AttendanceState, string> = {
   warn: "text-warn",
   danger: "text-danger",
 };
-export const STATE_BAR: Record<AttendanceState, string> = {
+const STATE_BAR: Record<AttendanceState, string> = {
   none: "bg-muted",
   safe: "bg-safe",
   warn: "bg-warn",
   danger: "bg-danger",
-};
-export const STATE_SOFT: Record<AttendanceState, string> = {
-  none: "bg-surface-2",
-  safe: "bg-safe-soft",
-  warn: "bg-warn-soft",
-  danger: "bg-danger-soft",
 };
 
 // ---------- button ----------
@@ -193,7 +187,7 @@ export function ConfirmSheet({
 
 // ---------- toast with undo ----------
 
-interface ToastApi {
+export interface ToastApi {
   show: (message: string, onUndo?: () => void) => void;
 }
 const ToastCtx = createContext<ToastApi>({ show: () => {} });

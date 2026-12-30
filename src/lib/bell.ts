@@ -30,17 +30,6 @@ function persist(keys: Set<string>): void {
   } catch {}
 }
 
-/**
- * Keep only the read marks whose alert is still showing, then save. Returns the
- * pruned set so the caller can use it as its starting point.
- */
-export function pruneReadKeys(present: readonly string[]): Set<string> {
-  const here = new Set(present);
-  const kept = new Set([...loadReadKeys()].filter((k) => here.has(k)));
-  persist(kept);
-  return kept;
-}
-
 export function saveReadKeys(keys: Set<string>): void {
   persist(keys);
 }

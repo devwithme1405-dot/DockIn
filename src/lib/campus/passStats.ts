@@ -1,4 +1,4 @@
-import type { CamuPass } from "../v3/pass";
+import type { CamuPass } from "@/lib/v3/camuPass";
 
 /** What a month (or all of it) of passes adds up to. Cancelled, refused and never-approved ones never happened. */
 export interface PassTotals {

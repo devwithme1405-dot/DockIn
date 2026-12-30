@@ -1,23 +1,12 @@
-import { callerId } from "@/lib/identityServer";
-import { service } from "@/lib/camu/store";
+import { z } from "zod";
+import { endpoint, wording } from "@/server/http";
+import { isPushService } from "@/server/push/web";
 
-/** Save this browser's Web Push subscription for the signed-in user. */
-export async function POST(req: Request): Promise<Response> {
-  const userId = await callerId(req);
-  if (!userId) return Response.json({ ok: false, error: "Sign in again." }, { status: 401 });
-  let b: { endpoint?: string; p256dh?: string; auth?: string; ua?: string };
-  try {
-    b = (await req.json()) as typeof b;
-  } catch {
-    return Response.json({ ok: false, error: "bad request" }, { status: 400 });
-  }
-  if (!b.endpoint || !b.p256dh || !b.auth) return Response.json({ ok: false, error: "incomplete subscription" }, { status: 400 });
-  const sb = service();
-  if (!sb) return Response.json({ ok: false, error: "server not ready" }, { status: 503 });
-  const { error } = await sb.from("web_push_subs").upsert(
-    { endpoint: b.endpoint, user_id: userId, p256dh: b.p256dh, auth: b.auth, ua: (b.ua ?? "").slice(0, 300) },
-    { onConflict: "endpoint" },
-  );
-  if (error) return Response.json({ ok: false, error: error.message }, { status: 500 });
-  return Response.json({ ok: true });
-}
+const Body = z.object({ endpoint: z.string().max(1000).refine(isPushService), p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100), ua: z.string().default("").transform((s) => s.slice(0, 300)) });
+
+/** Saves this browser's Web Push subscription for the signed-in student. */
+export const POST = endpoint({ name: "webpush.subscribe", who: "student", say: wording.text, body: Body, limit: { times: 30, secs: 3600, here: true } }, async ({ me, sb, body }) => {
+  const { error } = await sb.from("web_push_subs").upsert({ ...body, user_id: me }, { onConflict: "endpoint" });
+  if (error) throw new Error(error.message);
+  return { ok: true };
+});

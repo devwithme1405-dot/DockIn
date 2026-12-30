@@ -6,7 +6,7 @@ import type { FriendStatsData } from "./friendStats";
  * classes nobody else in the list has, and the windows when everyone is free.
  */
 
-export interface Slot {
+interface Slot {
   name: string;
   from: string;
   to: string;
@@ -33,7 +33,7 @@ const mins = (t: string): number | null => {
 };
 
 /** "Database Management Systems ( P-LA-203 )" → "database management systems" */
-export const plainName = (n: string) => n.replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+const plainName = (n: string) => n.replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 
 /** Their classes on `date`: the two-week list first, today's snapshot as a fallback. */
 export function classesFor(s: FriendStatsData | null, date: string): { from: string; to: string; name: string }[] | null {

@@ -11,7 +11,7 @@ export const PASS_WORDS = [
 ];
 
 /** How much of a pass a line holds. Used to choose between the phone's guesses at one sentence. */
-export function passWorth(text: string, now: Date, prev?: PassDraft | null): number {
+function passWorth(text: string, now: Date, prev?: PassDraft | null): number {
   const u = understand(text, now, prev);
   if (u.edited) return 8;
   const line = plain(text);

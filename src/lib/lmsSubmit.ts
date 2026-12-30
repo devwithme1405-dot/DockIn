@@ -127,6 +127,6 @@ export function cmidOf(url: string | null | undefined): number | null {
 }
 
 /** Moodle's own error text, without its "[errorcode]" tail and trailing dot noise. */
-export function lmsWords(msg: string): string {
+function lmsWords(msg: string): string {
   return msg.replace(/\s*\[[a-z_]+\]\s*$/i, "").trim();
 }

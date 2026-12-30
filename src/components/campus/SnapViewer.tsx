@@ -64,7 +64,7 @@ export function StoryViewer({ of, onClose }: { of: string; onClose: () => void }
       url: URL.createObjectURL(await openStory(s)),
       secs: s.secs || 10,
     }),
-    [s, me],
+    [s],
   );
   useEffect(() => {
     if (!s) onClose();

@@ -48,7 +48,7 @@ const PHOTO_BASE = (() => {
 })();
 
 /** 'p:<key>' — a profile photo in the public avatars bucket. */
-export function photoUrl(key: string): string {
+function photoUrl(key: string): string {
   return PHOTO_BASE ? `${PHOTO_BASE}${key}.jpg` : "";
 }
 
@@ -93,7 +93,7 @@ export function gradientOf(palette: number): string {
 }
 
 /** Profile photos are stored at this size: sharp in the full-screen viewer, still tiny. */
-export const PHOTO_SIDE = 512;
+const PHOTO_SIDE = 512;
 
 /**
  * Centre square of `source`, scaled to `out`×`out` in halving steps with

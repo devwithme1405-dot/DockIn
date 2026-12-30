@@ -21,7 +21,7 @@ export function HealthSection() {
     const sb = getSupabase();
     const db = sb ? !(await sb.from("app_config").select("key").limit(1)).error : false;
     const ms = Math.round(performance.now() - t0);
-    const ai = await fetch("/api/assistant", { method: "POST" }).then((r) => r.status).catch(() => 0);
+    const ai = await fetch("/api/parse-pass", { method: "POST" }).then((r) => r.status).catch(() => 0);
     return { db, ms, ai: ai === 401 ? "ready" : ai === 503 ? "not set" : "unknown" };
   });
   const setup = useLoad(serverHealth);

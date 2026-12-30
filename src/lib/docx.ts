@@ -92,7 +92,7 @@ interface Edit {
  * a name wrapping, is the same name, and a reader whose copy kept the author's
  * name because of an invisible character would never work out why.
  */
-export function matcher(find: string): RegExp | null {
+function matcher(find: string): RegExp | null {
   const words = find.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return null;
   const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
@@ -275,12 +275,7 @@ export async function replaceInDocx(
 
 export const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-export class DocxError extends Error {}
-
-/** Is this a Word file we can personalise, as far as the name and size can tell? */
-export function looksLikeDocx(name: string, type?: string): boolean {
-  return /\.docx$/i.test(name) || type === DOCX_MIME;
-}
+class DocxError extends Error {}
 
 /**
  * The filename matters as much as the contents — a tutor seeing someone else's

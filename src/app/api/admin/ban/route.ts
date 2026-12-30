@@ -1,4 +1,4 @@
-import { adminCaller, audit } from "@/lib/adminServer";
+import { adminCaller, audit } from "@/server/admin";
 
 /**
  * DockIn Admin → suspend or restore an account. A suspension is two things:

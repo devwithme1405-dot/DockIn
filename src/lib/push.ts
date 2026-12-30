@@ -1,7 +1,8 @@
 "use client";
 
 import { PushNotifications } from "@capacitor/push-notifications";
-import { getSupabase } from "./supabase";
+import { callServer } from "./remote";
+import { getSupabase, signedInId } from "./supabase";
 import { DockIn, isNativeApp } from "./native";
 
 /**
@@ -59,7 +60,7 @@ let pushTimer: ReturnType<typeof setTimeout> | undefined;
 let pushTries = 0;
 
 /** Sends what's waiting; a network failure leaves it for the next try. */
-export async function flushPushes(): Promise<void> {
+async function flushPushes(): Promise<void> {
   if (pushing) return;
   const sb = getSupabase();
   if (!sb) return;
@@ -113,6 +114,9 @@ async function pushCaps(): Promise<string | null> {
 /** Saves this phone's token for the account; works with a server not yet updated (no caps column). */
 async function saveToken(sb: NonNullable<ReturnType<typeof getSupabase>>, token: string, user: string): Promise<{ message: string } | null> {
   const caps = await pushCaps();
+  // Takes the phone over from whoever was signed in on it before (0038).
+  const taken = await callServer(sb, "take_push_token", { p_token: token, p_caps: caps });
+  if (taken !== "missing") return "error" in taken ? taken.error : null;
   const row: Record<string, string> = { token, user_id: user, updated_at: new Date().toISOString() };
   const { error } = await sb.from("push_tokens").upsert(caps ? { ...row, caps } : row);
   if (error && caps && /caps/.test(error.message)) return (await sb.from("push_tokens").upsert(row)).error;
@@ -124,7 +128,7 @@ let listening = false;
 let lastOpen: (path: string) => void = () => {};
 
 /** What the last registration attempt said — shown on the notification test. */
-export function pushDiagnostics(): { token: boolean; error: string | null } {
+function pushDiagnostics(): { token: boolean; error: string | null } {
   try {
     return { token: !!localStorage.getItem("dockin-push-token"), error: localStorage.getItem("dockin-push-error") };
   } catch {
@@ -162,9 +166,9 @@ export async function startPush(open: (path: string) => void): Promise<void> {
         }
         const sb = getSupabase();
         if (!sb) return;
-        const { data } = await sb.auth.getUser();
-        if (!data.user) return;
-        const error = await saveToken(sb, value, data.user.id);
+        const me = await signedInId();
+        if (!me) return;
+        const error = await saveToken(sb, value, me);
         if (error) {
           try {
             localStorage.setItem("dockin-push-error", `save: ${error.message}`);
@@ -216,9 +220,9 @@ export async function syncPushToken(): Promise<void> {
   }
   const sb = getSupabase();
   if (!token || !sb) return;
-  const { data } = await sb.auth.getUser();
-  if (!data.user) return;
-  await saveToken(sb, token, data.user.id);
+  const me = await signedInId();
+  if (!me) return;
+  await saveToken(sb, token, me);
 }
 
 /** Asks the server to send this phone a test notification; says what happened. */

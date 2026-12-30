@@ -1,25 +1,15 @@
-import { appToken, siteName, LmsError } from "@/lib/lms/client";
-import { saveCreds, service } from "@/lib/lms/store";
-import { run, body } from "@/lib/lms/route";
+import { z } from "zod";
+import { appToken, siteName } from "@/server/lms/client";
+import { lmsEndpoint } from "@/server/lms/route";
+import { saveCreds } from "@/server/lms/store";
 
-/** Connect an LMS login (Moodle id + password), server-side, for iPhone/web. */
-export async function POST(req: Request): Promise<Response> {
-  return run(req, async (userId) => {
-    const { username, password } = await body<{ username?: string; password?: string }>(req);
-    const user = String(username ?? "").trim();
-    const pass = String(password ?? "");
-    if (!user || !pass) throw new LmsError("Enter your LMS username and password.", "auth");
+const Body = z.object({ username: z.string().trim().min(1).max(120), password: z.string().min(1).max(200) });
 
-    const token = await appToken(user, pass); // throws auth / webonly on bad creds or app-door-off
-    let name = "";
-    try {
-      name = await siteName(token);
-    } catch {
-      /* a name is nice-to-have; the token is what matters */
-    }
-    const sb = service();
-    if (!sb) throw new LmsError("The LMS isn't set up on the server.", "network");
-    await saveCreds(sb, userId, user, pass, token, name);
-    return { connected: true, name };
-  });
-}
+/** Connects an LMS login (Moodle id and password) for iPhone and the web. Few tries an hour, so DockIn is no way to guess passwords. */
+export const POST = lmsEndpoint("link", { body: Body, perHour: 10 }, async ({ me, sb, body: { username, password } }) => {
+  const token = await appToken(username, password); // throws auth / webonly on bad creds or app sign-in off
+  // A name is nice to have; the token is what matters.
+  const name = await siteName(token).catch(() => "");
+  await saveCreds(sb, me, username, password, token, name);
+  return { connected: true, name };
+});

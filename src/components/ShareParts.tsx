@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { lmsRef } from "@/lib/lmsSubmit";
-import { Check, Clock, MapPin, Send, Undo2, Users } from "lucide-react";
+import { Check, MapPin, Send, Undo2 } from "lucide-react";
 import type { Group, Priority, Reaction, Share, ShareState, Subject, TaskKind } from "@/lib/types";
 import { KINDS, dueLabel } from "@/lib/tasks";
 import { toDateStr } from "@/lib/dates";
@@ -412,15 +412,5 @@ export function ShareForm({
         <Send size={17} /> {stage ?? "Share"}
       </Button>
     </div>
-  );
-}
-
-/** The little "shared with N people" line under a group's name. */
-export function GroupBadge({ group }: { group: Group }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted">
-      <Users size={13} /> {group.members} {group.members === 1 ? "person" : "people"}
-      <Clock size={13} className="ml-1" /> code {group.code}
-    </span>
   );
 }

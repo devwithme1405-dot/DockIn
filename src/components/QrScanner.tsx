@@ -9,7 +9,7 @@ import { useBackClose } from "@/lib/backClose";
 export type Scanned = { kind: "friend" | "group"; code: string };
 
 /** Reads a DockIn QR: a friend link (?add=CODE), a group link (?join=CODE), or a bare code. */
-export function parseScan(text: string): Scanned | null {
+function parseScan(text: string): Scanned | null {
   const t = text.trim();
   try {
     const u = new URL(t);

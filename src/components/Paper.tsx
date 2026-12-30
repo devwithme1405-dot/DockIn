@@ -338,48 +338,6 @@ export function Cap3D({ size = 36, className }: { size?: number; className?: str
   );
 }
 
-/** A fountain pen lying across the page. Decoration only. */
-export function PenArt({ className }: { className?: string }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, "");
-  return (
-    <svg viewBox="0 0 172 40" className={className} aria-hidden>
-      <defs>
-        <linearGradient id={`${id}b`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#7457dc" />
-          <stop offset="0.38" stopColor="#3d2494" />
-          <stop offset="1" stopColor="#1d0f4d" />
-        </linearGradient>
-        <linearGradient id={`${id}g`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff1bd" />
-          <stop offset="0.5" stopColor="#e3aa3c" />
-          <stop offset="1" stopColor="#9a6410" />
-        </linearGradient>
-        <linearGradient id={`${id}n`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffeab0" />
-          <stop offset="1" stopColor="#c68619" />
-        </linearGradient>
-      </defs>
-      <ellipse cx="90" cy="35.5" rx="72" ry="2.6" fill="#5a3214" opacity="0.16" />
-      {/* cap and clip */}
-      <rect x="4" y="9" width="60" height="20" rx="10" fill={`url(#${id}b)`} />
-      <rect x="11" y="12" width="46" height="2.6" rx="1.3" fill="#ffffff" opacity="0.28" />
-      <rect x="14" y="6.2" width="38" height="3.6" rx="1.8" fill={`url(#${id}g)`} />
-      <circle cx="51" cy="8" r="2.4" fill={`url(#${id}g)`} />
-      <rect x="58" y="9" width="7.5" height="20" fill={`url(#${id}g)`} />
-      {/* barrel */}
-      <path d="M65.5 10 H119 L125 12.2 V25.8 L119 28 H65.5 Z" fill={`url(#${id}b)`} />
-      <rect x="69" y="12.6" width="46" height="2.4" rx="1.2" fill="#ffffff" opacity="0.24" />
-      <rect x="119" y="10.6" width="3" height="16.8" fill={`url(#${id}g)`} opacity="0.9" />
-      {/* grip */}
-      <path d="M125 12.6 H135 L137.5 14.2 V23.8 L135 25.4 H125 Z" fill="#1b1232" />
-      {/* nib */}
-      <path d="M137.5 13 C147.5 14 158 16.6 168 19 C158 21.4 147.5 24 137.5 25 Z" fill={`url(#${id}n)`} />
-      <path d="M142 19 H165" stroke="#8a5a10" strokeWidth="0.8" />
-      <circle cx="146" cy="19" r="1.4" fill="#8a5a10" />
-    </svg>
-  );
-}
-
 /** A square checkbox drawn on paper; ticked, it fills with leather. */
 export function PaperCheck({ checked }: { checked: boolean }) {
   return (

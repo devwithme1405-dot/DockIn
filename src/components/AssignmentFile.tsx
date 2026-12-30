@@ -21,7 +21,7 @@ import { LmsSubmitSheet } from "./LmsSubmit";
 import { openDocument } from "@/lib/files";
 
 /** Where the finished file actually has to go. */
-export const LMS_URL = "https://lms.bennett.edu.in/";
+const LMS_URL = "https://lms.bennett.edu.in/";
 
 const kb = (n: number) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 

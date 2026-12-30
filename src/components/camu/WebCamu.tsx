@@ -13,11 +13,12 @@ import { createPortal } from "react-dom";
 import { Bell, ChevronLeft, DoorOpen, House, Loader2, LogOut, RefreshCw, ShieldCheck, Sun, Stamp, X } from "lucide-react";
 import { useBackClose } from "@/lib/backClose";
 import { fmtTime, toDateStr } from "@/lib/dates";
-import { camuWeb, CamuWebError, useCamuLink, type LinkStatus } from "@/lib/camu/web";
+import { camuWeb, CamuWebError, useCamuLink } from "@/lib/camu/web";
 import { clearWebCamu, syncWebCamu } from "@/lib/college";
 import { goTab } from "@/lib/tabs";
 import { enableWebPush, webPushState } from "@/lib/webpush";
-import { camuPassOf, type CamuPass } from "@/lib/v3/pass";
+import { camuPassOf } from "@/lib/v3/passHistory";
+import { type CamuPass } from "@/lib/v3/camuPass";
 import { cx, useToast } from "../ui";
 import { CamuChip } from "../v3/CamuPasses";
 
@@ -33,7 +34,7 @@ const closeWebCamu = () => {
   open = false;
   emit();
 };
-export function useWebCamuOpen(): boolean {
+function useWebCamuOpen(): boolean {
   return useSyncExternalStore(
     (f) => {
       subs.add(f);
@@ -420,5 +421,3 @@ function Disconnect() {
     </button>
   );
 }
-
-export type { LinkStatus };

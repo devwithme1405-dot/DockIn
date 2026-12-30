@@ -8,7 +8,8 @@ import { DockIn } from "@/lib/native";
 import { approvePass, connectApprover, useApproverState } from "@/lib/approver";
 import { fmtTime, fromDateStr } from "@/lib/dates";
 import type { PassDraft } from "@/lib/outpass";
-import { cancelInCamu, cancellable, fetchHistory, findInHistory, markCancelledLocally, verifyPass, type CamuPass, type Check } from "@/lib/v3/pass";
+import { cancelInCamu, cancellable, fetchHistory, findInHistory, markCancelledLocally, verifyPass, type Check } from "@/lib/v3/passHistory";
+import { type CamuPass } from "@/lib/v3/camuPass";
 import { v3db, type PassRecord } from "@/lib/v3/store";
 import { openOutpass } from "@/lib/v3/ui";
 import { track, useFlags } from "@/lib/telemetry";
@@ -22,7 +23,7 @@ const clock = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString("en-IN",
 const when = (iso?: string) =>
   iso ? new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }) : "";
 
-export const CAMU_STATE: Record<CamuPass["state"], { label: string; tone: string; stripe: string }> = {
+const CAMU_STATE: Record<CamuPass["state"], { label: string; tone: string; stripe: string }> = {
   applied: { label: "Waiting for approval", tone: "bg-warn-soft text-warn", stripe: "bg-warn" },
   approved: { label: "Approved", tone: "bg-safe-soft text-safe", stripe: "bg-safe" },
   out: { label: "Running", tone: "bg-run-soft text-run", stripe: "bg-run" },
@@ -137,7 +138,7 @@ export function CamuTicket({ c, onClick }: { c: CamuPass; onClick?: () => void }
 }
 
 /** A pass is waiting for the approval DockIn's self-approval login can give. */
-export function awaitingApproval(c: CamuPass): boolean {
+function awaitingApproval(c: CamuPass): boolean {
   return c.state === "applied" && c.parent === "pending";
 }
 

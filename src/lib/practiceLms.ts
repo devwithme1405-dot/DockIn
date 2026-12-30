@@ -13,7 +13,7 @@ const PRACTICE_TO = 999999;
 const KEYS = ["dockin-practice-group", "dockin-practice-lms", "dockin-practice-next"];
 const DONE = "dockin-practice-retired";
 
-export const isPractice = (instance: number | null | undefined): instance is number =>
+const isPractice = (instance: number | null | undefined): instance is number =>
   typeof instance === "number" && instance > PRACTICE_FROM && instance <= PRACTICE_TO;
 
 export const isPracticeTask = (id: string) => {

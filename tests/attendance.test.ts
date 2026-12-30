@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { eventsOn, holidayLength, nextHoliday } from "@/lib/calendar";
 import type { EventKind } from "@/lib/types";
 import {
-  computeStreak,
   countCancelled,
   countable,
   describe as describeSummary,
@@ -10,7 +9,6 @@ import {
   ifYouMiss,
   summarize,
   weekChange,
-  weekForm,
   weeklyTrend,
   withBase,
 } from "@/lib/attendance";
@@ -135,37 +133,6 @@ describe("withBase", () => {
 const day = (date: string, ...status: SessionStatus[]) =>
   status.map((s) => ({ date, status: s, weight: 1 }));
 
-describe("computeStreak", () => {
-  it("counts consecutive fully marked class days", () => {
-    const sessions = [
-      ...day("2026-09-28", "present", "absent"),
-      ...day("2026-09-29", "present"),
-      ...day("2026-09-30", "present", "cancelled"),
-    ];
-    expect(computeStreak(sessions, "2026-10-01")).toBe(3);
-  });
-
-  it("breaks on a day with an unmarked class", () => {
-    const sessions = [
-      ...day("2026-09-28", "present"),
-      ...day("2026-09-29", "unmarked", "present"),
-      ...day("2026-09-30", "present"),
-    ];
-    expect(computeStreak(sessions, "2026-10-01")).toBe(1);
-  });
-
-  it("does not break because today is unfinished, and counts it once done", () => {
-    const past = [...day("2026-09-30", "present")];
-    expect(computeStreak([...past, ...day("2026-10-01", "unmarked")], "2026-10-01")).toBe(1);
-    expect(computeStreak([...past, ...day("2026-10-01", "present")], "2026-10-01")).toBe(2);
-  });
-
-  it("skips days with only cancelled classes", () => {
-    const sessions = [...day("2026-09-30", "cancelled"), ...day("2026-09-29", "present")];
-    expect(computeStreak(sessions, "2026-10-01")).toBe(1);
-  });
-});
-
 describe("weeklyTrend", () => {
   it("builds a cumulative percentage per week, starting from the base", () => {
     const trend = weeklyTrend(
@@ -184,44 +151,6 @@ describe("weeklyTrend", () => {
   it("ignores cancelled and unmarked classes", () => {
     expect(weeklyTrend(day("2026-09-28", "cancelled", "unmarked"))).toEqual([]);
     expect(countCancelled(day("2026-09-28", "cancelled", "present"))).toBe(1);
-  });
-});
-
-describe("the recent form strip", () => {
-  const mk = (date: string, start: string, status: SessionStatus) => ({ date, start, status });
-
-  it("shows only classes you answered, oldest first", async () => {
-    const { recentForm } = await import("@/lib/attendance");
-    const out = recentForm([
-      mk("2026-10-02", "09:25", "absent"),
-      mk("2026-10-01", "09:25", "present"),
-      mk("2026-10-03", "09:25", "unmarked"),
-      mk("2026-10-03", "11:35", "cancelled"),
-      mk("2026-10-03", "13:45", "holiday"),
-      mk("2026-10-01", "08:20", "present"),
-    ]);
-    expect(out.map((s) => `${s.date} ${s.start} ${s.status}`)).toEqual([
-      "2026-10-01 08:20 present",
-      "2026-10-01 09:25 present",
-      "2026-10-02 09:25 absent",
-    ]);
-  });
-
-  it("keeps the most recent few, not the first few", async () => {
-    const { recentForm } = await import("@/lib/attendance");
-    const many = Array.from({ length: 30 }, (_, i) =>
-      mk(`2026-10-${String(i + 1).padStart(2, "0")}`, "09:25", "present"),
-    );
-    const out = recentForm(many, 5);
-    expect(out).toHaveLength(5);
-    expect(out[0].date).toBe("2026-10-26");
-    expect(out[4].date).toBe("2026-10-30");
-  });
-
-  it("copes with nothing marked at all", async () => {
-    const { recentForm } = await import("@/lib/attendance");
-    expect(recentForm([])).toEqual([]);
-    expect(recentForm([mk("2026-10-01", "09:25", "unmarked")])).toEqual([]);
   });
 });
 
@@ -285,42 +214,6 @@ describe("what missing the next classes would do", () => {
         { status: "holiday" },
       ]),
     ).toBe(3);
-  });
-});
-
-describe("the last seven days, as squares", () => {
-  const s = (date: string, status: string) => ({ date, status }) as never;
-
-  it("reads a week the way you lived it", () => {
-    const week = weekForm(
-      [
-        s("2026-10-01", "present"),
-        s("2026-10-01", "present"),
-        s("2026-10-02", "absent"),
-        s("2026-10-03", "present"),
-        s("2026-10-03", "absent"),
-        s("2026-10-04", "holiday"),
-      ],
-      "2026-10-04",
-    );
-    const by = Object.fromEntries(week.map((d) => [d.date, d.form]));
-    expect(by["2026-10-01"]).toBe("all");
-    expect(by["2026-10-02"]).toBe("missed");
-    expect(by["2026-10-03"]).toBe("some");
-    expect(by["2026-10-04"]).toBe("holiday");
-    expect(by["2026-09-30"]).toBe("none");
-    expect(week).toHaveLength(7);
-  });
-
-  it("ends on today, oldest first", () => {
-    const week = weekForm([], "2026-10-04");
-    expect(week[0].date).toBe("2026-09-28");
-    expect(week[6].date).toBe("2026-10-04");
-  });
-
-  it("does not call a cancelled class a missed one", () => {
-    const week = weekForm([s("2026-10-04", "cancelled")], "2026-10-04");
-    expect(week[6].form).toBe("none");
   });
 });
 

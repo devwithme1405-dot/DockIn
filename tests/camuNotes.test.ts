@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWrite, notesParts, type CamuNote } from "@/lib/v3/pass";
+import { isWrite, notesParts, type CamuNote } from "@/lib/v3/passNotes";
 
 const note = (at: number, url: string, body = "{}", answer = "x".repeat(3000)): CamuNote => ({
   at,
@@ -45,7 +45,7 @@ describe("MyCamu notes", () => {
   });
 });
 
-import { camuHistory, verifyPass } from "@/lib/v3/pass";
+import { camuHistory, verifyPass } from "@/lib/v3/passHistory";
 
 // Shapes from MyCamu's own /api/Leave/getAllleave/ answer (26 Nov 2026).
 const LIST = [
@@ -75,7 +75,8 @@ describe("MyCamu's pass list", () => {
   });
 });
 
-import { cancellable, clashes, type CamuPass } from "@/lib/v3/pass";
+import { cancellable, clashes } from "@/lib/v3/passHistory";
+import { type CamuPass } from "@/lib/v3/camuPass";
 
 const cp = (o: Partial<CamuPass>): CamuPass => ({
   id: "x", kind: "dayout", type: "Day Out Pass", fromDate: "2026-11-28", fromTime: "15:00", toDate: "2026-11-28", toTime: "19:00",

@@ -15,6 +15,7 @@ import { isNativeApp } from "@/lib/native";
 import { Button, cx } from "./ui";
 import { usePreview } from "@/lib/v3/flags";
 import { CamuSignUp } from "./v3/Identity";
+import { PASSWORD_HINT } from "@/lib/password";
 
 function GoogleG() {
   return (
@@ -156,7 +157,7 @@ export function SignIn({ dark = false, onModeChange }: { dark?: boolean; onModeC
           className={cx(field, "pr-11")}
           type={show ? "text" : "password"}
           autoComplete={creating ? "new-password" : "current-password"}
-          placeholder={creating ? "At least 6 characters" : "Type your password"}
+          placeholder={creating ? PASSWORD_HINT : "Type your password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && ready && void submit()}

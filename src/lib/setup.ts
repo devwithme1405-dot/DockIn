@@ -1,5 +1,5 @@
 /** Set once the setup screen has been seen, so it is never forced on anyone twice. */
-export const SETUP_KEY = "dockin-setup-v1";
+const SETUP_KEY = "dockin-setup-v1";
 
 export function setupSeen(): boolean {
   try {

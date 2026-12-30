@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type { ChatMessage, ChatPerson, ChatRead, PollVote } from "./chat";
+import type { ChatMessage, ChatPerson, ChatRead, PollVote } from "./chat/types";
 import type {
   ClassNote,
   CalEvent,
@@ -25,7 +25,7 @@ import type {
  * synced with Supabase; the app code only talks to `repo.ts`, not to the
  * database directly, so that swap stays small.
  */
-export interface PracticeAttempt {
+interface PracticeAttempt {
   id?: number;
   instance: number;
   name: string;
@@ -36,7 +36,7 @@ export interface PracticeAttempt {
   blob?: Blob;
 }
 
-export class DockinDB extends Dexie {
+class DockinDB extends Dexie {
   profile!: Table<Profile, string>;
   subjects!: Table<Subject, string>;
   slots!: Table<Slot, string>;

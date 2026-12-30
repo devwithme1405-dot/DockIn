@@ -1,5 +1,5 @@
-import { adminCaller, audienceIds, audit, cleanAudience, sendNotice, tokensFor } from "@/lib/adminServer";
-import { sendWebPush, webPushConfigured } from "@/lib/webpushServer";
+import { adminCaller, audienceIds, audit, cleanAudience, sendNotice, tokensFor } from "@/server/admin";
+import { sendWebPush, webPushConfigured } from "@/server/push/web";
 
 /**
  * DockIn Admin → send a notification. Goes to Android phones (FCM) AND to web /

@@ -4,23 +4,7 @@ import { useMemo } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "./db";
 import { countCancelled, summarize, withBase } from "./attendance";
-import type {
-  AttendanceSummary,
-  CalEvent,
-  Category,
-  Due,
-  Expense,
-  Friend,
-  Group,
-  Income,
-  Reaction,
-  Session,
-  Share,
-  ShareState,
-  Slot,
-  Subject,
-  Task,
-} from "./types";
+import type { AttendanceSummary, CalEvent, Friend, Group, Reaction, Session, Share, ShareState, Slot, Subject, Task } from "./types";
 
 export function useSubjects(): Subject[] | undefined {
   return useLiveQuery(
@@ -53,7 +37,7 @@ export function useSessionsOn(date: string): Session[] | undefined {
   );
 }
 
-export function useAllSessions(): Session[] | undefined {
+function useAllSessions(): Session[] | undefined {
   return useLiveQuery(
     () => db.sessions.filter((s) => !s.deletedAt).toArray(),
     [],
@@ -108,36 +92,6 @@ export function useAttendanceStats(target: number) {
   }, [subjects, sessions, target]);
 }
 
-export function useExpenses(): Expense[] | undefined {
-  return useLiveQuery(
-    async () =>
-      (await db.expenses.filter((e) => !e.deletedAt).toArray()).sort(
-        (a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt,
-      ),
-    [],
-  );
-}
-
-export function useDues(): Due[] | undefined {
-  return useLiveQuery(
-    async () =>
-      (await db.dues.filter((d) => !d.deletedAt).toArray()).sort(
-        (a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt,
-      ),
-    [],
-  );
-}
-
-export function useIncomes(): Income[] | undefined {
-  return useLiveQuery(
-    async () =>
-      (await db.incomes.filter((i) => !i.deletedAt).toArray()).sort(
-        (a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt,
-      ),
-    [],
-  );
-}
-
 export function useTasks(): Task[] | undefined {
   return useLiveQuery(
     () => db.tasks.filter((t) => !t.deletedAt).toArray(),
@@ -186,14 +140,6 @@ export function useReactions(): Map<string, Reaction[]> | undefined {
     for (const r of rows) map.set(r.shareId, [...(map.get(r.shareId) ?? []), r]);
     return map;
   }, [rows]);
-}
-
-export function useCategories(): Category[] | undefined {
-  return useLiveQuery(
-    async () =>
-      (await db.categories.filter((c) => !c.deletedAt).toArray()).sort((a, b) => a.order - b.order),
-    [],
-  );
 }
 
 /** Your notes on unmarked classes, as a map from class key to status. */

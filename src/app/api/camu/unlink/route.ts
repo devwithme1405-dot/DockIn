@@ -1,11 +1,8 @@
-import { deleteCreds, service } from "@/lib/camu/store";
-import { callerId } from "@/lib/identityServer";
+import { deleteCreds } from "@/server/camu/store";
+import { endpoint, wording } from "@/server/http";
 
-/** Forget this user's stored MyCamu login. */
-export async function POST(req: Request): Promise<Response> {
-  const userId = await callerId(req);
-  if (!userId) return Response.json({ ok: false, error: "Sign in again." }, { status: 401 });
-  const sb = service();
-  if (sb) await deleteCreds(sb, userId);
-  return Response.json({ ok: true });
-}
+/** Forgets this student's saved MyCamu login. */
+export const POST = endpoint({ name: "camu.unlink", who: "student", say: wording.text }, async ({ me, sb }) => {
+  await deleteCreds(sb, me);
+  return { ok: true };
+});

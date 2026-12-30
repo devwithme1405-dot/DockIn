@@ -1,66 +1,52 @@
 # DockIn
 
-One app for a Bennett student's college day: attendance, money, tasks and exams, calendar and
-holidays. It runs as a website (and installs as a PWA), and as an Android app that adds what a
-website cannot do: reading payment notifications and asking where the money went.
+One app for a Bennett student's college day: attendance, timetable, mess, tasks, outpass, and
+friends. It runs as a website (and installs from the browser), and as an Android app that adds what a
+website cannot do: exact reminders, home-screen widgets, and talking to MyCamu and the LMS from the
+student's own phone.
 
-Data is stored on the phone first (IndexedDB), so everything works offline. Signed-in Bennett
-students are also backed up and synced through Supabase. See `docs/supabase-setup.md` for the one-time
-cloud setup. Without the cloud keys the app simply runs local-only.
+Everything is kept on the phone first, so it works with no internet. Signing in backs it up and adds
+friends, groups and chat.
 
-## Run it on your laptop
+## Run it
 
-You need Node.js 20 or newer.
+Node.js 22 or newer.
 
 ```bash
 npm install
-npm run dev
+npm run dev        # http://localhost:3000
 ```
 
-Open http://localhost:3000. The first launch asks your name, target percentage and whether to
-load a sample timetable.
+Without cloud keys it runs on this phone or laptop only. For the rest, copy `.env.example` to
+`.env.local`, and see `docs/supabase-setup.md`.
 
-## Useful commands
+## Before you push
 
-| Command | What it does |
+| Command | What it proves |
 | --- | --- |
-| `npm run dev` | Development server with live reload |
-| `npm test` | Unit tests (attendance maths, class generation) |
-| `npm run typecheck` | TypeScript check |
-| `npm run lint` | Lint |
-| `npm run build` then `npm start` | Production build. The service worker (offline mode) only runs here |
-| `npm run smoke` | Every screen in a real browser, plus the app driving a pretend phone (needs `npm start` running) |
-| `npm run android:check` | Compiles the Android Java against stubs and checks its payment rules match the web's |
-| `npm run verify` | All of the above that need no server |
+| `npm run typecheck` | the types agree |
+| `npm run lint` | no unused code, no server code in the browser |
+| `npm test` | the rules of attendance, chat, sync, outpass, and the shape of the code |
+| `npm run db:check` | the migrations run, and a student cannot read or change what is not theirs (needs a local Postgres) |
+| `npm run android:check` | the Android code compiles and its MyCamu forms match |
+| `npm run build` | it builds for production |
+| `node scripts/campus-check.mjs` | every screen in a real browser on a pretend phone (needs `npm start`) |
 
-## What is inside
+`npm run verify` runs all that need no server.
 
-- `src/lib/attendance.ts` attendance maths: percentage, classes you can still miss, classes you must attend
-- `src/lib/db.ts`, `src/lib/repo.ts` local database. Screens only use `repo.ts`, so swapping to Supabase later touches one place
-- `src/app` screens: Today, Attendance, subject detail, timetable, Money, Tasks, Calendar, Friends and groups, group detail, onboarding, profile (avatar, text size, theme, backup and restore, log out)
-- `src/app/sw.js/route.ts` service worker, `src/app/manifest.ts` install manifest and Android shortcuts
-- `src/lib/features.ts` switches for whole features (friends and groups are off for now)
+## Where things are
+
+`docs/ARCHITECTURE.md` is the map of the code. `docs/SECURITY.md` is who can see what, and why.
 
 ## The Android app
 
-`android/` is a Capacitor project. The app opens the live site (`capacitor.config.ts`), so screen
-changes ship with a Vercel deploy and need no new APK; the APK changes only when the Java does.
+`android/` is a Capacitor project. It opens the live site (with a copy inside the APK for no
+internet), so a change to a screen reaches phones with a deploy; a new APK is needed only when the
+Java changes. GitHub builds and signs it on every push that touches it (`apk-latest`). A commit message
+with `[preview]` also builds the test APK (`apk-v3-preview`).
 
-- `DockInPlugin.java` is everything the site can ask the phone (`src/lib/native.ts` is the other side)
-- `PayWatchService.java` reads payment notifications into `PayInbox` on the phone
-- `PayNotifier.java` asks "what was it for?" right after a spend
+`android-admin/` is a small separate app that opens the admin pages.
 
-CI (`.github/workflows/android.yml`) builds and signs the APK on every push that touches it and
-publishes it as the `apk-latest` release; `/DockIn.apk` on the site points there.
-- `tests` unit tests
+## Next.js
 
-## Notes
-
-- The sample timetable assumes lectures last 60 minutes. Edit times in Attendance, then Timetable.
-- Use "Before DockIn" on a subject to enter how many classes you already attended this semester.
-- Clearing browser data removes everything. Use Profile, then Download backup.
-- Next.js 16: see `AGENTS.md` before changing framework code.
-
-## Cloud (Supabase)
-
-Copy `.env.example` to `.env.local` and fill in your project values. Never commit `.env.local`.
+This version differs from older ones: read `AGENTS.md` before changing framework code.

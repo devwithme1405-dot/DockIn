@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { olderThan, versionParts } from "@/lib/adminServer";
+import { olderThan, versionParts } from "@/server/admin";
 
 describe("app versions for 'Old app' notifications", () => {
   it("reads build numbers", () => {

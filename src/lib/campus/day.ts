@@ -143,21 +143,3 @@ export function moment(i: MomentInput): Moment {
     return { over: "Classes are done, gate closes at 7:00 PM", title: "Step out?", line: "A day out pass takes one line", action: { label: "Make a pass", go: "outpass" } };
   return { over: hello, title: i.name, line: classes.length ? "Classes are done for today" : "No classes today" };
 }
-
-// ---------- stickers ----------
-
-export type StickerState = "won" | "today" | "missed" | "later" | "none";
-
-/**
- * One sticker a day, for being at every class that day. Read off the college's
- * own marks, so there is nothing to claim and nothing to fake.
- */
-export function stickerFor(date: string, today: string, statuses: string[]): StickerState {
-  const held = statuses.filter((s) => s !== "cancelled" && s !== "holiday");
-  if (date > today) return "later";
-  if (!held.length) return "none";
-  if (held.includes("absent")) return "missed";
-  if (held.every((s) => s === "present")) return "won";
-  // Not all marked yet: today it is still open, on a past day the marks are still coming.
-  return "today";
-}

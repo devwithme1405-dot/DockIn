@@ -18,7 +18,7 @@ export function dueMoment(task: Pick<Task, "dueDate" | "dueTime">): number | nul
 }
 
 /** Daily reminders look this far ahead (the app tops the list up every time it opens). */
-export const DAILY_AHEAD_DAYS = 14;
+const DAILY_AHEAD_DAYS = 14;
 
 /**
  * Every moment a reminder fires between `now` and `until`. Daily ones stop at the
@@ -51,7 +51,7 @@ export function reminderTimes(task: Task, r: TaskReminder, now: number, until: n
 
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function clock(hhmm: string): string {
+function clock(hhmm: string): string {
   const [h, m] = hhmm.split(":").map(Number);
   return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h >= 12 ? "PM" : "AM"}`;
 }
@@ -63,7 +63,7 @@ function dayWord(date: string, today: string): string {
   return `${DAY_SHORT[d.getDay()]} ${d.getDate()} ${d.toLocaleString("en-IN", { month: "short" })}`;
 }
 
-export function beforeWord(minutes: number): string {
+function beforeWord(minutes: number): string {
   if (minutes % 1440 === 0) {
     const d = minutes / 1440;
     return d === 1 ? "1 day before" : `${d} days before`;

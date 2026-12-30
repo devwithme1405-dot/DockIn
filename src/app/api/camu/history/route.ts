@@ -1,9 +1,6 @@
-import { subjectHistory } from "@/lib/camu/client";
-import { withCamu } from "@/lib/camu/session";
-import { body, run } from "@/lib/camu/route";
+import { z } from "zod";
+import { subjectHistory } from "@/server/camu/client";
+import { camuSession } from "@/server/camu/route";
 
-/** Every class of one subject this semester: { subjectId }. */
-export async function POST(req: Request): Promise<Response> {
-  const { subjectId } = await body<{ subjectId?: string }>(req);
-  return run(req, (userId) => withCamu(userId, (s) => subjectHistory(s, String(subjectId ?? ""))));
-}
+/** Every class of one subject this semester. */
+export const POST = camuSession("history", { body: z.object({ subjectId: z.string().min(1).max(64) }) }, (s, { body }) => subjectHistory(s, body.subjectId));

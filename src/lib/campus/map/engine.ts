@@ -1,6 +1,9 @@
-import { Mesh, STRIDE, type P2 } from "./mesh";
-import { mx, mz, UNIT, ZERO } from "./places";
-import { buildWorld, ROUTES, SIGN_WORDS, type Route, type World } from "./world";
+import { Mesh, type P2, STRIDE } from "@/lib/campus/map/mesh";
+import { mx, mz, UNIT, ZERO } from "@/lib/campus/map/places";
+import { firstLevel, LEVEL, LEVELS } from "@/lib/campus/map/quality";
+import { FS, VS } from "@/lib/campus/map/shaders";
+import { along, measure, shapes } from "@/lib/campus/map/shapes";
+import { buildWorld, ROUTES, SIGN_WORDS, type World } from "@/lib/campus/map/world";
 
 /**
  * The 3D campus, drawn straight on WebGL2 with no library.
@@ -37,56 +40,6 @@ export interface MapOptions {
   /** The phone cannot draw it. */
   onFail?: () => void;
 }
-
-const VS = `#version 300 es
-precision highp float;
-layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec4 c; layout(location=3) in vec2 t; layout(location=4) in vec4 inst;
-uniform mat4 vp; uniform vec4 move; uniform vec3 paint; uniform int mode; uniform float grow;
-out vec3 vn; out vec4 vc; out vec2 vt; out vec3 vp3; flat out float kind;
-void main(){
-  vec3 q=p; vec3 nn=n; vec4 cc=c;
-  if(mode==1){ q=p*inst.z; float a=inst.w*6.28; float s=sin(a),k=cos(a); q.xz=mat2(k,s,-s,k)*q.xz; nn.xz=mat2(k,s,-s,k)*nn.xz; q.xz+=inst.xy; cc.a=c.a; vt=vec2(inst.w,p.y); }
-  else if(mode==2){ q*=grow; float s=move.z,k=move.w; q.xz=mat2(k,s,-s,k)*q.xz+move.xy; nn.xz=mat2(k,s,-s,k)*nn.xz; if(c.r>.99&&c.g<.01&&c.b>.99) cc.rgb=paint; vt=t; }
-  else vt=t;
-  vn=nn; vc=cc; vp3=q; kind=floor(c.a*255.+.5);
-  gl_Position=vp*vec4(q,1.);
-}`;
-const FS = `#version 300 es
-precision highp float;
-in vec3 vn; in vec4 vc; in vec2 vt; in vec3 vp3; flat in float kind;
-uniform float night,time,far; uniform vec3 fog,eye; uniform sampler2D tex; uniform int pass;
-out vec4 o;
-float h2(vec2 q){ return fract(sin(dot(q,vec2(41.3,289.1)))*43758.5453); }
-float rect(vec2 f,vec2 a,vec2 b,vec2 w){ vec2 s=smoothstep(a-w,a+w,f)*(1.-smoothstep(b-w,b+w,f)); return s.x*s.y; }
-void main(){
-  if(pass==1){ o=vec4(.09,.16,.30,mix(.23,.30,night)); return; }
-  if(pass==2){ float g=vt.x*vt.x; o=vec4(vc.rgb*g*.62*night,1.); return; }
-  if(pass==3){ float a=texture(tex,vt).a; o=vec4(mix(vec3(1.),vec3(.62,.68,.86),night),a*.92); return; }
-  vec3 N=normalize(vn); vec3 col=vc.rgb; float glow=0.;
-  vec3 S=normalize(vec3(-.52,.84,.40));
-  float d=dot(N,S);
-  float l= kind==6. ? .74+.16*step(.05,d)+.16*step(.62,d) : .77+.29*clamp(d,0.,1.);
-  if(kind==6.){ vec3 a=vec3(.33,.64,.29),b=vec3(.47,.74,.33),e=vec3(.24,.55,.36); col = vt.x<.45?a:(vt.x<.8?b:e); }
-  if(kind==1.||kind==2.||kind==3.){
-    vec2 w=fwidth(vt)*.75; vec2 f=fract(vt); vec2 id=floor(vt);
-    vec2 a,b; if(kind==1.){a=vec2(.17,.26);b=vec2(.83,.78);} else if(kind==2.){a=vec2(.24,.30);b=vec2(.76,.80);} else {a=vec2(.05,.07);b=vec2(.95,.93);}
-    float m=rect(f,a,b,w); float full=(b.x-a.x)*(b.y-a.y); float blur=smoothstep(.35,.9,max(w.x,w.y)); m=mix(m,full,blur);
-    if(kind==2.){ float bal=(1.-smoothstep(.12-w.y,.12+w.y,f.y))*(1.-blur); col=mix(col,vec3(.98,.74,.42),bal*.85); }
-    float r=h2(id+floor(vp3.xz*.02+.5)*7.);
-    vec3 glass=mix(vec3(.36,.66,.86),vec3(.60,.83,.95),clamp(f.y+.15*r,0.,1.));
-    if(kind!=3.) glass=mix(glass,vec3(.27,.50,.70),.25);
-    float on=step(.42,r)*night; glow=m*on;
-    col=mix(col,mix(glass,vec3(1.,.80,.42),on),m);
-  }
-  if(kind==5.){ float k=sin(vp3.x*1.3+time*1.4)+sin(vp3.z*1.7-time*1.1+vp3.x*.6); col=mix(col,vec3(.72,.93,1.),smoothstep(1.25,1.5,k)*.75); }
-  if(kind==9.) glow=night;
-  if(kind!=6. && N.y<.5) l*=mix(.84,1.,smoothstep(0.,7.,vp3.y));
-  col*=mix(vec3(.80,.84,.97),vec3(1.),clamp((l-.77)/.22,0.,1.))*mix(l,1.,.45);
-  vec3 dark=mix(col,vec3(dot(col,vec3(.3,.55,.15))),.38)*vec3(.31,.38,.62)+vec3(.012,.022,.06);
-  col=mix(col,mix(dark,vec3(1.,.82,.46),glow),night);
-  col=mix(col,fog,smoothstep(far*.55,far,distance(eye,vp3)));
-  o=vec4(col,1.);
-}`;
 
 const rad = (d: number) => (d * Math.PI) / 180;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -125,31 +78,8 @@ export function warm(slice = 6): Promise<World> {
   return building;
 }
 
-// ---------- how much this phone can do ----------
-
-/** Sharpness, and whether carts and people move, from best to lightest. */
-const LEVELS = [
-  { dpr: 2, alive: true, near: 620, fine: 900 },
-  { dpr: 1.5, alive: true, near: 420, fine: 620 },
-  { dpr: 1.15, alive: true, near: 260, fine: 420 },
-  { dpr: 0.85, alive: false, near: 0, fine: 260 },
-];
-const LEVEL = "dockin-map-level";
-function firstLevel(): number {
-  try {
-    // "level@day": after three days the phone gets another chance, a bad moment is not for ever.
-    const [kept, day] = (localStorage.getItem(LEVEL) ?? "").split("@").map(Number);
-    if (kept >= 0 && kept < LEVELS.length && Date.now() / 86400_000 - day < 3) return kept;
-  } catch {
-    /* private mode */
-  }
-  const gb = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
-  const cores = navigator.hardwareConcurrency ?? 8;
-  return gb <= 2 ? 2 : gb <= 4 || cores <= 4 ? 1 : 0;
-}
-
-export const MIN = 70;
-export const MAX = 1500;
+const MIN = 70;
+const MAX = 1500;
 
 export class CampusMap {
   view: View;
@@ -737,67 +667,4 @@ export class CampusMap {
     this.off.forEach((f) => f());
     this.gl?.getExtension("WEBGL_lose_context")?.loseContext();
   }
-}
-
-// ---------- things that move ----------
-
-interface Measured {
-  pts: P2[];
-  len: number[];
-  total: number;
-}
-function measure(r: Route): Measured {
-  const pts = r.path.map(([x, y]): P2 => [mx(x), mz(y)]);
-  if (r.kind === "cart") pts.push(pts[0]);
-  const len = [0];
-  for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-  return { pts, len, total: len[len.length - 1] };
-}
-function along(m: { r: Route } & Measured, t: number) {
-  let d = m.r.at * m.total * (m.r.back ? 2 : 1) + t * m.r.speed;
-  let sign = 1;
-  if (m.r.back) {
-    d %= m.total * 2;
-    if (d > m.total) [d, sign] = [m.total * 2 - d, -1];
-  } else d %= m.total;
-  let i = 1;
-  while (i < m.len.length - 1 && m.len[i] < d) i++;
-  const [a, b] = [m.pts[i - 1], m.pts[i]];
-  const l = m.len[i] - m.len[i - 1] || 1;
-  const k = (d - m.len[i - 1]) / l;
-  return { x: a[0] + (b[0] - a[0]) * k, z: a[1] + (b[1] - a[1]) * k, c: ((b[0] - a[0]) / l) * sign, s: ((b[1] - a[1]) / l) * sign };
-}
-
-/** Little models, facing +x. Pure magenta is painted with the route's colour. */
-function shapes() {
-  const INK = 0xff00ff;
-  const wheel = (m: Mesh, xs: number[], w: number, r: number) => {
-    for (const x of xs) for (const z of [-w, w]) m.box(x - r, z - 0.14, x + r, z + 0.14, 0, r * 2, 0x2a313a);
-  };
-  const walk = new Mesh();
-  walk.box(-0.22, -0.32, 0.22, 0.32, 0, 0.95, 0x2b3a55);
-  walk.tube(0, 0, 0.5, 0.36, 0.9, 2, INK, 8);
-  walk.ball(0, 2.45, 0, 0.46, 0xcf9366, 0, 8, 6);
-  walk.ball(-0.08, 2.62, 0, 0.45, 0x231b19, 0, 8, 6, 0.85);
-  const cart = new Mesh();
-  wheel(cart, [-1.1, 1.1], 0.75, 0.32);
-  cart.box(-1.7, -0.8, 1.7, 0.8, 0.45, 1.05, INK);
-  cart.box(-1.2, -0.65, -0.4, 0.65, 1.05, 1.6, 0x4a5563);
-  for (const x of [-1.4, 1.2]) for (const z of [-0.7, 0.7]) cart.box(x - 0.05, z - 0.05, x + 0.05, z + 0.05, 1.05, 2.5, 0x4a5563);
-  cart.box(-1.7, -0.9, 1.5, 0.9, 2.5, 2.68, 0xffffff);
-  cart.ball(-0.4, 1.95, 0, 0.38, 0xb06f43);
-  const car = new Mesh();
-  wheel(car, [-1.4, 1.4], 0.95, 0.36);
-  car.box(-2.3, -1, 2.3, 1, 0.4, 1.25, INK);
-  car.box(-1.3, -0.9, 1.1, 0.9, 1.25, 1.95, 0x35485a, INK);
-  const auto = new Mesh();
-  wheel(auto, [-0.9, 1.1], 0.62, 0.3);
-  auto.box(-1.5, -0.75, 1.3, 0.75, 0.4, 1.2, INK);
-  auto.box(-1.4, -0.7, 0.8, 0.7, 1.2, 2.1, 0x35485a, 0xf7c52b);
-  auto.box(-1.5, -0.8, 0.95, 0.8, 1.95, 2.2, 0xf7c52b);
-  const bus = new Mesh();
-  wheel(bus, [-3.4, 3.4], 1.25, 0.5);
-  bus.box(-5.2, -1.3, 5.2, 1.3, 0.55, 3.3, INK, 0xffffff);
-  bus.box(-4.8, -1.34, 5.24, 1.34, 1.8, 2.75, 0x35485a, INK);
-  return { walk, cart, car, auto, bus };
 }

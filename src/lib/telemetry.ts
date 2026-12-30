@@ -84,7 +84,7 @@ export function track(name: string, props?: Record<string, Scalar | null | undef
 }
 
 /** Sends what is waiting, 50 at a time. Kept for later if offline or signed out. */
-export async function flushEvents(): Promise<void> {
+async function flushEvents(): Promise<void> {
   if (flushing || typeof window === "undefined") return;
   const sb = getSupabase();
   if (!sb) return;
@@ -155,7 +155,7 @@ export function takeBroadcastOpen(path: string): string {
 
 // ---------------------------------------------------------------- kill-switches
 
-export type FlagName = "outpass" | "self_approval" | "lms_submit" | "voice";
+type FlagName = "outpass" | "self_approval" | "lms_submit" | "voice";
 export type Flags = Record<FlagName, boolean>;
 
 const ON: Flags = { outpass: true, self_approval: true, lms_submit: true, voice: true };
