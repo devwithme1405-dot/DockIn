@@ -54,6 +54,11 @@ export async function saveSession(sb: SupabaseClient, userId: string, sessionCoo
     .eq("user_id", userId);
 }
 
+/** MyCamu refused the saved password: `last_ok` empty means "connect again" (session.ts). */
+export async function dropPassword(sb: SupabaseClient, userId: string): Promise<void> {
+  await sb.from("camu_creds").update({ last_ok: null, session_enc: null }).eq("user_id", userId);
+}
+
 export async function deleteCreds(sb: SupabaseClient, userId: string): Promise<void> {
   await sb.from("camu_creds").delete().eq("user_id", userId);
 }

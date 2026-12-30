@@ -8,7 +8,7 @@ import { CamuStatus, ConnectCamu } from "@/components/College";
 import { OfflineCard } from "@/components/Offline";
 import { OutpassEntry } from "@/components/v3/OutpassEntry";
 import { WebNotify } from "@/components/WebNotify";
-import { openWebCamu } from "@/components/camu/WebCamu";
+import { openWebCamu } from "@/lib/camu/sheet";
 import { Avatar, cx, useToast } from "@/components/ui";
 import { classesOn, cleanName, type AttendanceData, type ViewSession } from "@/lib/college";
 import { clock, joinLabs, moment, type DayClassInfo, type Go } from "@/lib/campus/day";
@@ -239,7 +239,7 @@ export function CampusToday({
         )}
         {!camu && !native && (
           <div className="px-5">
-            <button type="button" onClick={openWebCamu} className="lift flex w-full items-center gap-3 rounded-3xl px-4 py-3.5 text-left">
+            <button type="button" onClick={() => openWebCamu()} className="lift flex w-full items-center gap-3 rounded-3xl px-4 py-3.5 text-left">
               <ShieldCheck size={22} className="shrink-0 text-safe" />
               <span className="min-w-0">
                 <span className="block text-[16px] font-bold">Connect MyCamu</span>

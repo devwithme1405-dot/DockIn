@@ -24,7 +24,11 @@ import { IdentityGate, NicknameAsk } from "@/components/v3/Identity";
 import { V3Host } from "@/components/v3/V3Host";
 import { signOutCloud, useAuth } from "@/lib/auth";
 import { installBackHandler } from "@/lib/backClose";
-import { startWebCamu } from "@/lib/college";
+import { PullToRefresh } from "@/components/shell/PullToRefresh";
+import { startWebApp } from "@/lib/webApp";
+import { Logo } from "@/components/Logo";
+import { approverIsFor } from "@/lib/approver";
+import { startWeb } from "@/lib/college";
 import { FRIENDS } from "@/lib/features";
 import { useIdentityStatus } from "@/lib/identity";
 import { showMessPass } from "@/lib/messPass";
@@ -102,9 +106,11 @@ export function AppShell({ children }: { children: ReactNode }) {
    * and has no data of its own — showing an empty app and filling it in a
    * second later would look like everything had been lost. On every other
    * launch the data is already here, and waiting on the network to confirm what
-   * is already on the screen is how an app on a bad signal feels broken.
+   * is already on the screen is how an app on a bad signal feels broken. That
+   * goes for the sign-in too: it is renewed over the network every hour, so
+   * nearly every opening on an iPhone waited for it.
    */
-  const restoring = authLoading || (!!userId && profile === null && !sync.ready && !gaveUp);
+  const restoring = (authLoading && !profile) || (!!userId && profile === null && !sync.ready && !gaveUp);
 
   useEffect(() => {
     if (bare) return;
@@ -236,10 +242,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       /* fine */
     }
     void syncWebPush();
-    // Web / iPhone: read MyCamu through DockIn's server so Today, Attendance,
-    // Timetable and Cafeteria fill themselves, the same as the Android app.
-    startWebCamu();
+    startWebApp();
   }, []);
+  // Web / iPhone: read MyCamu and the LMS through DockIn's server so Today,
+  // Attendance, Timetable and Cafeteria fill themselves, the same as the Android app.
+  useEffect(() => startWeb(!!userId), [userId]);
+  // Android: the approval login belongs to one student, whoever else signs in here.
+  useEffect(() => {
+    if (userId) void approverIsFor(userId);
+  }, [userId]);
 
   /**
    * DockIn's own notifications say which screen to open ("Spent ₹250 at
@@ -421,6 +432,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {ready && !onboarding && <CampusLayer onTab={!!activeTab} />}
         {ready && !onboarding && !ban && !isNativeApp() && <InstallPrompt />}
         {ready && !onboarding && !isNativeApp() && <WebCamu />}
+        {ready && !onboarding && !isNativeApp() && <PullToRefresh userId={userId} />}
         {ready && !onboarding && !ban && <IdentityLayer userId={userId} email={session?.user.email} name={profile?.name} />}
         {ban && (
           <BannedScreen
@@ -449,8 +461,11 @@ export function AppShell({ children }: { children: ReactNode }) {
  * Android plays the opening — the mark docking onto the brown cover — while the
  * app starts. All this does is hold that same brown for the breath between
  * Android handing over and the first screen being ready, so the two read as one
- * motion with no second splash of its own. No logo, no words: the opening has
- * already happened.
+ * motion with no second splash of its own.
+ *
+ * On the web there is no opening before it, so the mark is on it. An iPhone shows
+ * a picture of this very screen while it starts the app (public/start, made by
+ * scripts/start-images.mjs from this component), and the two are one.
  */
 function BrandHold({ show }: { show: boolean }) {
   const [mounted, setMounted] = useState(true);
@@ -461,7 +476,11 @@ function BrandHold({ show }: { show: boolean }) {
     return () => clearTimeout(t);
   }, [show]);
   if (!mounted) return null;
-  return <div className={cx("brand-hold", !show && "brand-hold-out")} aria-hidden />;
+  return (
+    <div className={cx("brand-hold grid place-items-center", !show && "brand-hold-out")} aria-hidden>
+      <Logo size={104} />
+    </div>
+  );
 }
 
 /**

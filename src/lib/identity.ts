@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { setLink } from "./camu/web";
+import { syncWebCamu } from "./college";
 import { DockIn, isNativeApp } from "./native";
 import { getSupabase } from "./supabase";
 import { signInWithUsername } from "./auth";
@@ -16,6 +18,8 @@ export interface CamuIdentity {
   stuId: string;
   /** As MyCamu has it, e.g. "SACHIN KUMAR". */
   name: string;
+  /** Web / iPhone: the server's own locked proof of the three above. */
+  ticket?: string;
 }
 
 export type IdentityResult =
@@ -67,12 +71,20 @@ async function post(path: string, body: unknown, token?: string): Promise<Identi
   }
 }
 
+/** Web / iPhone: DockIn's server signs in to MyCamu and says who this is. */
+export async function askCamuWho(email: string, password: string): Promise<CamuIdentity | { error: string }> {
+  const r = (await post("/api/identity/camu", { email, password })) as IdentityResult & Partial<CamuIdentity>;
+  if (r.ok && r.enrollment && r.stuId) return { enrollment: r.enrollment, stuId: r.stuId, name: r.name ?? "", ticket: r.ticket };
+  return { error: r.ok ? "MyCamu didn't answer properly. Try again." : r.message };
+}
+
 /** A new account: username = enrollment, then signed in with the chosen password. */
 export async function signUpWithCamu(id: CamuIdentity, password: string, notMine = false): Promise<IdentityResult> {
   const r = await post("/api/identity/signup", { ...id, password, notMine });
   if (!r.ok) return r;
   const err = await signInWithUsername(r.username, password);
   if (err) return { ok: false, code: "signin", message: `Account made, but signing in failed: ${err}` };
+  if (id.ticket) setLink({ linked: true, name: id.name }); // the server connected MyCamu with the same login
   rememberCamuName(id.name);
   return r;
 }
@@ -87,6 +99,10 @@ export async function claimWithCamu(id: CamuIdentity): Promise<IdentityResult> {
     // The new username lives in the account's email: pick it up now.
     await sb.auth.refreshSession().catch(() => {});
     rememberVerified(true);
+    if (id.ticket) {
+      setLink({ linked: true, name: id.name });
+      void syncWebCamu(true);
+    }
     rememberCamuName(id.name);
   }
   return r;

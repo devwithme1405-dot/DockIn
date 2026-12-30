@@ -180,7 +180,9 @@ interface DockInPlugin {
   openApprover(options: { path?: string; note?: string }): Promise<{ saved: boolean; taught: boolean; hasCreds: boolean; user: string }>;
   /** Self-approval: is a login saved, taught, are creds typed, and who. */
   approverState(): Promise<{ saved: boolean; taught: boolean; hasCreds: boolean; user: string }>;
-  /** Self-approval: save the typed username/password (for pre-fill + silent renewal). */
+  /** Self-approval: sign that login in straight away and keep it (apps from Jan 2027). Rejects "wrong"/"network". */
+  signInApprover(options: { user: string; pass: string }): Promise<void>;
+  /** Self-approval: keep the username/password; the phone signs in with them when it approves. */
   saveApproverCreds(options: { user: string; pass: string }): Promise<void>;
   /** Self-approval: forget the saved login. */
   forgetApprover(): Promise<void>;

@@ -47,6 +47,20 @@ The everyday look is what everyone has. The new one ("campus") is on when `useCa
 (`src/lib/campus/flag.ts`), which today is the preview APK only. Shared logic is in `lib`; only the
 drawing differs.
 
+## The web app on an iPhone
+
+iPhones have no DockIn app, so the web app does the same work another way:
+
+- **MyCamu and the LMS** go through DockIn's server (`src/server/camu`, `src/server/lms`), with a login the student
+  types in DockIn. MyCamu says a session is over in three ways (401, a redirect, its login page as an answer);
+  all three mean "sign in again", never "empty".
+- **Making a pass** follows MyCamu's own list, as on Android: a pass is made when it is in that list.
+- **`src/lib/webApp.ts`** is what an installed web app does not get from iOS: no zooming in on a text box, room for
+  the keyboard, the new version when the app comes back. `shell/PullToRefresh.tsx` is the refresh.
+- **Start pictures** (`public/start`) stop the white page at the start. A new iPhone size goes in `src/lib/startImages.ts`.
+- **A failed question is not a no.** `lib/camu/web.ts` keeps the last known answer, or a weak signal looks like "not connected".
+- The server runs in Mumbai (`vercel.json`), next to the database, MyCamu and the students.
+
 ## The database and the app can be of different ages
 
 Vercel puts new code live in minutes; a migration is run by hand. So:

@@ -5,7 +5,6 @@ import { Check, ExternalLink, Eye, FileText, Loader2, SendHorizontal } from "luc
 import { readDocxText } from "@/lib/docx";
 import { WebOnlyLms, submitToLms } from "@/lib/lmsSubmit";
 import { useCollege } from "@/lib/college";
-import { isNativeApp } from "@/lib/native";
 import { Sheet, cx, useToast } from "./ui";
 
 const kb = (n: number) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
@@ -51,7 +50,7 @@ export function LmsSubmitSheet({
   const [done, setDone] = useState(false);
   const [webOnly, setWebOnly] = useState(false);
   const lmsOn = !!state.lms?.connected;
-  const canSubmit = isNativeApp() && lmsOn && instance !== null;
+  const canSubmit = lmsOn && instance !== null;
 
   useEffect(() => {
     let alive = true;
@@ -137,9 +136,7 @@ export function LmsSubmitSheet({
             <p className="mt-4 rounded-2xl bg-surface-2 px-3.5 py-3 text-[13px] text-muted">
               {instance === null
                 ? "This one isn't linked to an LMS assignment — open the file and upload it on the LMS."
-                : !isNativeApp()
-                  ? "Submitting works in the DockIn app."
-                  : "Connect your LMS (Profile → College accounts) to submit from here."}
+                : "Connect your LMS (Profile → College accounts) to submit from here."}
             </p>
           )}
           <p className="mt-2 text-center text-[11.5px] text-muted">Goes in with your own LMS login, to your own submission.</p>

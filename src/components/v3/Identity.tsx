@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowRight, BadgeCheck, Download, Eye, EyeOff, GraduationCap, Loader2, Lock, LogOut, ShieldCheck } from "lucide-react";
+import { ArrowRight, BadgeCheck, Eye, EyeOff, GraduationCap, Loader2, Lock, LogOut, ShieldCheck } from "lucide-react";
 import { accountName, signOutCloud } from "@/lib/auth";
-import { camuNameHint, claimWithCamu, firstName, readCamuIdentity, signUpWithCamu, type CamuIdentity } from "@/lib/identity";
+import { CamuLoginForm, WHICH_LOGIN } from "@/components/camu/CamuLoginForm";
+import { askCamuWho, camuNameHint, claimWithCamu, firstName, readCamuIdentity, signUpWithCamu, type CamuIdentity } from "@/lib/identity";
 import { isNativeApp } from "@/lib/native";
 import { forgetPushToken } from "@/lib/push";
 import { getProfile, saveProfile } from "@/lib/repo";
@@ -28,6 +29,28 @@ function CamuButton({ busy, onClick, label = "Continue with MyCamu" }: { busy: b
   );
 }
 
+/** The same on the web and iPhone: the MyCamu login typed here, checked by DockIn's server. */
+function WebWho({ onWho }: { onWho: (id: CamuIdentity) => void }) {
+  return (
+    <div>
+      <p className="mb-3 text-[13px] leading-snug text-muted">{WHICH_LOGIN}</p>
+      <CamuLoginForm
+        action="Continue with MyCamu"
+        busyLabel="Asking MyCamu…"
+        onLogin={async (email, password) => {
+          const r = await askCamuWho(email, password);
+          if ("error" in r) return r.error;
+          onWho(r);
+          return null;
+        }}
+      />
+      <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2.5 text-[12px] leading-snug text-muted">
+        Only have the Microsoft one? Make your account once in the DockIn app on any Android phone, then sign in here with it.
+      </p>
+    </div>
+  );
+}
+
 /** The enrollment, shown as the username it becomes. */
 function UsernameCard({ id }: { id: CamuIdentity }) {
   return (
@@ -44,7 +67,8 @@ function UsernameCard({ id }: { id: CamuIdentity }) {
 
 /**
  * "Create account" (DockIn 3): MyCamu first — the username is the enrollment
- * number it shows — then a password. Only in the app; the website points there.
+ * number it shows — then a password. In the Android app MyCamu's own page says who
+ * it is; on the web DockIn's server signs in and asks.
  */
 export function CamuSignUp({ muted, onSignInInstead }: { muted: string; onSignInInstead: (username: string) => void }) {
   const [id, setId] = useState<CamuIdentity | null>(null);
@@ -52,19 +76,6 @@ export function CamuSignUp({ muted, onSignInInstead }: { muted: string; onSignIn
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string; username?: string } | null>(null);
-
-  if (!isNativeApp()) {
-    return (
-      <div className="space-y-3 text-center">
-        <p className={cx("text-[14px] leading-snug", muted)}>
-          New accounts are made in the DockIn app — your username is your enrollment number, read from your MyCamu sign-in there.
-        </p>
-        <a href="/download" className="btn-leather inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-[15px]">
-          <Download size={18} /> Get the DockIn app
-        </a>
-      </div>
-    );
-  }
 
   async function camu() {
     setBusy(true);
@@ -93,7 +104,7 @@ export function CamuSignUp({ muted, onSignInInstead }: { muted: string; onSignIn
             Your username will be your <b className="text-text">enrollment number</b>, straight from your MyCamu sign-in — so nobody can pose as someone else.
           </p>
         </div>
-        <CamuButton busy={busy} onClick={() => void camu()} />
+        {isNativeApp() ? <CamuButton busy={busy} onClick={() => void camu()} /> : <WebWho onWho={setId} />}
         {error && <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-[13.5px] text-danger">{error.message}</p>}
       </div>
     );
@@ -212,8 +223,10 @@ export function IdentityGate({ email, onLater }: { email: string | undefined; on
                   {busy ? <Loader2 size={18} className="animate-spin" /> : <BadgeCheck size={18} />} Yes, that&apos;s me
                 </Button>
               </>
-            ) : (
+            ) : isNativeApp() ? (
               <CamuButton busy={busy} onClick={() => void camu()} />
+            ) : (
+              <WebWho onWho={setId} />
             )}
             {error && <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-[13.5px] text-danger">{error.message}</p>}
             <div className="flex items-center justify-between pt-1">

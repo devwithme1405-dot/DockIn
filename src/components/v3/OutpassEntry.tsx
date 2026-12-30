@@ -12,7 +12,7 @@ import { fetchHistory, liveCamu, useCamuHistory } from "@/lib/v3/passHistory";
 import { type CamuPass } from "@/lib/v3/camuPass";
 import { v3db } from "@/lib/v3/store";
 import { openOutpass } from "@/lib/v3/ui";
-import { openWebCamu } from "@/components/camu/WebCamu";
+import { openWebCamu } from "@/lib/camu/sheet";
 import { useCamuLink } from "@/lib/camu/web";
 import { cx } from "../ui";
 import { useCampus } from "@/lib/campus/flag";

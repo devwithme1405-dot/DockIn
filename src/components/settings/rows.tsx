@@ -3,11 +3,8 @@
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { ConnectApprover, ConnectCamu, ConnectLms } from "@/components/College";
 import { cx } from "@/components/ui";
-import { useCollege } from "@/lib/college";
 
 export function CollegeCard() {
-  const { native } = useCollege();
-  if (!native) return null;
   return (
     <section className="space-y-2.5 pb-2" aria-label="College accounts">
       <ConnectCamu compact />

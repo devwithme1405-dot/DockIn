@@ -1,4 +1,5 @@
 import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
+import { iosViewport, isIOSWeb } from "@/lib/webApp";
 import type { ThemePref } from "@/lib/types";
 
 const THEME_COLOR = { light: "#f2e4cb", dark: "#1c140e" } as const;
@@ -16,28 +17,18 @@ export function normTextScale(scale: number | undefined): number {
   return TEXT_SCALES.includes(scale as (typeof TEXT_SCALES)[number]) ? (scale as number) : DEFAULT_TEXT_SCALE;
 }
 
-/**
- * iOS Safari / iPadOS — where CSS `zoom` reflows and jumps the whole page (the
- * app "tudta" on iPhone). iPadOS 13+ reports itself as a Mac, so a touch Mac
- * counts too. Everything else (Android app, desktop) keeps zoom.
- */
-function isIOSWeb(): boolean {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent || "";
-  return /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
-}
-
 /** Scales the whole interface, the way the phone's own text-size setting does. */
 export function applyTextScale(scale: number | undefined): void {
   if (typeof document === "undefined") return;
   const s = normTextScale(scale);
   // iOS Safari mishandles CSS `zoom` (it reflows fixed/safe-area layout and makes
-  // the page overflow), so there we scale the page the native way — the viewport's
-  // initial-scale — which matches the Android WebView's zoom without the overflow.
+  // the page overflow), so there we scale the page the native way — the viewport —
+  // which matches the Android WebView's zoom without the overflow. Only when it
+  // changes: writing it makes Safari lay the whole page out again.
   if (isIOSWeb()) {
     document.documentElement.style.zoom = "";
     const mv = document.querySelector('meta[name="viewport"]');
-    if (mv) mv.setAttribute("content", `width=device-width, initial-scale=${s}, viewport-fit=cover`);
+    if (mv && mv.getAttribute("content") !== iosViewport(s)) mv.setAttribute("content", iosViewport(s));
   } else {
     document.documentElement.style.zoom = s === 1 ? "" : String(s);
   }

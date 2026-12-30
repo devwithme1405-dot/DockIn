@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { readTicket } from "./camu/proof";
 import { longEnough, MIN_PASSWORD } from "@/lib/password";
 
 /**
@@ -30,6 +31,8 @@ export const ClaimBody = z.object({
   password: z.string().max(200).default(""),
   /** "It's not mine", about the account that already has this enrollment. */
   notMine: z.boolean().default(false),
+  /** The slip from /api/identity/camu: this server asked MyCamu itself. */
+  ticket: z.string().max(12_000).default(""),
 });
 
 /** Cleans what the app sent; null when it isn't a real enrollment / MyCamu id. */
@@ -40,6 +43,20 @@ export function readClaim(b: unknown): Claim | null {
   const name = String(o.name ?? "").trim().slice(0, 80);
   if (!ENROLLMENT.test(enrollment) || !STU_ID.test(stuId)) return null;
   return { enrollment, stuId, name };
+}
+
+/**
+ * Who this is about: from the slip when there is one (then nothing else in the
+ * message counts), otherwise what the Android app read on its own MyCamu page.
+ */
+export function whoIn(b: z.infer<typeof ClaimBody>): { claim: Claim; slip: ReturnType<typeof readTicket> } | null {
+  if (!b.ticket) {
+    const claim = readClaim(b);
+    return claim && { claim, slip: null };
+  }
+  const slip = readTicket(b.ticket);
+  const claim = slip && readClaim({ enrollment: slip.enrollment, stuId: slip.ids.stuId, name: slip.ids.name });
+  return claim && { claim, slip };
 }
 
 const emailOf = (username: string) => `${username.toLowerCase()}@dockin.app`;
@@ -69,17 +86,16 @@ export type Plan =
  *   real student confirms (it is renamed "unverified-…", nothing is deleted) —
  *   except at sign-up, where it may be the student's own old account, so they
  *   are asked to sign in to it instead;
- * - an account in use is never pushed off its name by a claim alone. What the
- *   phone says about MyCamu cannot be checked from here yet, so an account
- *   somebody uses is settled by a person, not by whoever asks.
+ * - an account in use is not pushed off its name by what a phone says alone; only
+ *   when this server heard it from MyCamu itself (`proven`, see camu/proof).
  */
-export function plan(f: Facts, caller: string | null, signup: boolean): Plan {
+export function plan(f: Facts, caller: string | null, signup: boolean, proven = false): Plan {
   if (f.byStu && f.byStu !== caller) return { do: "refuse", code: "already_linked" };
   if (f.byStu && f.byStu === caller) return { do: "done" };
   if (f.byEnr && f.byEnr.user !== caller) return { do: "refuse", code: "conflict" };
   if (f.nameHolder && f.nameHolder !== caller) {
     if (signup) return { do: "refuse", code: "exists_unverified" };
-    return f.holderActive ? { do: "refuse", code: "conflict" } : { do: "take", renameHolder: f.nameHolder };
+    return f.holderActive && !proven ? { do: "refuse", code: "conflict" } : { do: "take", renameHolder: f.nameHolder };
   }
   return { do: "take", renameHolder: null };
 }
@@ -130,9 +146,9 @@ async function bind(sb: SupabaseClient, user: string, c: Claim) {
 }
 
 /** A signed-in student confirms who they are; their username becomes the enrollment. */
-export async function claim(sb: SupabaseClient, me: string, c: Claim): Promise<Outcome> {
+export async function claim(sb: SupabaseClient, me: string, c: Claim, proven = false): Promise<Outcome> {
   const f = await facts(sb, c);
-  const p = plan(f, me, false);
+  const p = plan(f, me, false, proven);
   if (p.do === "refuse") {
     await event(sb, p.code === "conflict" ? "conflict" : "already_linked", c.enrollment, me, p.code === "conflict" ? (f.byEnr?.user ?? f.nameHolder) : f.byStu, { stu: c.stuId });
     return { ok: false, code: p.code, message: MESSAGES[p.code === "exists_unverified" ? "conflict" : p.code](c.enrollment), username: c.enrollment };
@@ -152,13 +168,13 @@ export async function claim(sb: SupabaseClient, me: string, c: Claim): Promise<O
 /**
  * A new account, made from a MyCamu sign-in: the username is the enrollment,
  * the password is theirs. `notMine` takes the name back from an unconfirmed
- * account that isn't theirs.
+ * account that isn't theirs. `made` runs with the new account's id.
  */
-export async function signup(sb: SupabaseClient, c: Claim, password: string, notMine: boolean): Promise<Outcome> {
+export async function signup(sb: SupabaseClient, c: Claim, password: string, notMine: boolean, proven = false, made?: (user: string) => Promise<unknown>): Promise<Outcome> {
   if (!longEnough(password)) return { ok: false, code: "weak_password", message: `Password needs at least ${MIN_PASSWORD} characters.` };
   const f = await facts(sb, c);
   let p = plan(f, null, !notMine);
-  if (p.do === "refuse" && p.code === "exists_unverified" && notMine) p = plan(f, null, false);
+  if (p.do === "refuse" && p.code === "exists_unverified" && notMine) p = plan(f, null, false, proven);
   if (p.do === "refuse") {
     if (p.code !== "exists_unverified")
       await event(sb, p.code === "conflict" ? "conflict" : "already_linked", c.enrollment, null, p.code === "conflict" ? (f.byEnr?.user ?? f.nameHolder) : f.byStu, { stu: c.stuId });
@@ -168,5 +184,6 @@ export async function signup(sb: SupabaseClient, c: Claim, password: string, not
   const { data, error } = await sb.auth.admin.createUser({ email: emailOf(c.enrollment), password, email_confirm: true });
   if (error || !data.user) throw new Error(error?.message ?? "could not create the account");
   await bind(sb, data.user.id, c);
+  await made?.(data.user.id);
   return { ok: true, username: c.enrollment, renamed };
 }

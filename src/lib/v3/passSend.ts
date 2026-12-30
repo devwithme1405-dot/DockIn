@@ -1,10 +1,10 @@
 "use client";
 
-import { camuWeb, CamuWebError } from "@/lib/camu/web";
+import { camuWeb, type CamuWebError, linkNow, type MadePass, refreshLink } from "@/lib/camu/web";
 import { DockIn, isNativeApp } from "@/lib/native";
 import { needsProof, type PassDraft, passSummary } from "@/lib/outpass";
 import type { CamuPass } from "@/lib/v3/camuPass";
-import { camuHistory, camuPassOf, findInHistory } from "@/lib/v3/passHistory";
+import { camuPassOf } from "@/lib/v3/passHistory";
 import { statusOf } from "@/lib/v3/passStatus";
 
 /**
@@ -56,6 +56,8 @@ const extOf = (type: string) => (type === "image/png" ? "png" : type === "image/
  */
 export async function sendToCamu(p: PassDraft, proof?: Blob): Promise<"opened" | "copied"> {
   const note = passSummary(p);
+  // The web can only open MyCamu's site beside it, and only straight from a tap.
+  if (!isNativeApp()) window.open("https://student.bennetterp.camu.in/v2/", "_blank", "noopener");
   try {
     await navigator.clipboard?.writeText(note);
   } catch {
@@ -117,11 +119,8 @@ export async function directState(): Promise<DirectState> {
   if (!isNativeApp()) {
     // On the web / iPhone the server bridge makes the pass itself — ready the
     // moment MyCamu is linked, so the same screen flow runs as on Android.
-    try {
-      return (await camuWeb.status()).linked ? "ready" : "web";
-    } catch {
-      return "web";
-    }
+    if (!linkNow()?.linked) await refreshLink();
+    return linkNow()?.linked ? "ready" : "web";
   }
   try {
     const r = await DockIn.camuCanMakePass();
@@ -154,31 +153,26 @@ export function sendable(p: PassDraft, proof?: Blob | null): boolean {
 }
 
 /**
- * The web / iPhone path: DockIn's server makes the day out, then we read
- * MyCamu's own list to confirm it (so the saved pass follows MyCamu from then
- * on). Leaves need the mail screenshot uploaded, which the web can't do yet.
+ * The web / iPhone path: DockIn's server sends it, the same careful way the
+ * Android app does, and answers with what MyCamu's own list then says.
  */
-async function sendPassWeb(p: PassDraft): Promise<SendResult> {
-  if (p.kind !== "dayout") {
-    return { kind: "refused", message: "A leave needs its mail screenshot uploaded — make leave passes in the DockIn app or on MyCamu for now. Day outs work here." };
-  }
+async function sendPassWeb(p: PassDraft, proof?: Blob | null): Promise<SendResult> {
   try {
-    await camuWeb.dayOut(p.fromDate, p.fromTime, p.toTime, p.reason);
+    let r: MadePass;
+    if (p.kind === "dayout") r = await camuWeb.dayOut(p.fromDate, p.fromTime, p.toTime, p.reason);
+    else {
+      const small = await shrinkImage(proof!);
+      if (!/^image\/(jpeg|png|webp)$/.test(small.type) || small.size > 2_800_000) return { kind: "refused", message: "That picture can't be sent. Take a screenshot of the mail and attach that." };
+      r = await camuWeb.leave({ fromDay: p.fromDate, from: p.fromTime, toDay: p.toDate, to: p.toTime, reason: p.reason, fileName: `mail-screenshot.${extOf(small.type)}`, fileType: small.type, file: await toBase64(small) });
+    }
+    if (r.made) return { kind: "made", camuId: String(r.record._id ?? "") || undefined, status: statusOf(r.record) === "approved" ? "approved" : "applied", record: camuPassOf(r.record), already: r.already };
+    if (r.code === "NOT_IN_LIST") return { kind: "open", why: "unsure" };
+    return { kind: "refused", message: codeWords(r.code, r.message) };
   } catch (e) {
     const err = e as CamuWebError;
     if (err?.needsLink) return { kind: "refused", message: "Connect MyCamu first on the Today screen, then try again." };
     return { kind: "refused", message: err?.message || "MyCamu didn't take it." };
   }
-  // Confirm against MyCamu's own list and adopt that record.
-  try {
-    const raw = (await camuWeb.passes()) as Record<string, unknown>[];
-    const list = camuHistory(Array.isArray(raw) ? raw : []);
-    const m = findInHistory({ kind: p.kind, fromDate: p.fromDate, fromTime: p.fromTime, toTime: p.toTime }, list);
-    if (m) return { kind: "made", camuId: m.id, status: m.state === "approved" ? "approved" : "applied", record: m, already: false };
-  } catch {
-    /* it's in MyCamu either way */
-  }
-  return { kind: "made", status: "applied", record: null, already: false };
 }
 
 /**
@@ -188,7 +182,7 @@ async function sendPassWeb(p: PassDraft): Promise<SendResult> {
  */
 export async function sendPass(p: PassDraft, proof?: Blob | null): Promise<SendResult> {
   if (!sendable(p, proof)) return { kind: "open", why: "not-sendable" };
-  if (!isNativeApp()) return sendPassWeb(p);
+  if (!isNativeApp()) return sendPassWeb(p, proof);
   if (!(await canSendDirect())) return { kind: "open", why: "not-ready" };
   try {
     let r;

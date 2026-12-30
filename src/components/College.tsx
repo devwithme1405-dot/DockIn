@@ -5,9 +5,9 @@ import { BookOpen, Check, GraduationCap, Loader2, RefreshCw, Stamp, TriangleAler
 import { connectCamu, connectLms, disconnect, syncCollege, useCollege } from "@/lib/college";
 import { DockIn, isNativeApp } from "@/lib/native";
 import type { CamuState, LmsState } from "@/lib/native";
-import { approverState, connectApprover, forgetApprover, saveApproverCreds, type ApproverState } from "@/lib/approver";
+import { forgetApprover, openApproverPage, signInApprover, useApproverState } from "@/lib/approver";
+import { openWebCamu } from "@/lib/camu/sheet";
 import { claimWithCamu, readCamuIdentity } from "@/lib/identity";
-import { usePreview } from "@/lib/v3/flags";
 import { useFlags } from "@/lib/telemetry";
 import { cx, inputCls, useToast } from "./ui";
 import { isOffline } from "@/lib/net";
@@ -131,8 +131,6 @@ export function ConnectCamu({ compact = false, onDone }: { compact?: boolean; on
     };
   }, [on, camu?.syncedAt]);
 
-  if (!native) return null;
-
   return (
     <Row
       icon={<GraduationCap size={19} />}
@@ -141,7 +139,9 @@ export function ConnectCamu({ compact = false, onDone }: { compact?: boolean; on
       body={
         on
           ? `${camu?.subjects?.length ?? 0} subjects · updated ${timeAgo(camu?.syncedAt)}`
-          : "Attendance, today's classes and rooms, straight from Camu. Sign in with Microsoft, like always."
+          : native
+            ? "Attendance, today's classes and rooms, straight from Camu. Sign in with Microsoft, like always."
+            : "Attendance, classes, mess and outpasses, straight from MyCamu."
       }
       compact={compact}
       action={
@@ -160,7 +160,7 @@ export function ConnectCamu({ compact = false, onDone }: { compact?: boolean; on
         )
       }
     >
-      {on && (
+      {on && native && (
         <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line pt-2.5">
           <p className="min-w-0 truncate text-[12px] text-muted">
             {who.enrollment || who.name ? (
@@ -190,63 +190,45 @@ export function ConnectCamu({ compact = false, onDone }: { compact?: boolean; on
 
 /**
  * "Self-approval": the college's second MyCamu login for approving your own
- * gate pass. Connecting opens that sign-in inside DockIn once; after that, a
- * pass is approved from here with one tap — no second app.
+ * gate pass. Typed once, here; a pass is then approved with one tap. `asking`:
+ * opened because a pass is waiting for it, so the form is already up.
  */
-export function ConnectApprover({ compact = false, onDone }: { compact?: boolean; onDone?: () => void }) {
+export function ConnectApprover({ compact = false, asking = false, onDone }: { compact?: boolean; asking?: boolean; onDone?: () => void }) {
   const { native } = useCollege();
-  const preview = usePreview();
   const flags = useFlags();
   const { busy, run } = useBusy();
-  const [st, setSt] = useState<ApproverState>({ saved: false, taught: false, hasCreds: false, user: "" });
-  const [open, setOpen] = useState(false);
-  const [user, setUser] = useState("");
+  const st = useApproverState();
+  const [editing, setOpen] = useState(asking);
+  const [typed, setUser] = useState<string | null>(null);
   const [pass, setPass] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const user = typed ?? st.user;
+  const on = st.saved;
 
-  useEffect(() => {
-    let live = true;
-    void approverState().then((s) => {
-      if (live) {
-        setSt(s);
-        if (s.user) setUser(s.user);
-      }
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  // On the web / iPhone there's no separate approval login: the connected MyCamu
-  // login approves passes itself (one tap on the pass), so instead of the native
-  // setup form we just say it's ready — the old native-only branch rendered
-  // nothing here, which is why the "Parents approval login" sheet looked empty.
+  // On the web / iPhone the connected MyCamu login approves passes itself, so
+  // there is no second login to set up.
   if (!native) {
     return (
       <Row
         icon={<Stamp size={19} />}
-        done={st.saved}
-        title={st.saved ? "Approvals ready" : "Connect MyCamu to approve"}
-        body={
-          st.saved
-            ? `Your connected MyCamu login approves your passes — just tap Approve on a pass. No separate login needed here${st.user ? ` · ${st.user}` : ""}.`
-            : "Connect MyCamu on the Today screen — then you can approve your own passes right here, no extra login."
-        }
+        done={on}
+        title={on ? "Approvals ready" : "Connect MyCamu to approve"}
+        body={on ? `Tap Approve on a pass and it's done. Your MyCamu login does it${st.user ? ` · ${st.user}` : ""}.` : "The login that connects MyCamu also approves your passes."}
         compact={compact}
+        action={on ? undefined : <Action busy={false} onClick={() => openWebCamu(true)}>Connect</Action>}
       />
     );
   }
 
-  // Self-approval belongs with outpass — a DockIn 3 feature — so it stays on the
-  // preview channel until outpass ships for everyone, hidden on the everyday app.
-  if (!preview || !flags.self_approval) return null;
-  const on = st.saved || st.hasCreds;
+  if (!flags.self_approval) return null;
 
-  async function saveAndConnect() {
+  async function save() {
+    setError(null);
     await run(async () => {
-      await saveApproverCreds(user.trim(), pass);
+      const wrong = await signInApprover(user.trim(), pass);
+      if (wrong) return setError(wrong);
       setPass("");
       setOpen(false);
-      setSt(await connectApprover("Sign in and approve one pass — DockIn fills your login and remembers it."));
       onDone?.();
     });
   }
@@ -256,25 +238,19 @@ export function ConnectApprover({ compact = false, onDone }: { compact?: boolean
       icon={<Stamp size={19} />}
       done={on}
       title={on ? "Parents approval login on" : "Parents approval login"}
-      body={
-        on
-          ? st.taught
-            ? `Approve your own passes in one tap${st.user ? ` · ${st.user}` : ""}.`
-            : "Sign in once and approve a pass — then it's automatic."
-          : "Approve your own gate pass from inside DockIn. Save your parent's approval login (username & password) — DockIn fills it in and keeps you signed in."
-      }
+      body={on ? `Approve your own passes in one tap${st.user ? ` · ${st.user}` : ""}.` : "The username and password your college gave for approving passes. Type it once and DockIn approves with one tap from then on."}
       compact={compact}
       action={
         on ? (
           <button
-            onClick={() => run(async () => { await forgetApprover(); setSt({ saved: false, taught: false, hasCreds: false, user: "" }); setUser(""); })}
+            onClick={() => run(async () => { await forgetApprover(); setUser(""); })}
             disabled={busy}
             className="btn-disconnect h-9 shrink-0 rounded-full px-3.5 text-[13px] font-bold disabled:opacity-60"
           >
             Disconnect
           </button>
         ) : (
-          !open && (
+          !editing && (
             <Action busy={false} onClick={() => setOpen(true)}>
               Set up
             </Action>
@@ -282,22 +258,22 @@ export function ConnectApprover({ compact = false, onDone }: { compact?: boolean
         )
       }
     >
-      {on && !open && (
+      {on && !editing && (
         <button type="button" onClick={() => setOpen(true)} className="mt-2.5 text-[12.5px] font-bold text-accent active:opacity-70">
           Edit login
         </button>
       )}
-      {open && (
+      {editing && (
         <form
           className="mt-3 space-y-2.5"
           onSubmit={(e) => {
             e.preventDefault();
-            void saveAndConnect();
+            void save();
           }}
         >
           <input
             className={inputCls}
-            placeholder="Approval username / enrollment"
+            placeholder="Approval username"
             autoComplete="username"
             autoCapitalize="none"
             autoCorrect="off"
@@ -314,16 +290,22 @@ export function ConnectApprover({ compact = false, onDone }: { compact?: boolean
             onChange={(e) => setPass(e.target.value)}
             aria-label="Approval password"
           />
+          {error && (
+            <div role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">
+              <p>{error}</p>
+              <button type="button" onClick={() => void openApproverPage()} className="mt-1 font-bold underline">
+                Sure it&apos;s right? Sign in on MyCamu&apos;s page
+              </button>
+            </div>
+          )}
           <button
             type="submit"
             disabled={busy || !user.trim() || !pass}
             className="btn-connect flex h-11 w-full items-center justify-center gap-2 rounded-xl text-[14.5px] font-bold disabled:opacity-50"
           >
-            {busy && <Loader2 size={15} className="animate-spin" />} Save &amp; sign in
+            {busy && <Loader2 size={15} className="animate-spin" />} {busy ? "Checking with MyCamu…" : "Save"}
           </button>
-          <p className="text-[12px] text-muted">
-            Saved encrypted on this phone only. DockIn fills your parent&apos;s approval login (you pick your institution once) and keeps the session alive.
-          </p>
+          <p className="text-[12px] text-muted">Kept encrypted on this phone only. It stays through logging out, and is wiped if someone else signs in here.</p>
         </form>
       )}
     </Row>

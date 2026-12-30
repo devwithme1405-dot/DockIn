@@ -8,6 +8,11 @@ import { randomBytes } from "node:crypto";
 const SECRET = /(bearer\s+)\S+|(eyJ[\w-]{10,}\.[\w-]+\.[\w-]+)|((?:password|pwd|token|cookie|secret|key)["'=:\s]+)[^\s"',}]+/gi;
 export const redact = (s: string) => s.replace(SECRET, (_, a, __, c) => `${a ?? c ?? ""}[hidden]`).slice(0, 800);
 
+/** Something worth knowing that is not a failure. Names and counts only, nothing of a student's. */
+export function logNote(where: string, more: Record<string, string | number | string[]>): void {
+  console.warn(JSON.stringify({ level: "note", where, ...more }));
+}
+
 export function logFailure(where: string, e: unknown, more: Record<string, string | number | null> = {}): string {
   const id = randomBytes(4).toString("hex");
   const err = e instanceof Error ? e : new Error(String(e));

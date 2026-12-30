@@ -190,6 +190,11 @@ const noWall = async () => { const t = await text(); for (const w of ["hit a sna
 
 await page.goto(BASE + "/onboarding", { waitUntil: "networkidle" });
 for (let i = 0; i < 5; i++) { await page.waitForTimeout(700); try { await seed(page); break; } catch {} }
+// Pop-ups a student has already seen; they would cover what is checked here.
+await page.evaluate(() => {
+  for (const seen of ["dockin-setup-v1", "dockin-whatsnew-outpass-1", "dockin-approver-tour"]) localStorage.setItem(seen, "1");
+  localStorage.setItem("dockin-install-hint", String(Date.now()));
+});
 await page.goto(BASE + "/", { waitUntil: "networkidle" });
 await page.waitForFunction(() => navigator.serviceWorker?.controller, null, { timeout: 60000 });
 
@@ -247,7 +252,7 @@ await step("sheet tile goes to Timetable", async () => {
 });
 for (const label of ["Attendance", "Tasks", "Friends", "Today", "Cafeteria"]) {
   await step(`offline tab ${label} draws, no walls`, async () => {
-    await page.locator('nav[aria-label="Main"] a', { hasText: label }).first().click();
+    await page.locator('nav[aria-label="Main"] a:visible', { hasText: label }).first().click();
     await page.waitForTimeout(900);
     await noWall();
     if (!(await page.locator(".offline-strip").count())) throw new Error("strip gone");
@@ -263,7 +268,7 @@ await step("Profile opens offline", async () => {
   await page.getByText("Appearance").first().waitFor({ timeout: 5000 });
   await noWall();
 });
-await page.locator('nav[aria-label="Main"] a', { hasText: "Today" }).first().click().catch(() => {});
+await page.locator('nav[aria-label="Main"] a:visible', { hasText: "Today" }).first().click().catch(() => {});
 
 await ctx.setOffline(false);
 await step("network back: online again by itself — 'Back online' flashes, then the strip goes", async () => {

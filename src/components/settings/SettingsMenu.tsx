@@ -43,7 +43,7 @@ export function SettingsMenu({ configured, phone, phoneLine, phoneOff, profile, 
           onClick={() => setSheet("phone")}
         />
       )}
-      {phone.native && (
+      {(phone.native || signedIn) && (
         <MenuRow icon={School} title="College accounts" sub="Camu and the LMS" onClick={() => setSheet("college")} />
       )}
       {configured && (

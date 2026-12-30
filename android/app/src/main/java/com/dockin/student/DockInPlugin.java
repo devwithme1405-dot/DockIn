@@ -482,6 +482,30 @@ public class DockInPlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * Signs the approval login in, straight from the username and password typed in
+     * DockIn. Rejects "wrong" when MyCamu won't have them, "network" when it can't be asked.
+     */
+    @PluginMethod
+    public void signInApprover(final PluginCall call) {
+        final Context c = getContext();
+        final String user = call.getString("user", "");
+        final String pass = call.getString("pass", "");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    Approver.signIn(c, user, pass);
+                    call.resolve();
+                } catch (Approver.Wrong e) {
+                    call.reject("MyCamu didn't accept that username or password.", "wrong");
+                } catch (Exception e) {
+                    call.reject("Couldn't reach MyCamu.", "network");
+                }
+            }
+        }, "dockin-approver-in").start();
+    }
+
     /** Whether a self-approval login is saved, taught (DockIn can approve on its own), and who. */
     @PluginMethod
     public void approverState(PluginCall call) {

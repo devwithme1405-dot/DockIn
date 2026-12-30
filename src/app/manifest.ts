@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "DockIn",
     short_name: "DockIn",
-    description: "Attendance, money, assignments and exams in one place.",
+    description: "Attendance, classes, mess, outpass, tasks and friends in one place.",
     start_url: "/",
     scope: "/",
     display: "standalone",
@@ -26,8 +26,8 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     // Long-press the icon on Android to jump straight to these.
     shortcuts: [
-      { name: "Mark attendance", url: "/", icons: [] },
-      { name: "Add expense", url: "/money?add=1", icons: [] },
+      { name: "Attendance", url: "/attendance", icons: [] },
+      { name: "Mess pass", url: "/cafeteria", icons: [] },
       { name: "Add assignment", url: "/tasks?add=1", icons: [] },
     ],
   };

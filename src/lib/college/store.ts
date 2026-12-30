@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { fetchWebCamu, isWebLinked } from "@/lib/camu/webSync";
+import { linkNow, refreshLink, setLink } from "@/lib/camu/web";
+import { fetchWebCamu } from "@/lib/camu/webSync";
 import { importLms } from "@/lib/college/tasks";
 import { camuView, mergePeriods, type ViewSession } from "@/lib/college/view";
 import { toDateStr } from "@/lib/dates";
@@ -117,7 +118,7 @@ export async function refreshSemester(): Promise<void> {
 
 /** Fetch now unless a fetch is already running. `full` also re-reads every class. */
 export function syncCollege(full = false): Promise<void> {
-  if (!isNativeApp()) return Promise.resolve();
+  if (!isNativeApp()) return Promise.all([linkNow()?.linked ? syncWebCamu(full) : null, current.lms?.connected ? syncWebLms() : null]).then(() => {});
   if (syncing) return syncing;
   lastSyncAttempt = Date.now();
   syncing = DockIn.syncCollege({ full })
@@ -142,6 +143,7 @@ export function syncCollege(full = false): Promise<void> {
 
 const WEB_CACHE = "dockin-web-camu";
 let webStarted = false;
+let webSignedIn = false;
 let webSyncing: Promise<void> | null = null;
 
 function cachedWebCamu(): CamuState | null {
@@ -164,8 +166,9 @@ export function syncWebCamu(full = false): Promise<void> {
   if (isNativeApp() || typeof window === "undefined") return Promise.resolve();
   if (webSyncing) return webSyncing;
   lastSyncAttempt = Date.now();
-  webSyncing = fetchWebCamu({ history: full })
+  webSyncing = fetchWebCamu(current.camu, full)
     .then((camu) => {
+      setLink({ ...linkNow(), linked: !!camu.connected });
       set({ ...current, camu, syncedAt: camu.syncedAt ?? Date.now() });
       try {
         if (camu.connected && !camu.expired) localStorage.setItem(WEB_CACHE, JSON.stringify(camu));
@@ -184,41 +187,14 @@ export function syncWebCamu(full = false): Promise<void> {
   return webSyncing;
 }
 
-/**
- * Start the web MyCamu loop: show the last good copy at once, then refresh when
- * it's stale and whenever the tab comes back. The first refresh after a reload
- * that has no cached classes is a full one, so the per-subject history lands too.
- */
-export function startWebCamu() {
-  if (webStarted || typeof window === "undefined" || isNativeApp()) return;
-  webStarted = true;
-
-  const cached = cachedWebCamu();
-  if (cached) set({ ...current, camu: cached, syncedAt: cached.syncedAt });
-  loaded = true;
-  listeners.forEach((l) => l());
-
-  const kick = async () => {
-    try {
-      if (!(await isWebLinked())) {
-        if (current.camu) set({ ...current, camu: { connected: false } });
-        try {
-          localStorage.removeItem(WEB_CACHE);
-        } catch {
-          /* ignore */
-        }
-        return;
-      }
-      const stale = Date.now() - (current.camu?.syncedAt ?? 0) > STALE_MS;
-      const cooled = Date.now() - lastSyncAttempt >= syncBackoffMs();
-      if (stale && cooled) void syncWebCamu(!current.camu?.history);
-    } catch {
-      /* best-effort */
-    }
-  };
-  void kick();
-  const onVis = () => document.visibilityState === "visible" && void kick();
-  document.addEventListener("visibilitychange", onVis);
+/** MyCamu again if it is connected and what is here is old. */
+async function kickWebCamu() {
+  // Known to be connected: straight to the figures. The sync itself notices if that ended.
+  if (!linkNow()?.linked) await refreshLink();
+  if (!linkNow()?.linked) return;
+  const stale = Date.now() - (current.camu?.syncedAt ?? 0) > STALE_MS;
+  const cooled = Date.now() - lastSyncAttempt >= syncBackoffMs();
+  if (stale && cooled) void syncWebCamu();
 }
 
 /** Web: forget the MyCamu link locally (after the server unlink) and empty the screens. */
@@ -230,6 +206,7 @@ export function clearWebCamu() {
   } catch {
     /* nothing kept */
   }
+  setLink({ linked: false });
   set({ ...current, camu: { connected: false } });
 }
 
@@ -239,7 +216,6 @@ export function clearWebCamu() {
 // store, so set() imports the deadlines into Tasks exactly as the app does.
 
 const WEB_LMS_CACHE = "dockin-web-lms";
-let webLmsStarted = false;
 let webLmsSyncing: Promise<void> | null = null;
 
 function cachedWebLms(): LmsState | null {
@@ -286,34 +262,34 @@ export function syncWebLms(): Promise<void> {
   return webLmsSyncing;
 }
 
-/** Start the web LMS loop: show the last good copy, then refresh when stale and on tab focus. */
-function startWebLms() {
-  if (webLmsStarted || typeof window === "undefined" || isNativeApp()) return;
-  webLmsStarted = true;
+async function kickWebLms() {
+  if (Date.now() - (current.lms?.syncedAt ?? 0) <= STALE_MS) return;
+  if (!current.lms?.connected && !(await lmsWeb.status().catch(() => null))?.connected) return;
+  void syncWebLms();
+}
 
-  const cached = cachedWebLms();
-  if (cached) set({ ...current, lms: cached });
-
-  const kick = async () => {
-    try {
-      const st = await lmsWeb.status();
-      if (!st.connected) {
-        if (current.lms?.connected) set({ ...current, lms: { connected: false } });
-        try {
-          localStorage.removeItem(WEB_LMS_CACHE);
-        } catch {
-          /* ignore */
-        }
-        return;
-      }
-      if (Date.now() - (current.lms?.syncedAt ?? 0) > STALE_MS) void syncWebLms();
-    } catch {
-      /* best-effort */
-    }
-  };
-  void kick();
-  const onVis = () => document.visibilityState === "visible" && void kick();
-  document.addEventListener("visibilitychange", onVis);
+/**
+ * The web's MyCamu and LMS: the last good copy at once, then fresh ones when it
+ * is old, whenever the app comes back to the front, and (called again) right
+ * after signing in. Nothing is asked while nobody is signed in.
+ */
+export function startWeb(signedIn?: boolean) {
+  if (typeof window === "undefined" || isNativeApp()) return;
+  if (!webStarted) {
+    webStarted = true;
+    const camu = cachedWebCamu();
+    const lms = cachedWebLms();
+    if (camu || lms) set({ ...current, ...(camu && { camu, syncedAt: camu.syncedAt }), ...(lms && { lms }) });
+    loaded = true;
+    listeners.forEach((l) => l());
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && webSignedIn) startWeb(true);
+    });
+  }
+  if (signedIn !== undefined) webSignedIn = signedIn;
+  if (!signedIn) return;
+  void kickWebCamu();
+  void kickWebLms();
 }
 
 /** Web: forget the LMS link locally (after the server unlink) and empty its tasks. */
@@ -331,8 +307,7 @@ function start() {
   if (started || typeof window === "undefined") return;
   if (!isNativeApp()) {
     started = true;
-    startWebCamu();
-    startWebLms();
+    startWeb();
     return;
   }
   started = true;

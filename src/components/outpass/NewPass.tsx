@@ -1,5 +1,7 @@
 "use client";
 
+import { openWebCamu } from "@/lib/camu/sheet";
+import { useCamuLink } from "@/lib/camu/web";
 import { useEffect, useRef, useState } from "react";
 import { XCircle } from "lucide-react";
 import { Asks } from "@/components/outpass/Asks";
@@ -50,7 +52,10 @@ export function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?
   /** MyCamu passes that overlap this one (null: still checking). */
   const [blockers, setBlockers] = useState<CamuPass[] | null>(null);
   /** This phone can send a day out to MyCamu itself. */
-  const [direct, setDirect] = useState<DirectState | null>(null);
+  const [asked, setDirect] = useState<DirectState | null>(null);
+  // On the web that changes the moment MyCamu is connected, with this pass still open.
+  const linked = !!useCamuLink().status?.linked;
+  const direct = asked === "web" && linked ? "ready" : asked;
   const flags = useFlags();
   const pick = useRef<HTMLInputElement>(null);
   const reasonBox = useRef<HTMLInputElement>(null);
@@ -171,6 +176,7 @@ export function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?
 
   async function save(toCamu: boolean) {
     if (blocked()) return;
+    if (toCamu && direct === "web") return openWebCamu(true);
     // Straight into MyCamu: one look at the whole pass first.
     if (toCamu && straight) {
       setReview(true);

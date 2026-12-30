@@ -19,7 +19,7 @@ export default function Privacy() {
     <main className="page-wash min-h-dvh px-5 pt-10 pb-16">
       <article className="mx-auto w-full max-w-md">
         <h1 className="text-[30px] font-semibold leading-tight tracking-tight">Privacy</h1>
-        <p className="mt-2 text-[13px] text-muted">Last updated 26 November 2026</p>
+        <p className="mt-2 text-[13px] text-muted">Last updated 30 December 2026</p>
 
         <p className="mt-5 text-[15px]">
           DockIn is made by a student for students. It keeps as little as it can, and everything it
@@ -59,6 +59,16 @@ export default function Privacy() {
               LMS: your LMS username and password are kept encrypted on your phone with Android&rsquo;s
               keystore, so the app can sign in again when the LMS logs you out. They are sent to the
               LMS and nowhere else.
+            </li>
+            <li>
+              On the website and iPhone, Camu&rsquo;s own page cannot open inside DockIn. There you type
+              your Camu email and password into DockIn, and DockIn&rsquo;s server signs in to Camu for you.
+              It keeps that password encrypted so it can sign in again, uses it for nothing else, and
+              deletes it when you disconnect. The LMS login works the same way there.
+            </li>
+            <li>
+              Android: if you add the parents&rsquo; approval login, it is kept encrypted on your phone only.
+              It stays through logging out, and is wiped if someone else signs in on that phone.
             </li>
             <li>
               Your Camu attendance and timetable stay on your phone. Assignments found on the LMS

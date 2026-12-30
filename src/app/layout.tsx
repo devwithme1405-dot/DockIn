@@ -4,13 +4,16 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/plus-jakarta-sans";
 import "./globals.css";
 import "./campus.css";
+import { startImages } from "@/lib/startImages";
 import { AppShell } from "@/components/AppShell";
 
 export const metadata: Metadata = {
   title: "DockIn",
-  description: "Attendance, money, assignments and exams in one place.",
+  description: "Attendance, classes, mess, outpass, tasks and friends in one place.",
   applicationName: "DockIn",
-  appleWebApp: { capable: true, title: "DockIn", statusBarStyle: "default" },
+  appleWebApp: { capable: true, title: "DockIn", statusBarStyle: "default", startupImage: startImages },
+  // Next writes only the newer name; iPhones look for this one before they use a start picture.
+  other: { "apple-mobile-web-app-capable": "yes" },
   icons: {
     icon: [{ url: "/icon-192.png", sizes: "192x192", type: "image/png" }],
     apple: [{ url: "/apple-icon.png", sizes: "180x180" }],
@@ -33,7 +36,7 @@ export const viewport: Viewport = {
 // a fresh install wears the new look from its first frame. Nothing served from the
 // web is built that way, and the everyday APK corrects the mark at start (lib/campus/flag.ts).
 const PREVIEW_MARK = process.env.DOCKIN_CHANNEL === "preview" ? "try{if(document.documentElement.classList.contains('in-app'))localStorage.setItem('dockin-channel','preview');}catch(e){}" : "";
-const themeScript = `(function(){try{if(window.androidBridge||(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))document.documentElement.classList.add('in-app');}catch(e){}${PREVIEW_MARK}try{document.documentElement.setAttribute('data-boot','');}catch(e){}try{if(localStorage.getItem('dockin-channel')==='preview'&&document.documentElement.classList.contains('in-app'))document.documentElement.setAttribute('data-ui','campus');}catch(e){}try{var n=navigator,m=n.deviceMemory,c=n.hardwareConcurrency;if(m&&m>=6)localStorage.removeItem('dockin-lite');if(localStorage.getItem('dockin-lite')==='1'||(m&&m<=3)||(c&&c<=4))document.documentElement.classList.add('lite');}catch(e){}try{var p=localStorage.getItem('dockin-theme')||'light';var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';var ua=navigator.userAgent||'';var ios=/iP(hone|ad|od)/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);var z=parseFloat(localStorage.getItem('dockin-text-scale'));if(!(z>=0.7&&z<=0.95))z=0.9;if(ios){document.documentElement.classList.add('ios');var mv=document.querySelector('meta[name=viewport]');if(mv)mv.setAttribute('content','width=device-width, initial-scale='+z+', viewport-fit=cover');document.documentElement.style.zoom='';}else{document.documentElement.style.zoom=String(z);}}catch(e){}})();`;
+const themeScript = `(function(){try{if(window.androidBridge||(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))document.documentElement.classList.add('in-app');}catch(e){}${PREVIEW_MARK}try{document.documentElement.setAttribute('data-boot','');}catch(e){}try{if(localStorage.getItem('dockin-channel')==='preview'&&document.documentElement.classList.contains('in-app'))document.documentElement.setAttribute('data-ui','campus');}catch(e){}try{var n=navigator,m=n.deviceMemory,c=n.hardwareConcurrency;if(m&&m>=6)localStorage.removeItem('dockin-lite');if(localStorage.getItem('dockin-lite')==='1'||(m&&m<=3)||(c&&c<=4))document.documentElement.classList.add('lite');}catch(e){}try{var p=localStorage.getItem('dockin-theme')||'light';var d=p==='dark'||(p==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';var ua=navigator.userAgent||'';var ios=/iP(hone|ad|od)/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);var z=parseFloat(localStorage.getItem('dockin-text-scale'));if(!(z>=0.7&&z<=0.95))z=0.9;if(ios){document.documentElement.classList.add('ios');var mv=document.querySelector('meta[name=viewport]');if(mv)mv.setAttribute('content','width=device-width, initial-scale='+z+', minimum-scale='+z+', maximum-scale='+z+', user-scalable=no, viewport-fit=cover');document.documentElement.style.zoom='';}else{document.documentElement.style.zoom=String(z);}}catch(e){}})();`;
 
 /**
  * If a script fails to load, fix it instead of showing a dead app.

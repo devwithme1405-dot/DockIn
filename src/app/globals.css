@@ -380,7 +380,7 @@ html[data-navved] .stagger > * {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background-color: #8a4520;
+  background-color: #864220;
   background-image: var(--leather),
     radial-gradient(120% 75% at 50% 32%, #a65c2d 0%, #864220 55%, #66310f 100%);
 }
@@ -1825,6 +1825,15 @@ html.lite .adm-top, html.lite .adm-bottom { backdrop-filter: none; -webkit-backd
 .anim-sheet-up { animation: sheet-up .36s cubic-bezier(.2,.9,.3,1.05) both; }
 @keyframes sheet-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 
+
+/* The iPhone's keyboard is up (lib/webApp.ts): what fills the screen fills only
+   the part above it, and nothing keeps room for the home bar it covers. */
+html.ios.kb { --sab: 0px; }
+html.ios.kb .chat-root {
+  top: var(--vv-top, 0px);
+  bottom: auto;
+  height: var(--vv-h, 100%);
+}
 
 /* iOS Safari renders native date/time controls at a rigid intrinsic width that
    overflows their box (the time field ran off the When card on iPhone). On iOS

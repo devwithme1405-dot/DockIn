@@ -44,6 +44,26 @@ export interface CamuSession {
   ids: CamuIds;
 }
 
+const ENROLLMENT = /^([A-Za-z]{1,2}\d{2}[A-Za-z]{2,6}\d{2,6})(@[A-Za-z0-9.-]+)?$/;
+const ENROLLMENT_FIELDS = ["EnrollmentNo", "EnrNo", "EnrlNo", "RollNo", "RegNo", "AdmNo", "StudentId", "Email", "EmailID", "EmailId", "email", "UserName", "LoginID", "LoginId"];
+
+/**
+ * The enrollment number in MyCamu's answer to a sign-in: a named field first,
+ * else the college email's local part, else the only value anywhere in it that
+ * is one. The same rule the Android app uses on MyCamu's own page
+ * (CamuLoginActivity READ_IDS). "" when there is none, or more than one.
+ */
+export function enrollmentIn(data: Record<string, unknown>, ...people: (Record<string, unknown> | undefined)[]): string {
+  for (const field of ENROLLMENT_FIELDS)
+    for (const who of people) {
+      const m = ENROLLMENT.exec(String(who?.[field] ?? "").trim());
+      if (m) return m[1].toUpperCase();
+    }
+  const seen = new Set<string>();
+  for (const m of JSON.stringify(data).matchAll(/"([A-Za-z]{1,2}\d{2}[A-Za-z]{2,6}\d{2,6})(?:@[A-Za-z0-9.-]+)?"/g)) seen.add(m[1].toUpperCase());
+  return seen.size === 1 ? [...seen][0] : "";
+}
+
 export class CamuError extends Error {
   constructor(
     message: string,
@@ -91,19 +111,42 @@ async function parseJson(res: Response): Promise<Record<string, unknown>> {
   try {
     return JSON.parse(text) as Record<string, unknown>;
   } catch {
-    return {};
+    // Its login page instead of data: the session is over, whatever the status says.
+    if (text.trimStart().startsWith("<")) throw new CamuError("MyCamu session ended.", "expired");
+    throw new CamuError("MyCamu sent something DockIn couldn't read. Try again.", "camu");
   }
 }
 
-/** MyCamu wraps everything as {output:{data, errors}} — pull out data, raise on errors. */
-function output(j: Record<string, unknown>): unknown {
-  const out = (j as { output?: { data?: unknown; errors?: unknown } }).output;
-  if (out?.errors) {
-    const e = out.errors;
-    const msg = typeof e === "string" ? e : Array.isArray(e) ? String(e[0]) : JSON.stringify(e);
-    throw new CamuError(msg || "MyCamu refused the request.", "camu");
+/**
+ * One request inside a session. An ended session does not always say 401: MyCamu
+ * also answers with a redirect to its login page, or with that page itself. Taken
+ * for an empty answer, that is a pass that was "made" but never was.
+ */
+async function ask(s: CamuSession, path: string, init: RequestInit): Promise<Record<string, unknown>> {
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, { ...init, redirect: "manual", signal: AbortSignal.timeout(PATIENCE) });
+  } catch {
+    throw new CamuError("MyCamu isn't answering right now. Try again in a moment.", "network");
   }
-  return out?.data;
+  if (res.status === 401 || res.status === 403 || (res.status >= 300 && res.status < 400)) throw new CamuError("MyCamu session ended.", "expired");
+  if (!res.ok) throw new CamuError(`MyCamu answered ${res.status}.`, "camu");
+  const out = (await parseJson(res)).output;
+  if (!out || typeof out !== "object") throw new CamuError("MyCamu sent something DockIn didn't expect. Try again.", "camu");
+  return out as Record<string, unknown>;
+}
+
+/** MyCamu's own words for a refusal, out of whatever shape it used. */
+function wordsOf(e: unknown): string {
+  if (typeof e === "string") return e;
+  if (Array.isArray(e)) return wordsOf(e[0]);
+  return String((e as { message?: unknown } | null)?.message ?? "");
+}
+
+/** MyCamu wraps everything as {output:{data, errors}} — pull out data, raise on errors. */
+function dataOf(out: { data?: unknown; errors?: unknown }): unknown {
+  if (out.errors) throw new CamuError(wordsOf(out.errors) || "MyCamu refused the request.", "camu");
+  return out.data;
 }
 
 // ---------------------------------------------------------------- login
@@ -113,7 +156,7 @@ function output(j: Record<string, unknown>): unknown {
  * cookie plus every id the other calls need. Email and password go base64-encoded
  * with isEncr:true, exactly as MyCamu's own page sends them.
  */
-export async function login(email: string, password: string): Promise<CamuSession> {
+export async function login(email: string, password: string): Promise<CamuSession & { enrollment: string; /** The names (only) of what MyCamu sent about the student. */ fields: string[] }> {
   if (!email || !password) throw new CamuError("Enter your MyCamu email and password.", "credentials");
   const body = JSON.stringify({ dtype: "M", Email: b64(email.trim()), pwd: b64(password), isEncr: true });
 
@@ -129,13 +172,16 @@ export async function login(email: string, password: string): Promise<CamuSessio
   const cookie = cookieFrom(res);
   if (!cookie.includes("connect.sid")) throw new CamuError("MyCamu didn't start a session — check the email and password.", "credentials");
 
-  const j = await parseJson(res);
+  const j = await parseJson(res).catch(() => {
+    throw new CamuError("MyCamu isn't answering properly right now. Try again in a moment.", "network");
+  });
   const data = (j as { output?: { data?: Record<string, unknown> } }).output?.data as Record<string, unknown> | undefined;
   const ld = data?.logindetails as Record<string, unknown> | undefined;
   const pd = (data?.progressionData as Record<string, unknown>[] | undefined)?.[0];
   if (!ld || !pd) {
     // A wrong password still returns 200 with an error in the body.
-    output(j);
+    const e = (j as { output?: { errors?: unknown } }).output?.errors;
+    if (e) throw new CamuError(wordsOf(e) || "MyCamu rejected that email or password.", "credentials");
     throw new CamuError("MyCamu didn't return a profile — the login may be wrong.", "credentials");
   }
 
@@ -155,40 +201,68 @@ export async function login(email: string, password: string): Promise<CamuSessio
     semName: String(pd.SemName ?? ""),
   };
   if (!ids.loggedInId || !ids.stuId) throw new CamuError("MyCamu didn't return the ids a pass needs.", "camu");
-  return { cookie, ids };
+  return { cookie, ids, enrollment: enrollmentIn(data ?? {}, student, pd, ld), fields: [...new Set([student, pd, ld].flatMap((o) => Object.keys(o ?? {})))] };
 }
 
 // ---------------------------------------------------------------- calls
 
-async function post(s: CamuSession, path: string, body: unknown): Promise<unknown> {
-  let res: Response;
-  try {
-    res = await fetch(`${BASE}${path}`, { method: "POST", headers: baseHeaders(s.cookie), body: JSON.stringify(body), signal: AbortSignal.timeout(PATIENCE) });
-  } catch {
-    throw new CamuError("MyCamu isn't answering right now. Try again in a moment.", "network");
-  }
-  if (res.status === 401 || res.status === 403) throw new CamuError("MyCamu session ended.", "expired");
-  if (!res.ok) throw new CamuError(`MyCamu answered ${res.status}.`, "camu");
-  return output(await parseJson(res));
-}
-
-async function get(s: CamuSession, path: string): Promise<unknown> {
-  let res: Response;
-  try {
-    res = await fetch(`${BASE}${path}`, { headers: baseHeaders(s.cookie), signal: AbortSignal.timeout(PATIENCE) });
-  } catch {
-    throw new CamuError("MyCamu isn't answering right now. Try again in a moment.", "network");
-  }
-  if (res.status === 401 || res.status === 403) throw new CamuError("MyCamu session ended.", "expired");
-  if (!res.ok) throw new CamuError(`MyCamu answered ${res.status}.`, "camu");
-  return output(await parseJson(res));
-}
+const send = (s: CamuSession, path: string, body: unknown) => ask(s, path, { method: "POST", headers: baseHeaders(s.cookie), body: JSON.stringify(body) });
+const post = async (s: CamuSession, path: string, body: unknown): Promise<unknown> => dataOf(await send(s, path, body));
+const get = async (s: CamuSession, path: string): Promise<unknown> => dataOf(await ask(s, path, { headers: baseHeaders(s.cookie) }));
 
 const OBJECT_ID = /^[a-f0-9]{24}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^\d{2}:\d{2}$/;
 
 // ---------------------------------------------------------------- outpass
+
+type Pass = Record<string, unknown>;
+/** What became of a pass: in MyCamu's own list (`record`), or refused in MyCamu's words. */
+export type Made = { made: true; already: boolean; record: Pass } | { made: false; code: string; message: string };
+
+/** MyCamu's words for "no longer counts", wherever it writes them. */
+const over = (p: Pass) => /REJ|CANC|CNCL/.test(`${p.status ?? ""} ${p.prntAp ?? ""} ${p.stfAp ?? ""}`.toUpperCase());
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The same careful path as the Android app: not again if MyCamu already has it;
+ * send; then MyCamu's list decides, because its answer to the sending can say
+ * "duplicate" for a pass it has just made, or be lost on the way.
+ */
+async function makePass(s: CamuSession, type: string, start: string, end: string, body: () => Promise<unknown>): Promise<Made> {
+  const find = async () => ((await passes(s)) as Pass[] | null)?.find?.((p) => p.passTyCode === type && String(p.frdt ?? "").startsWith(start) && String(p.todt ?? "").startsWith(end) && !over(p));
+  const had = await find();
+  if (had) return { made: true, already: true, record: had };
+
+  let code = "";
+  let message = "";
+  let lost: CamuError | null = null;
+  const form = await body();
+  try {
+    const out = await send(s, "/api/Leave/crtLv", form);
+    code = String((out.data as { code?: unknown } | null)?.code ?? "");
+    if (out.errors) {
+      message = wordsOf(out.errors);
+      code ||= "ERRORS";
+    }
+  } catch (e) {
+    // It may still have reached MyCamu: the list decides.
+    if (!(e instanceof CamuError) || e.kind === "expired") throw e;
+    lost = e;
+  }
+  for (let i = 0; i < 4; i++) {
+    if (i) await wait(1200);
+    const now = await find().catch((e) => {
+      if (e instanceof CamuError && e.kind === "expired") throw e;
+      return undefined;
+    });
+    if (now) return { made: true, already: false, record: now };
+    // MyCamu said why not: no use asking its list again and again.
+    if (i && code) break;
+  }
+  if (lost && !code) throw lost;
+  return { made: false, code: code || "NOT_IN_LIST", message };
+}
 
 export interface DayOutInput {
   day: string; // YYYY-MM-DD
@@ -198,13 +272,13 @@ export interface DayOutInput {
 }
 
 /** Makes a day-out gate pass (mirrors Camu.dayOutBody). */
-export async function createDayOut(s: CamuSession, { day, from, to, reason }: DayOutInput): Promise<unknown> {
+export async function createDayOut(s: CamuSession, { day, from, to, reason }: DayOutInput): Promise<Made> {
   if (!DAY.test(day) || !TIME.test(from) || !TIME.test(to)) throw new CamuError("Pick a date and both times.", "credentials");
   if (from < "06:00" || to > "19:00" || from >= to) throw new CamuError("A day out runs between 6:00 am and 7:00 pm.", "credentials");
   const why = (reason || "").trim();
   if (!why || why.length > 200) throw new CamuError("Give a reason.", "credentials");
   const midnight = `${day}T00:00:00.000Z`;
-  return post(s, "/api/Leave/crtLv", {
+  return makePass(s, "DOP", `${day}T${from}`, `${day}T${to}`, async () => ({
     PerTy: "Student",
     PerId: s.ids.stuId,
     PerNm: s.ids.name,
@@ -226,7 +300,7 @@ export async function createDayOut(s: CamuSession, { day, from, to, reason }: Da
     rson: why,
     atcmnt: [],
     timezoneOffSet: 330,
-  });
+  }));
 }
 
 export interface LeaveInput {
@@ -235,41 +309,57 @@ export interface LeaveInput {
   toDay: string;
   to: string;
   reason: string;
-  fileName: string;
-  attId: string;
-  atchId: string;
+  /** The mail screenshot MyCamu asks for with a leave. */
+  file: { name: string; type: string; data: Uint8Array<ArrayBuffer> };
+}
+
+/** Uploads a file the way MyCamu's leave form does, and returns the id MyCamu gives it. */
+async function uploadFile(s: CamuSession, f: LeaveInput["file"]): Promise<string> {
+  const form = new FormData();
+  form.append("file", new Blob([f.data], { type: f.type }), f.name);
+  const headers = baseHeaders(s.cookie);
+  delete headers["Content-Type"]; // the form writes its own, with its boundary
+  const d = dataOf(await ask(s, "/camuattchment/getappfile", { method: "POST", headers, body: form })) as { _id?: unknown } | null;
+  const id = String(d?._id ?? "");
+  if (!id) throw new CamuError("MyCamu didn't take the screenshot. Try again.", "camu");
+  return id;
 }
 
 /** Makes a multi-day leave gate pass with the required mail-screenshot attachment. */
-export async function createLeave(s: CamuSession, i: LeaveInput): Promise<unknown> {
+export async function createLeave(s: CamuSession, i: LeaveInput): Promise<Made> {
   if (!DAY.test(i.fromDay) || !DAY.test(i.toDay) || !TIME.test(i.from) || !TIME.test(i.to)) throw new CamuError("Pick both dates and both times.", "credentials");
   if (i.from < "06:00" || i.from > "19:00" || i.to < "06:00" || i.to > "19:00") throw new CamuError("Leave times are between 6:00 am and 7:00 pm.", "credentials");
   if (i.toDay + i.to <= i.fromDay + i.from) throw new CamuError("It ends before it starts.", "credentials");
   const why = (i.reason || "").trim();
   if (!why || why.length > 200) throw new CamuError("Give a reason.", "credentials");
-  if (!i.attId || !i.atchId) throw new CamuError("A leave needs the mail screenshot.", "credentials");
-  return post(s, "/api/Leave/crtLv", {
-    PerTy: "Student",
-    PerId: s.ids.stuId,
-    PerNm: s.ids.name,
-    InId: s.ids.inId,
-    HstleReq: "true",
-    LvTy: "Leave",
-    Rson: why,
-    PtAb: "",
-    Sson: "",
-    ToDt: `${i.toDay}T00:00:00.000Z`,
-    FrDt: `${i.fromDay}T00:00:00.000Z`,
-    periods: [],
-    Attachments: [{ AttchName: i.fileName, AttchID: i.attId }],
-    GateOutPass: true,
-    passTy: "LEAVE_OUT_PASS",
-    loggedInId: s.ids.loggedInId,
-    frdt: `${i.fromDay}T${i.from}:00Z`,
-    todt: `${i.toDay}T${i.to}:00Z`,
-    rson: why,
-    atcmnt: [{ atchNm: i.fileName, atchId: i.atchId }],
-    timezoneOffSet: 330,
+  if (!i.file.data.length) throw new CamuError("A leave needs the mail screenshot.", "credentials");
+  const name = i.file.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-80) || "mail-screenshot.jpg";
+  return makePass(s, "LEAVE_OUT_PASS", `${i.fromDay}T${i.from}`, `${i.toDay}T${i.to}`, async () => {
+    // MyCamu's form uploads it twice and puts each copy's id in its own list.
+    const [attId, atchId] = await Promise.all([uploadFile(s, { ...i.file, name }), uploadFile(s, { ...i.file, name })]);
+    return {
+      PerTy: "Student",
+      PerId: s.ids.stuId,
+      PerNm: s.ids.name,
+      InId: s.ids.inId,
+      HstleReq: "true",
+      LvTy: "Leave",
+      Rson: why,
+      PtAb: "",
+      Sson: "",
+      ToDt: `${i.toDay}T00:00:00.000Z`,
+      FrDt: `${i.fromDay}T00:00:00.000Z`,
+      periods: [],
+      Attachments: [{ AttchName: name, AttchID: attId }],
+      GateOutPass: true,
+      passTy: "LEAVE_OUT_PASS",
+      loggedInId: s.ids.loggedInId,
+      frdt: `${i.fromDay}T${i.from}:00Z`,
+      todt: `${i.toDay}T${i.to}:00Z`,
+      rson: why,
+      atcmnt: [{ atchNm: name, atchId }],
+      timezoneOffSet: 330,
+    };
   });
 }
 

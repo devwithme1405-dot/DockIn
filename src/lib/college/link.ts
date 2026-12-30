@@ -1,4 +1,6 @@
-import { ARCHIVE, clearWebLms, set, syncWebLms } from "@/lib/college/store";
+import { openWebCamu } from "@/lib/camu/sheet";
+import { camuWeb } from "@/lib/camu/web";
+import { ARCHIVE, clearWebCamu, clearWebLms, set, syncWebLms } from "@/lib/college/store";
 import { lmsWeb } from "@/lib/lms/web";
 import { DockIn, isNativeApp } from "@/lib/native";
 import { track } from "@/lib/telemetry";
@@ -23,6 +25,8 @@ export async function ensureCamuLoginId(): Promise<void> {
 }
 
 export async function connectCamu(): Promise<void> {
+  // Web / iPhone: DockIn's own sheet, because MyCamu's page cannot open inside a web app.
+  if (!isNativeApp()) return openWebCamu(true);
   try {
     set(await DockIn.connectCamu());
     track("camu.connect", { ok: true });
@@ -49,6 +53,11 @@ export async function disconnect(which: "camu" | "lms"): Promise<void> {
     } catch {
       // nothing kept
     }
+  }
+  if (!isNativeApp() && which === "camu") {
+    await camuWeb.unlink();
+    clearWebCamu();
+    return;
   }
   if (!isNativeApp() && which === "lms") {
     await lmsWeb.unlink().catch(() => {});

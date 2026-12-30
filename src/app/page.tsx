@@ -13,7 +13,7 @@ import { TodaySkeleton } from "@/components/Skeleton";
 import { WebNotify } from "@/components/WebNotify";
 import { WhatsNew } from "@/components/WhatsNew";
 import { useKeepSemester, useSem } from "@/components/campus/useSem";
-import { openWebCamu } from "@/components/camu/WebCamu";
+import { openWebCamu } from "@/lib/camu/sheet";
 import { buildBellRows, Updates } from "@/components/today/Updates";
 import { AttendanceCard, clock } from "@/components/today/cards";
 import { Avatar, Sheet } from "@/components/ui";
@@ -221,7 +221,7 @@ export default function TodayPage() {
         <div className="mt-4 px-5">
           <button
             type="button"
-            onClick={openWebCamu}
+            onClick={() => openWebCamu()}
             className="flex w-full items-center gap-3 rounded-2xl border-[1.5px] border-dashed border-accent/40 bg-accent-soft px-4 py-3.5 text-left transition active:scale-[0.99]"
           >
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-white">

@@ -14,12 +14,14 @@ const STATUS: Record<CamuError["kind"], number> = {
 };
 interface Options<T extends z.ZodType> {
   body?: T;
+  /** Bigger than this is refused unread (64 KB unless said). */
+  maxBytes?: number;
   /** How often one student may do it in an hour. */
   perHour?: number;
 }
 
 export function camuEndpoint<T extends z.ZodType = z.ZodUndefined>(name: string, options: Options<T>, fn: (call: Call<z.infer<T>>) => Promise<unknown>) {
-  return endpoint({ name: `camu.${name}`, who: "student", say: wording.text, ready: vaultReady, body: options.body, limit: options.perHour ? { times: options.perHour, secs: 3600 } : { times: 120, secs: 600, here: true } }, async (call) => {
+  return endpoint({ name: `camu.${name}`, who: "student", say: wording.text, ready: vaultReady, body: options.body, maxBytes: options.maxBytes, limit: options.perHour ? { times: options.perHour, secs: 3600 } : { times: 120, secs: 600, here: true } }, async (call) => {
     try {
       return { ok: true, data: (await fn(call)) ?? null };
     } catch (e) {

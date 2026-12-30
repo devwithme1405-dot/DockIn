@@ -10,7 +10,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { CamuError, login, type CamuSession } from "./client";
 import { serviceDb } from "../db";
 import { open } from "../vault";
-import { getCreds, saveSession, type CamuCredRow } from "./store";
+import { dropPassword, getCreds, saveSession, type CamuCredRow } from "./store";
+
+const CONNECT_AGAIN = "MyCamu doesn't take your saved password any more. Connect MyCamu again.";
 
 /** Reuse a cached cookie for this long before signing in again (MyCamu's lasts ~30 days). */
 const SESSION_FRESH_MS = 14 * 24 * 60 * 60 * 1000;
@@ -25,7 +27,12 @@ function fromRow(row: CamuCredRow): CamuSession | null {
 async function freshLogin(sb: SupabaseClient, userId: string, row: CamuCredRow): Promise<CamuSession> {
   const password = open(row.pwd_enc);
   if (!password) throw new CamuError("DockIn can't read your saved MyCamu login — connect it again.", "credentials");
-  const s = await login(row.email, password);
+  const s = await login(row.email, password).catch(async (e) => {
+    if (!(e instanceof CamuError) || e.kind !== "credentials") throw e;
+    // Changed in MyCamu. Trying it again and again could lock the login, so it waits to be typed anew.
+    await dropPassword(sb, userId);
+    throw new CamuError(CONNECT_AGAIN, "credentials");
+  });
   await saveSession(sb, userId, s.cookie, s.ids);
   return s;
 }
@@ -41,6 +48,7 @@ export async function withCamu<T>(userId: string, fn: (s: CamuSession) => Promis
   if (!sb) throw new CamuError("MyCamu isn't set up on the server.", "network");
   const row = await getCreds(sb, userId);
   if (!row) throw new CamuError("Connect your MyCamu login first.", "credentials");
+  if (!row.last_ok) throw new CamuError(CONNECT_AGAIN, "credentials");
 
   let session = fromRow(row);
   if (!session) session = await freshLogin(sb, userId, row);
@@ -61,6 +69,6 @@ export async function camuStatus(userId: string): Promise<{ linked: boolean; nam
   const sb = serviceDb();
   if (!sb) return { linked: false };
   const row = await getCreds(sb, userId);
-  if (!row) return { linked: false };
+  if (!row?.last_ok) return { linked: false };
   return { linked: true, name: row.name ?? undefined, stuId: row.stu_id ?? undefined, lastOk: row.last_ok };
 }

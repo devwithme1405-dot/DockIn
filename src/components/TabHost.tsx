@@ -1,26 +1,35 @@
 "use client";
 
 import { Component, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import TodayPage from "@/app/page";
-import AttendancePage from "@/app/attendance/page";
-import TimetablePage from "@/app/timetable/page";
-import CafeteriaPage from "@/app/cafeteria/page";
-import TasksPage from "@/app/tasks/page";
-import CirclePage from "@/app/circle/page";
-import SettingsPage from "@/app/settings/page";
-import OutpassPage from "@/app/outpass/page";
 import RouteError from "@/app/error";
 import { TAB_PATHS, TAB_SHOWN, type TabPath } from "@/lib/tabs";
 
+/**
+ * Today opens the app, so it comes with it. The others are files of their own,
+ * fetched in the quiet moments right after: the phone reads half as much code
+ * before the first screen.
+ */
+const later = {
+  "/attendance": () => import("@/app/attendance/page"),
+  "/timetable": () => import("@/app/timetable/page"),
+  "/cafeteria": () => import("@/app/cafeteria/page"),
+  "/tasks": () => import("@/app/tasks/page"),
+  "/circle": () => import("@/app/circle/page"),
+  "/settings": () => import("@/app/settings/page"),
+  "/outpass": () => import("@/app/outpass/page"),
+};
+
 const SCREENS: Record<TabPath, ComponentType> = {
   "/": TodayPage,
-  "/attendance": AttendancePage,
-  "/timetable": TimetablePage,
-  "/cafeteria": CafeteriaPage,
-  "/tasks": TasksPage,
-  "/circle": CirclePage,
-  "/settings": SettingsPage,
-  "/outpass": OutpassPage,
+  "/attendance": dynamic(later["/attendance"]),
+  "/timetable": dynamic(later["/timetable"]),
+  "/cafeteria": dynamic(later["/cafeteria"]),
+  "/tasks": dynamic(later["/tasks"]),
+  "/circle": dynamic(later["/circle"]),
+  "/settings": dynamic(later["/settings"]),
+  "/outpass": dynamic(later["/outpass"]),
 };
 
 /**
@@ -57,6 +66,9 @@ export function TabHost({ active }: { active: TabPath | null }) {
       });
       idle(() => step(left - 1));
     };
+    // The code of the ones that wait to be opened, so their first tap is instant too.
+    const fetchRest = () => Object.values(later).forEach((get) => void get().catch(() => {}));
+    window.setTimeout(() => !cancelled && idle(fetchRest), 1500);
     // After the first screen has painted, one tab per idle moment.
     const start = window.setTimeout(() => idle(() => step(TAB_PATHS.length)), 600);
     return () => {

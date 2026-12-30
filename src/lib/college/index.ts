@@ -13,4 +13,4 @@ export { holidayOn, holidayLastDay, type DayClass, classesOn, projectedClassesOn
 export { type ViewSession, type CamuView, labStarts, camuView, mergePeriods } from "./view";
 export { lmsTaskId, lmsTask, importLms, resetImportMemo } from "./tasks";
 export { ensureCamuLoginId, connectCamu, connectLms, disconnect } from "./link";
-export { collegeNow, refreshSemester, syncCollege, syncWebCamu, startWebCamu, clearWebCamu, useCollege, type AttendanceData, useAttendanceData } from "./store";
+export { collegeNow, refreshSemester, syncCollege, syncWebCamu, startWeb, clearWebCamu, clearWebLms, useCollege, type AttendanceData, useAttendanceData } from "./store";

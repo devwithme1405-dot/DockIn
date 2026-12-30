@@ -22,19 +22,14 @@ import java.util.regex.Pattern;
  * stays in {@link Vault} under Camu's key and is used for attendance and for
  * making passes; this one is used only to approve.
  *
- * Nothing here is guessed. The sign-in request and the approve request are both
- * learned once, from what MyCamu's own page sends while the student does it by
- * hand inside DockIn (see {@link CamuLoginActivity}'s capture). After that:
+ * Nothing here is guessed: the sign-in and the approve were both captured from
+ * MyCamu's own page (28 Nov 2026) and are the same for every student. So the
+ * student types that login once, in DockIn, and DockIn does the rest: signs in,
+ * approves, and signs in again when MyCamu ends the session.
  *
- *   • re-signing in is that same sign-in request sent again — it still carries
- *     the password the student typed, so it needs nothing more;
- *   • approving a pass is the learned approve request sent again, with the pass's
- *     id swapped in.
- *
- * The learned sign-in request holds the password, so it lives encrypted in
- * {@link Vault}. The approve request holds no secret and lives in prefs. If a
- * replay is refused (the session ended, or MyCamu changed its form), the caller
- * falls back to opening MyCamu so the student taps once and DockIn relearns.
+ * The password lives encrypted in {@link Vault}, on this phone only. Opening
+ * MyCamu's page ({@link CamuLoginActivity}) is left for the day MyCamu changes
+ * its sign-in: what the page then sends is learned the way it first was.
  */
 final class Approver {
 
@@ -358,13 +353,18 @@ final class Approver {
         Net.Res res = Net.postJson(Camu.BASE + APPROVE_API, body, headers(c));
         // Session ended mid-use: sign in again on our own and try once more, so the
         // student never sees an "expired" — the session renews itself.
-        if (res.code == 401 || res.code == 403 || res.redirect()) {
+        if (ended(res)) {
             relogin(c);
             res = Net.postJson(Camu.BASE + APPROVE_API, body, headers(c));
         }
-        if (res.code == 401 || res.code == 403 || res.redirect()) throw new Expired();
+        if (ended(res)) throw new Expired();
         if (!res.ok()) throw new IOException("MyCamu answered " + res.code);
         return codeOf(res.body);
+    }
+
+    /** The session is over: MyCamu says so, or sends its login page instead of an answer. */
+    private static boolean ended(Net.Res res) {
+        return res.code == 401 || res.code == 403 || res.redirect() || res.body.trim().startsWith("<");
     }
 
     /**
@@ -385,14 +385,11 @@ final class Approver {
      * {@link Expired} only when there's nothing to renew from or it's refused.
      */
     private static void relogin(Context c) throws IOException, Expired {
-        // 1) the captured sign-in request, when we have one (works on most phones)
+        // The saved username and password, the way MyCamu's own page sends them.
+        if (reloginFromCreds(c)) return;
+        // From before DockIn signed in by itself: the sign-in it saw on MyCamu's page.
         String raw = Vault.get(c, V_LOGIN);
         if (raw != null && reloginFromCaptured(c, raw)) return;
-        // 2) rebuild the sign-in from the saved username + password — MyCamu's own
-        //    /login/validate — so approval recovers even when the captured request
-        //    is missing or stale (the "can't reach MyCamu / signed out" loop that
-        //    hit some phones). Once the login is saved, approval keeps working.
-        if (reloginFromCreds(c)) return;
         throw new Expired();
     }
 
@@ -418,37 +415,67 @@ final class Approver {
         }
     }
 
+    /** MyCamu answered, and it is not this username and password. */
+    static final class Wrong extends Exception {}
+
     /**
-     * Re-signs-in from the saved username + password using MyCamu's own
-     * /login/validate (dtype M, base64 email + pwd) — the exact request that is
-     * known to work — so once the student has saved the approval login, approval
-     * keeps working for good, even when the captured sign-in is gone or stale.
+     * Signs the approval login in with MyCamu's own /login/validate (dtype M,
+     * base64 email + pwd), and remembers it once MyCamu has taken it. The request
+     * is the same for every student and every college account, so nobody picks an
+     * institution, opens MyCamu's page or approves a pass by hand first.
      */
-    private static boolean reloginFromCreds(Context c) {
-        String user = typedUser(c);
-        String pass = typedPass(c);
-        if (user == null || pass == null || user.isEmpty() || pass.isEmpty()) return false;
+    static void signIn(Context c, String user, String pass) throws IOException, Wrong {
+        String name = user == null ? "" : user.trim();
+        if (name.isEmpty() || pass == null || pass.isEmpty()) throw new Wrong();
+        Net.Res res = validate(c, name, pass);
+        if (res.code == 401 || res.code == 403) throw new Wrong();
+        if (!res.ok()) throw new IOException("MyCamu answered " + res.code);
+        String cookie = cookieFrom(res);
+        // A wrong password is a 200 too, with no one signed in inside it.
+        if (loginIdFromResponse(res.body).isEmpty()) {
+            if (res.body.trim().startsWith("{")) throw new Wrong();
+            throw new IOException("MyCamu sent something unexpected");
+        }
+        if (cookie == null || !cookie.contains("connect.sid")) throw new IOException("MyCamu started no session");
+        // Nothing of the login that was here before.
+        Vault.remove(c, V_LOGIN);
+        prefs(c).edit().remove(K_USER).remove(K_IDS).remove(K_STU).apply();
+        Vault.put(c, V_COOKIE, cookie);
+        keepIds(c, res.body);
+        saveCreds(c, name, pass);
+    }
+
+    private static Net.Res validate(Context c, String user, String pass) throws IOException {
+        String body;
         try {
-            String b64u = android.util.Base64.encodeToString(user.getBytes("UTF-8"), android.util.Base64.NO_WRAP);
-            String b64p = android.util.Base64.encodeToString(pass.getBytes("UTF-8"), android.util.Base64.NO_WRAP);
-            String body = new JSONObject().put("dtype", "M").put("Email", b64u).put("pwd", b64p).put("isEncr", true).toString();
-            Map<String, String> h = new HashMap<>();
-            h.put("Content-Type", "application/json");
-            h.put("Accept", "application/json, text/plain, */*");
-            h.put("appVersion", "v2");
-            h.put("clientTzOfst", "330");
-            h.put("Origin", Camu.BASE);
-            h.put("Referer", Camu.BASE + "/v2/");
-            h.put("Cookie", "X-App-Type=student");
-            String ua = prefs(c).getString(K_UA, null);
-            if (ua != null) h.put("User-Agent", ua);
-            Net.Res res = Net.postJson(Camu.BASE + "/login/validate", body, h);
-            String cookie = cookieFrom(res);
-            if (cookie == null || !cookie.contains("connect.sid") || !res.ok()) return false;
-            Vault.put(c, V_COOKIE, cookie);
-            keepIds(c, res.body);
+            body = new JSONObject().put("dtype", "M").put("Email", b64(user)).put("pwd", b64(pass)).put("isEncr", true).toString();
+        } catch (JSONException e) {
+            throw new IOException("Couldn't build the sign-in.");
+        }
+        Map<String, String> h = new HashMap<>();
+        h.put("Content-Type", "application/json");
+        h.put("Accept", "application/json, text/plain, */*");
+        h.put("appVersion", "v2");
+        h.put("clientTzOfst", "330");
+        h.put("Origin", Camu.BASE);
+        h.put("Referer", Camu.BASE + "/v2/");
+        h.put("Cookie", "X-App-Type=student");
+        String ua = prefs(c).getString(K_UA, null);
+        if (ua != null) h.put("User-Agent", ua);
+        return Net.postJson(Camu.BASE + "/login/validate", body, h);
+    }
+
+    private static String b64(String s) {
+        return android.util.Base64.encodeToString(s.getBytes(java.nio.charset.StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+    }
+
+    /** Signs in again with the saved username and password. False when there are none, or MyCamu won't have them. */
+    private static boolean reloginFromCreds(Context c) throws IOException {
+        if (typedUser(c).isEmpty() || typedPass(c).isEmpty()) return false;
+        try {
+            signIn(c, typedUser(c), typedPass(c));
             return true;
-        } catch (Exception e) {
+        } catch (Wrong e) {
             return false;
         }
     }

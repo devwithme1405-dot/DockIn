@@ -50,6 +50,8 @@ export async function submitToLms(
   }
 }
 
+const WEB_MAX = 4 * 1024 * 1024;
+
 /** iPhone/web hand-in: the same file goes through DockIn's server to the LMS. */
 async function submitWeb(
   instance: number,
@@ -57,6 +59,8 @@ async function submitWeb(
   name: string,
   hint: { url?: string | null; title?: string | null },
 ): Promise<{ checked: boolean }> {
+  // The hosting refuses a bigger request before DockIn's server sees it.
+  if (blob.size > WEB_MAX) throw new Error("The web app can send files up to 4 MB. Save this one and upload it on the LMS.");
   const { lmsWeb, LmsWebError } = await import("./lms/web");
   const cmid = cmidOf(hint.url);
   let res: { status: string };

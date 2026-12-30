@@ -78,17 +78,13 @@ export function Saved({ id, onHistory, onAnother }: { id: string; onHistory: () 
         <Step n={2} done={p.status === "approved"} title="Get it approved" delay={520}>
           {p.status === "approved" ? (
             <p className="text-[12.5px] font-semibold text-safe">Approved — you&apos;re all set ✓</p>
-          ) : approver.saved ? (
+          ) : (
             <>
-              <p className="text-[12.5px] text-muted">Approve it yourself, right here.</p>
+              <p className="text-[12.5px] text-muted">{approver.saved ? "Approve it yourself, right here." : "Your parent approves it in MyCamu, or you do it here with their approval login."}</p>
               <div className="mt-2">
                 <ApproveNow camuId={p.camuId} />
               </div>
             </>
-          ) : (
-            <p className="text-[12.5px] text-muted">
-              Waiting for approval — your parent or warden approves it in MyCamu. Set up the parents approval login to do it yourself in one tap.
-            </p>
           )}
         </Step>
       </ol>

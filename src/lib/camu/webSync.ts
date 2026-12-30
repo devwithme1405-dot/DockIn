@@ -159,82 +159,60 @@ export function mapClasses(raw: unknown): CamuClass[] {
 
 const day = (offset: number): string => addDays(toDateStr(), offset);
 
-/** Is MyCamu linked for this signed-in user on the server? */
-export async function isWebLinked(): Promise<boolean> {
-  try {
-    return !!(await camuWeb.status()).linked;
-  } catch {
-    return false;
-  }
-}
+/** Classes read this long ago are read again even if no total has moved (a teacher can correct one). */
+const HISTORY_MS = 24 * 3600_000;
 
 /**
- * One web sync of everything-college, mapped into `CamuState`. `history` adds
- * the per-subject class list (an extra round-trip per subject), so it's done on
- * a full sync / first connect, not on every quiet refresh.
+ * One web sync of everything-college, mapped into `CamuState`, on top of what is
+ * already here (`was`): a part that could not be read now stays as it was. The
+ * class-by-class record is a request per subject, so only the subjects whose
+ * totals moved are asked for; `full` asks for all.
  *
  * Throws only when attendance itself can't be read for a real reason (network);
  * an expired session comes back as a normal state with `expired: true`, and a
  * missing link as `connected: false`, so the caller can show the right screen.
  */
-export async function fetchWebCamu(opts: { history: boolean }): Promise<CamuState> {
+export async function fetchWebCamu(was: CamuState | undefined, full: boolean): Promise<CamuState> {
   const now = Date.now();
+  // Timetable and mess are extras: neither waits for the other, nor fails the sync.
+  const extras = Promise.allSettled([camuWeb.timetable(day(-7), day(14)), camuWeb.mess()]);
 
   let att: Dict;
   try {
     att = (await camuWeb.attendance()) as Dict;
   } catch (e) {
     if (e instanceof CamuWebError) {
-      if (e.kind === "expired") return { connected: true, expired: true, error: "MyCamu signed you out. Reconnect to keep attendance updating." };
-      if (e.needsLink || e.kind === "auth") return { connected: false };
+      if (e.kind === "expired") return { ...was, connected: true, expired: true, error: "MyCamu signed you out. Reconnect to keep attendance updating." };
+      if (e.needsLink) return { connected: false };
     }
     throw e;
   }
 
-  const subjects = mapSubjects(att);
-  const camu: CamuState = { connected: true, expired: false, syncedAt: now, overall: mapOverall(att), subjects };
+  const before = was?.connected ? was : undefined;
+  const subjects = mapSubjects(att ?? {});
+  const camu: CamuState = { ...before, connected: true, expired: false, error: undefined, syncedAt: now, overall: mapOverall(att ?? {}), subjects };
 
-  // Timetable — an extra: a bad moment keeps the last copy.
-  try {
-    const raw = await camuWeb.timetable(day(-7), day(14));
-    const { periods, holidays } = extractTimetable(raw);
+  const [table, mess] = await extras;
+  if (table.status === "fulfilled") {
+    const { periods, holidays } = extractTimetable(table.value);
     camu.periods = mapPeriods(periods);
     camu.holidays = mapHolidays(holidays);
-  } catch {
-    /* keep the last timetable */
+  }
+  if (mess.status === "fulfilled") {
+    const { menu, qr } = mess.value;
+    const fresh = mapCafeteria((menu ?? null) as Dict | null, (qr ?? null) as Dict | null);
+    // The pass does not change: one bad moment must not take it off the phone at the counter.
+    camu.cafeteria = { ...fresh, qr: fresh.qr || before?.cafeteria?.qr };
   }
 
-  // Cafeteria — an extra of the same kind.
-  try {
-    const { menu, qr } = await camuWeb.mess();
-    camu.cafeteria = mapCafeteria((menu ?? null) as Dict | null, (qr ?? null) as Dict | null);
-  } catch {
-    /* keep the last menu and pass */
+  const old = new Map((before?.subjects ?? []).map((s) => [s.id, s]));
+  const all = full || !before?.history || now - (before.historyAt ?? 0) > HISTORY_MS;
+  const moved = subjects.filter((s) => s.id && (all || !before?.history?.[s.id] || old.get(s.id)?.present !== s.present || old.get(s.id)?.total !== s.total));
+  if (moved.length) {
+    const history: Record<string, CamuClass[]> = { ...before?.history };
+    const read = await Promise.allSettled(moved.map(async (s) => void (history[s.id] = mapClasses(await camuWeb.history(s.id)))));
+    camu.history = history;
+    if (all && read.every((r) => r.status === "fulfilled")) camu.historyAt = now;
   }
-
-  // Per-class history — the heaviest extra, only on a full sync / first connect.
-  if (opts.history) {
-    const ids = subjects.map((s) => s.id).filter(Boolean);
-    if (ids.length) {
-      try {
-        const pairs = await Promise.all(
-          ids.map(async (id) => {
-            try {
-              return [id, mapClasses(await camuWeb.history(id))] as const;
-            } catch {
-              return [id, [] as CamuClass[]] as const;
-            }
-          }),
-        );
-        const history: Record<string, CamuClass[]> = {};
-        for (const [id, classes] of pairs) history[id] = classes;
-        camu.history = history;
-        camu.historyAt = now;
-      } catch {
-        /* keep the old history */
-      }
-    }
-  }
-
   return camu;
 }

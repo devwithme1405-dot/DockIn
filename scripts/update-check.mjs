@@ -114,7 +114,7 @@ async function phone({ v2, canInstall, failWith = null }) {
   await page.goto(`${BASE}/onboarding`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1500);
   await page.evaluate(async () => {
-    localStorage.setItem("dockin-setup-v1", "1");
+    for (const seen of ["dockin-setup-v1", "dockin-whatsnew-outpass-1", "dockin-approver-tour"]) localStorage.setItem(seen, "1");
     await new Promise((resolve) => {
       const req = indexedDB.open("dockin");
       req.onsuccess = () => {

@@ -21,6 +21,7 @@
 | MyCamu and LMS sessions (Android) | The phone, encrypted by the phone's own keystore, never in a backup | |
 | DockIn passwords | Supabase, as a hash only | Reset them |
 | MyCamu password, web and iPhone only | Database, encrypted with `CAMU_ENC_KEY`, so DockIn can sign in again when MyCamu ends the session. Android never sends it here: MyCamu's own page takes it | Change `CAMU_ENC_KEY`, empty `camu_creds`, tell those students to change it |
+| Parents' approval login (Android) | The phone, encrypted by its keystore. Stays through a logout, wiped when another student signs in | |
 | APK signing key | GitHub Actions secrets | Nobody can update the app without it: keep a copy offline |
 
 Never put a secret in the code, a commit, a chat or a screenshot. `src/server/env.ts` is the only reader.
@@ -35,11 +36,12 @@ Never put a secret in the code, a commit, a chat or a screenshot. `src/server/en
 
 ## Known, and still open
 
-- **Whose enrollment is it?** At sign-up the phone tells DockIn which MyCamu student it is, and the server
-  believes it. The app itself only reads it from a real MyCamu sign-in, but someone who writes their own request
-  could register an enrollment that nobody uses yet. Supabase's own sign-up is a second way round it: keep
-  "Allow new users to sign up" off (the server makes accounts with its own key, so sign-up still works). An account used in
-  the last 30 days cannot be taken over this way. The full fix is the server asking MyCamu itself.
+- **Whose enrollment is it?** On the web the server asks MyCamu itself, and hands the phone a locked slip
+  (`src/server/camu/proof.ts`) that sign-up needs. The Android app still tells the server what it read on MyCamu's page,
+  and the server believes it: someone who writes their own request could register an enrollment that nobody uses yet.
+  An account used in the last 30 days cannot be taken over this way. The full fix is the same slip on Android.
+  Supabase's own sign-up is a second way round it: keep "Allow new users to sign up" off (the server makes accounts with
+  its own key, so sign-up still works).
 - Deleting an account removes its rows (every table refers to the login) and its files (`src/lib/wipeFiles.ts`).
   A new bucket must be added there.
 

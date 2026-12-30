@@ -66,7 +66,7 @@ function OutpassScreen({ start, page }: { start: Start; page?: boolean }) {
   const liveCount = camuList ? liveCamu(camuList.items, toDateStr()).length : 0;
   const [showApprover, setShowApprover] = useState(false);
   const approver = useApproverState();
-  const approverOn = approver.saved || approver.hasCreds;
+  const approverOn = approver.saved;
   const flags = useFlags();
   const [openLive, setOpenLive] = useState<CamuPass | null>(null);
   // Back on the tab from somewhere else: a new pass, not wherever it was left.

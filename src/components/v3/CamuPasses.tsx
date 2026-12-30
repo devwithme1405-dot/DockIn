@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Ban, BadgeCheck, CheckCircle2, Circle, Copy, DoorOpen, House, Loader2, LogIn, LogOut, RefreshCw, ShieldAlert, Stamp, Sun, UserCheck, XCircle } from "lucide-react";
 import { DockIn } from "@/lib/native";
-import { approvePass, connectApprover, useApproverState } from "@/lib/approver";
+import { ConnectApprover } from "@/components/College";
+import { approvePass, useApproverState } from "@/lib/approver";
 import { fmtTime, fromDateStr } from "@/lib/dates";
 import type { PassDraft } from "@/lib/outpass";
 import { cancelInCamu, cancellable, fetchHistory, findInHistory, markCancelledLocally, verifyPass, type Check } from "@/lib/v3/passHistory";
@@ -210,41 +211,34 @@ function celebrateApproved() {
 }
 
 /**
- * Approve this pass from inside DockIn with the parent's approval login. The
- * student signs in with that login once (a different MyCamu account, so its
- * password can't be known before that); from the very first pass DockIn then
- * approves on its own. Pass no id to just connect the login.
+ * Approve this pass from inside DockIn with the parents' approval login. When
+ * DockIn has none yet (or MyCamu stopped taking it) it is asked for right here,
+ * once, and the pass is approved as soon as it is given.
  */
-export function ApproveNow({ camuId, label = "Approve now", className }: { camuId?: string; label?: string; className?: string }) {
+export function ApproveNow({ camuId, className }: { camuId?: string; className?: string }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const approver = useApproverState();
   const flags = useFlags();
-  const note = "Sign in once with your parent's approval login — DockIn approves your passes for you after this.";
 
   async function go() {
     if (busy) return;
+    if (!camuId) return setAsking(true);
     setBusy(true);
     try {
-      if (!camuId) {
-        const st = await connectApprover(note);
-        if (st.saved) toast.show("Parent's approval login saved — your passes get approved automatically now.");
-        return;
-      }
-      const r = await approvePass(camuId, note);
-      track("outpass.approve", r.ok ? { ok: true } : { ok: false, why: r.opened ? r.why : r.reason === "web" ? "web" : "network" });
+      const r = await approvePass(camuId);
+      track("outpass.approve", r.ok ? { ok: true } : { ok: false, why: r.why });
       if (r.ok) {
         void fetchHistory().catch(() => []);
         // Reflect it on DockIn's own copy at once, so the "approve" button turns into "approved".
         void v3db.passes.filter((p) => p.camuId === camuId).modify({ status: "approved", updatedAt: Date.now() });
         celebrateApproved();
-      } else if (r.opened) {
-        toast.show(
-          r.why === "expired"
-            ? "Approval sign-in expired — just sign in again."
-            : "Sign in with your parent's approval login once — then it's automatic.",
-        );
-      } else if (r.reason === "web") toast.show("Open DockIn on your phone to approve.");
-      else toast.show("Couldn't reach MyCamu — try again.");
+      } else if (r.why === "failed") toast.show(r.message);
+      else {
+        if (r.why === "login") toast.show("MyCamu doesn't take the saved approval login any more. Type it again.");
+        setAsking(true);
+      }
     } finally {
       setBusy(false);
     }
@@ -254,25 +248,33 @@ export function ApproveNow({ camuId, label = "Approve now", className }: { camuI
     return <p className="rounded-xl bg-warn-soft px-3 py-2.5 text-center text-[13px] font-semibold text-warn">Waiting for approval in MyCamu</p>;
   }
   return (
-    <button
-      type="button"
-      onClick={() => void go()}
-      disabled={busy}
-      className={cx("btn-leather inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl text-[13.5px] disabled:opacity-60", className)}
-    >
-      {busy ? <Loader2 size={15} className="animate-spin" /> : <Stamp size={15} />} {label}
-    </button>
-  );
-}
-
-/** In a pass sheet: approve it yourself if self-approval is set up, else say it's waiting. */
-function SheetApprove({ camuId }: { camuId: string }) {
-  const approver = useApproverState();
-  if (approver.saved) return <ApproveNow camuId={camuId} />;
-  return (
-    <p className="rounded-xl bg-warn-soft px-3 py-2.5 text-center text-[13px] font-semibold text-warn">
-      Waiting for approval in MyCamu
-    </p>
+    <>
+      <button
+        type="button"
+        onClick={() => void go()}
+        disabled={busy}
+        className={cx("btn-leather inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl text-[13.5px] disabled:opacity-60", className)}
+      >
+        {busy ? <Loader2 size={15} className="animate-spin" /> : <Stamp size={15} />} {approver.saved ? "Approve now" : "Approve it yourself"}
+      </button>
+      {asking &&
+        createPortal(
+          <div className="relative z-[90]">
+            <Sheet open onClose={() => setAsking(false)} title="Parents approval login">
+              <div className="pb-2">
+                <ConnectApprover
+                  asking
+                  onDone={() => {
+                    setAsking(false);
+                    if (camuId) void go();
+                  }}
+                />
+              </div>
+            </Sheet>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
@@ -286,7 +288,7 @@ export function CamuPassSheet({ c, onClose }: { c: CamuPass | null; onClose: () 
             <Steps c={c} big />
           </div>
           {c.files > 0 && <p className="text-[12.5px] text-muted">{c.files === 1 ? "1 file attached in MyCamu" : `${c.files} files attached in MyCamu`}</p>}
-          {awaitingApproval(c) && <SheetApprove camuId={c.id} />}
+          {awaitingApproval(c) && <ApproveNow camuId={c.id} />}
           {cancellable(c) && <CancelPass c={c} onDone={onClose} />}
           {(c.kind === "dayout" || c.kind === "leave") && (
             <button

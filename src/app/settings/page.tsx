@@ -31,7 +31,7 @@ import { formatAvatar, parseAvatar, uploadAvatarPhoto } from "@/lib/avatars";
 import { useCampus } from "@/lib/campus/flag";
 import { LATEST } from "@/lib/changelog";
 import { clearChat } from "@/lib/chat";
-import { disconnect } from "@/lib/college";
+import { clearWebCamu, clearWebLms, disconnect } from "@/lib/college";
 import { toDateStr } from "@/lib/dates";
 import { FRIENDS } from "@/lib/features";
 import { isNativeApp } from "@/lib/native";
@@ -201,6 +201,10 @@ export default function ProfilePage() {
     if (isNativeApp()) {
       await disconnect("camu").catch(() => {});
       await disconnect("lms").catch(() => {});
+    } else {
+      // The connection stays with the account; what it brought leaves this browser.
+      clearWebCamu();
+      clearWebLms();
     }
     await resetAll();
     await clearSocial();
@@ -210,6 +214,7 @@ export default function ProfilePage() {
     try {
       localStorage.removeItem("dockin-theme");
       localStorage.removeItem("dockin-camu-periods");
+      localStorage.removeItem("dockin-camu-passes");
     } catch {}
     applyTheme("light", false);
     router.replace("/onboarding");
