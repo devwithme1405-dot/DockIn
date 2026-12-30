@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The new look's launch screen: deep teal behind the mark. Overrides the everyday brown in the preview build only. -->
+<resources>
+    <color name="brand">#0F5F57</color>
+    <color name="launcher_bg">#0F5F57</color>
+</resources>

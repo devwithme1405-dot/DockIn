@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Bell, CalendarDays, Check, ClipboardList, DoorOpen, ListTodo, MessageCircle, Plus, QrCode, ShieldCheck, X } from "lucide-react";
 import { AnnouncementBar } from "@/components/AccountNotices";
@@ -13,12 +13,14 @@ import { openWebCamu } from "@/components/camu/WebCamu";
 import { Avatar, cx, useToast } from "@/components/ui";
 import { classesOn, cleanName, type AttendanceData, type ViewSession } from "@/lib/college";
 import { clock, joinLabs, moment, type DayClassInfo, type Go } from "@/lib/campus/day";
+import { dayOff } from "@/lib/campus/dayoff";
+import { newYearLine } from "@/lib/campus/season";
 import { outlook, outlookLine } from "@/lib/campus/semester";
+import { dayClosure } from "@/lib/calendar";
 import { addDays, fmtDay, fmtTime, toMinutes } from "@/lib/dates";
-import { FRIENDS } from "@/lib/features";
 import { freeNow } from "@/lib/freeNow";
 import { useFriendStats } from "@/lib/friendStats";
-import { useFriends } from "@/lib/hooks";
+import { useEvents, useFriends } from "@/lib/hooks";
 import { showMessPass } from "@/lib/messPass";
 import { addTask, setTaskDone } from "@/lib/repo";
 import { dueLabel, parseQuick } from "@/lib/tasks";
@@ -29,11 +31,13 @@ import type { CamuState } from "@/lib/native";
 import type { Profile, Subject, Task } from "@/lib/types";
 import { H2, pctText } from "./bits";
 import { WeekBars } from "./Day";
-import { MapShort } from "./MapCard";
+import { DayOffCard } from "./DayOff";
 import { PassSheet, usePassSvg } from "./MessPass";
-import { H_SKYLINE, skylineArt } from "./art";
-import { Art, SceneBar, skyVars, useMinute } from "./Scene";
-import type { Sem } from "./useSem";
+import { SceneBar, skyVars, useMinute } from "./Scene";
+import { fireworks, useSeason } from "./Season";
+import { Shortcuts } from "./Shortcuts";
+import { breakOf, type Sem } from "./useSem";
+import { CampusView, Pic3D } from "./View";
 
 const ICON: Record<Go, typeof Bell> = { timetable: CalendarDays, mess: QrCode, friends: MessageCircle, outpass: DoorOpen, tasks: ListTodo, attendance: ClipboardList, connect: ShieldCheck };
 
@@ -77,6 +81,9 @@ export function CampusToday({
   const flags = useFlags();
   const toast = useToast();
   const friends = useFriends();
+  const events = useEvents();
+  const season = useSeason();
+  const sky = useRef<HTMLElement>(null);
   const stats = useFriendStats();
 
   const day = useMemo<DayClassInfo[]>(
@@ -111,6 +118,10 @@ export function CampusToday({
     return c ? { from: toMinutes(c.from), room: c.room, name: cleanName(c.name) } : null;
   }, [camu, today]);
 
+  const off = useMemo(() => {
+    const c = holiday ? { name: holiday, kind: "custom" } : dayClosure(events ?? [], today);
+    return dayOff({ date: today, closure: c, brk: breakOf(sem, profile.semEnds) });
+  }, [holiday, events, today, sem, profile.semEnds]);
   const due = tasks.find((x) => x.dueDate === today);
   const name = profile.name.trim().split(/\s+/)[0] || "there";
   const examDays = exam?.dueDate ? Math.round((new Date(`${exam.dueDate}T00:00`).getTime() - new Date(`${today}T00:00`).getTime()) / 86400000) : null;
@@ -164,6 +175,15 @@ export function CampusToday({
   const pct = o.pct;
   const line = pct === null ? (sem?.soon ? `Starts ${fmtDay(sem.soon)}, counting from zero` : "Counts from your first marked class") : outlookLine(o, target, sem?.phase);
 
+  const year = season === "newyear" ? newYearLine(today, t) : null;
+  // The night it turns, and the day after: a few fireworks each time Today is opened afresh.
+  const party = !!year?.day && (today.endsWith("01-01") || t >= 1080);
+  useEffect(() => {
+    if (!party) return;
+    const id = window.setTimeout(() => sky.current && fireworks(sky.current, 6), 900);
+    return () => window.clearTimeout(id);
+  }, [party]);
+
   const ends = list.reduce((x, c) => Math.max(x, c.to), 0);
   const [pass, setPass] = useState(false);
   const svg = usePassSvg((camu?.cafeteria?.qr || profile.messQr || "").trim());
@@ -181,26 +201,33 @@ export function CampusToday({
     <div>
       <WhatsNew />
       <SceneBar path="/" title="Today" right={buttons} sky={t} after={200} />
-      <header className="cp-scene" style={skyVars(t)}>
-        <Art html={skylineArt(Math.floor(t / 5) * 5)} h={H_SKYLINE} />
-        <div className="relative px-5 pt-[calc(var(--sat)+0.6rem)] pb-[92px]">
+      <header ref={sky} className="cp-scene cp-hero" style={skyVars(t)}>
+        <CampusView view="home" t={t} />
+        <div className="cp-herotext">
           <div className="flex items-center gap-2">
             <p className="min-w-0 flex-1 truncate text-[16px] font-semibold">{fmtDay(today)}</p>
             {buttons}
           </div>
-          <p className="mt-6 text-[15.5px] font-semibold">{m.over}</p>
-          <h1 className="mt-1 line-clamp-2 text-[34px] leading-[1.06] font-bold tracking-[-0.035em] [overflow-wrap:anywhere]">{m.title}</h1>
+          <p className="mt-4 text-[15.5px] font-semibold">{m.over}</p>
+          <h1 className="mt-1 line-clamp-2 text-[36px] leading-[1.04] font-bold tracking-[-0.035em] [overflow-wrap:anywhere]">{m.title}</h1>
           <p className="mt-1.5 line-clamp-2 max-w-[24rem] text-[16px] leading-snug font-medium">{m.line}</p>
           {m.progress !== undefined && (
             <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-black/20" role="progressbar" aria-valuenow={Math.round(m.progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Class progress">
               <div className="h-full origin-left rounded-full bg-current" style={{ transform: `scaleX(${m.progress})` }} />
             </div>
           )}
-          {m.action && Icon && (
-            <button type="button" className="cp-btn mt-4" onClick={() => go(m.action!.go)}>
-              <Icon size={19} strokeWidth={2.2} /> {m.action.label}
-            </button>
-          )}
+          <div className="mt-4 flex flex-wrap gap-2">
+            {year && (
+              <button type="button" className="cp-btn cp-year" onClick={() => sky.current && fireworks(sky.current)}>
+                <Pic3D pic="party" size={26} /> {year.text}
+              </button>
+            )}
+            {m.action && Icon && !(year && off?.kind === "break") && (
+              <button type="button" className="cp-btn" onClick={() => go(m.action!.go)}>
+                <Icon size={19} strokeWidth={2.2} /> {m.action.label}
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -226,27 +253,9 @@ export function CampusToday({
 
         <OutpassEntry liveOnly />
 
-        <div className={cx("grid gap-2.5 px-5", flags.outpass ? "grid-cols-2" : "grid-cols-1")}>
-          <button type="button" className="cp-short bg-[#0f4d49] text-white" onClick={() => (svg ? setPass(true) : showMessPass())}>
-            <QrCode size={26} strokeWidth={2.1} />
-            <span>
-              <b>Mess QR</b>
-              <small>{svg ? "Tap to show" : "Add your pass"}</small>
-            </span>
-          </button>
-          {flags.outpass && (
-            <button type="button" className="cp-short bg-[#ffd9bd] text-[#3a1c06]" onClick={() => openOutpass("new")}>
-              <DoorOpen size={26} strokeWidth={2.1} />
-              <span>
-                <b>Outpass</b>
-                <small>Make a new one</small>
-              </span>
-            </button>
-          )}
-          {FRIENDS && <MapShort />}
-        </div>
+        <Shortcuts tasks={tasks} today={today} passReady={!!svg} onPass={() => (svg ? setPass(true) : showMessPass())} />
 
-        {(list.length > 0 || camu || hasSlots) && (
+        {(list.length > 0 || camu || hasSlots || off) && (
           <section aria-label="Today's classes">
             <H2
               right={
@@ -292,9 +301,7 @@ export function CampusToday({
                 </ul>
               </>
             ) : (
-              <p className="mt-0.5 px-5 text-[15px] text-muted">
-                {holiday ? `None. It is ${holiday}` : sem?.soon ? `None. ${sem.name} starts ${fmtDay(sem.soon)}` : tomorrow ? `None. Tomorrow starts at ${clock(tomorrow.from, true)}` : "None today"}
-              </p>
+              <DayOffCard off={off} tomorrow={tomorrow ? `Tomorrow starts at ${clock(tomorrow.from, true)}` : null} onClick={() => go("timetable")} />
             )}
           </section>
         )}
@@ -304,14 +311,14 @@ export function CampusToday({
           <H2
             right={
               <Link href="/tasks" className="shrink-0 py-1 text-[14.5px] font-semibold text-muted">
-                {tasks.length > 5 ? `All ${tasks.length}` : "Tasks"}
+                {tasks.length > 4 ? `All ${tasks.length}` : "Tasks"}
               </Link>
             }
           >
             To-dos
           </H2>
           <ul className="mt-1 px-5">
-            {tasks.slice(0, 5).map((x) => {
+            {tasks.slice(0, 4).map((x) => {
               const late = !!x.dueDate && x.dueDate < today;
               return (
                 <li key={x.id} className="ruled-row flex items-center gap-1">

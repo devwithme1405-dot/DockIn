@@ -11,6 +11,7 @@ public interface WindowManager {
     public static final int SOFT_INPUT_ADJUST_RESIZE = 16;
     public int flags; public int gravity; public int softInputMode; public float dimAmount; public float screenBrightness;
     public static final int FLAG_KEEP_SCREEN_ON = 128;
+    public static final int FLAG_SECURE = 8192;
     public LayoutParams(int w, int h, int type, int flags, int format) { super(w, h); }
   }
 }

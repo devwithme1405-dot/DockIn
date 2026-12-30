@@ -236,6 +236,8 @@ interface DockInPlugin {
   setWidgets(options: { data: string }): Promise<void>;
   /** "preview" on the DockIn 3 test APK; missing on builds before it. */
   channel(): Promise<{ channel: string; speech?: boolean }>;
+  /** No screenshots or screen recording while a friend's snap is open. Missing on builds before snaps. */
+  secure(options: { on: boolean }): Promise<void>;
   /** Listen once in a language ("en-IN", "hi-IN"…): results come as "speech" events. Rejects MIC_DENIED / NO_SPEECH. */
   listen(options: { lang: string; hints?: string[] }): Promise<void>;
   /** Done talking: keep what was heard. */

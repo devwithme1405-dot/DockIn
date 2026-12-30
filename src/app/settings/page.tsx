@@ -71,6 +71,9 @@ import { usePreview } from "@/lib/v3/flags";
 import { openOutpass } from "@/lib/v3/ui";
 import { LATEST, RELEASES } from "@/lib/changelog";
 import { setCampus, useCampus, useOnPreviewBuild } from "@/lib/campus/flag";
+import { seasonOf } from "@/lib/campus/season";
+import { Mark } from "@/components/campus/Mark";
+import { setSeasonOn, useSeasonOn } from "@/components/campus/Season";
 import { LookCard, RoomHead } from "@/components/campus/Room";
 import { termOf } from "@/lib/campus/semester";
 
@@ -128,6 +131,7 @@ export default function ProfilePage() {
   const seenUpdates = useSyncExternalStore(subscribeSeen, readSeen, () => LATEST);
   const preview = usePreview();
   const campus = useCampus();
+  const seasonOn = useSeasonOn();
   const testBuild = useOnPreviewBuild();
   const { data: marks } = useAttendanceData(profile?.target ?? 75);
 
@@ -496,7 +500,8 @@ export default function ProfilePage() {
           </button>
         )}
 
-        <p className="pb-2 text-center text-[12px] text-muted">DockIn · made for students</p>
+        {campus && <Mark size={56} className="mx-auto mt-6 block" />}
+        <p className="pb-2 text-center text-[12px] text-muted">{campus ? "DockIn, made at Bennett" : "DockIn · made for students"}</p>
       </div>
 
       <Sheet open={sheet === "appearance"} onClose={close} title="Appearance">
@@ -507,6 +512,15 @@ export default function ProfilePage() {
               <span className="block text-[13px] text-muted">Changes only this phone. Switch it off any time.</span>
             </span>
             <input type="checkbox" role="switch" checked={campus} onChange={(e) => setCampus(e.target.checked)} className="size-6 accent-[var(--safe)]" aria-label="New look" />
+          </label>
+        )}
+        {campus && seasonOf(toDateStr()) === "newyear" && (
+          <label className="mb-5 flex items-center gap-3 rounded-2xl bg-surface-2 px-4 py-3">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-bold">Snow and New Year lights</span>
+              <span className="block text-[13px] text-muted">Until 5 January.</span>
+            </span>
+            <input type="checkbox" role="switch" checked={seasonOn} onChange={(e) => setSeasonOn(e.target.checked)} className="size-6 accent-[var(--safe)]" aria-label="Snow and New Year lights" />
           </label>
         )}
         <p className="mb-1.5 text-[13px] font-medium text-muted">Theme</p>
@@ -630,6 +644,7 @@ export default function ProfilePage() {
           Attendance and assignments for college, in one place. Camu and the LMS are read on
           this phone and stay on it.
         </p>
+        {campus && <p className="mt-3 text-[13px] text-muted">The drawings of the campus are made from map data © OpenStreetMap contributors.</p>}
         <p className="mt-3 mb-2 text-[13px] text-muted">
           {phone.status ? `App ${phone.status.version || "?"} · Android build ${phone.status.sdk}` : "Web version"}
         </p>

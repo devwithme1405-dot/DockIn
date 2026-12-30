@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { account, googleToken } from "@/lib/fcm";
 import { deliveryTicket } from "@/lib/pushTicket";
@@ -137,6 +138,19 @@ async function plan(sb: SupabaseClient, me: string, e: Exclude<Event, { type: "t
   };
 }
 
+let sweptAt = 0;
+/** At most every ten minutes on this instance. Before snaps exist on the server it does nothing. */
+async function sweepSnaps(sb: SupabaseClient): Promise<void> {
+  if (Date.now() - sweptAt < 10 * 60_000) return;
+  sweptAt = Date.now();
+  try {
+    const { data, error } = await sb.rpc("snap_sweep");
+    if (!error && Array.isArray(data) && data.length) await sb.storage.from("snaps").remove(data as string[]);
+  } catch {
+    /* next time */
+  }
+}
+
 export async function POST(req: Request): Promise<Response> {
   const fb = account();
   if (!URL || !ANON || !SERVICE || !fb) return Response.json({ ok: false, reason: "push not configured" }, { status: 503 });
@@ -178,6 +192,8 @@ export async function POST(req: Request): Promise<Response> {
         }
       : await plan(sb, me, event);
   if (!p || p.to.length === 0) return Response.json({ ok: true, sent: 0 });
+  // A snap just went out: a good moment to delete the pictures nobody can open any more.
+  if (event.type === "message") after(() => sweepSnaps(sb));
   // People who muted this chat are not told about its messages.
   if (event.type === "message" && p.note.tag) {
     const { data: muted } = await sb.from("thread_reads").select("user_id").eq("thread", p.note.tag).eq("muted", true);

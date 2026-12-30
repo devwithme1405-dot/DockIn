@@ -21,7 +21,8 @@ import { Segmented } from "@/components/Paper";
 import { BunkCalculator, HolidayCalendar } from "@/components/Calendar";
 import { useCampus } from "@/lib/campus/flag";
 import { CampusClasses } from "@/components/campus/Classes";
-import { useSem } from "@/components/campus/useSem";
+import { breakOf, useSem } from "@/components/campus/useSem";
+import { dayOff } from "@/lib/campus/dayoff";
 
 /** Monday of the week that `date` falls in. */
 function mondayOf(date: string): string {
@@ -161,6 +162,20 @@ export default function TimetablePage() {
 
   const classesOnDay = useMemo(() => new Map((sem?.left?.days ?? []).map((d) => [d.date, d.ids])), [sem]);
 
+  const brk = useMemo(() => breakOf(sem, profile?.semEnds), [sem, profile?.semEnds]);
+  // Under each date: how many classes, or why there are none. Only the campus look shows it.
+  const days = useMemo(
+    () =>
+      campus
+        ? week.map((d) => ({
+            date: d,
+            off: dayOff({ date: d, closure: closedOn(d), brk }),
+            n: camu ? classesOn(camu, d).length : (slots ?? []).filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d)).length,
+          }))
+        : [],
+    [campus, week, closedOn, brk, camu, slots],
+  );
+
   if (!profile || (native && !data)) return <TodaySkeleton />;
 
   const calendar = (
@@ -193,10 +208,9 @@ export default function TimetablePage() {
         rows={rows}
         date={date}
         today={today}
-        week={week}
+        days={days}
         range={rangeLabel(week[0], week[6])}
         dayTitle={fullDay(date)}
-        subtitle={closedOn(date)?.name ?? (sem?.phase === "over" && date > sem.now.end ? `${sem.name} classes are over` : fullDay(date))}
         view={view}
         onView={setView}
         onDate={setDate}
@@ -211,11 +225,7 @@ export default function TimetablePage() {
         }
         empty={
           <p className="mx-5 rounded-3xl bg-card px-5 py-5 text-[15.5px] text-muted">
-            {closedOn(date)
-              ? `${closedOn(date)!.name}. College is closed.`
-              : sem?.phase === "over" && date > sem.now.end && date < sem.next.start
-                ? `${sem.name} classes are over. ${sem.next.name} starts ${new Date(`${sem.next.start}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}.`
-              : camu && projectsFrom && date > projectsFrom
+            {camu && projectsFrom && date > projectsFrom
                 ? "MyCamu has not posted this day yet. It shows up here as soon as it does."
                 : camu
                   ? "Nothing on MyCamu for this day."

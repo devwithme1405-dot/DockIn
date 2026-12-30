@@ -79,7 +79,11 @@ export interface ChatFile {
 }
 
 /** A text message that also carries a button: "compare" opens Compare's sharing switches. */
-export type ChatInvite = { invite?: "compare" };
+export type ChatInvite = {
+  invite?: "compare";
+  /** A photo that opens once (lib/campus/snaps.ts): this is its id, the words are for apps without snaps. */
+  snap?: string;
+};
 export type ChatData = ChatTask & Partial<ChatPoll> & Partial<ChatFile> & ChatInvite;
 
 export interface PollVote {
@@ -550,9 +554,9 @@ export function listenChat(): () => Promise<unknown> | void {
 export async function sendMessage(
   thread: ThreadId,
   body: string,
-  opts: { task?: ChatTask; poll?: ChatPoll; file?: ChatFile; invite?: "compare"; replyTo?: string | null; silent?: boolean } = {},
+  opts: { task?: ChatTask; poll?: ChatPoll; file?: ChatFile; invite?: "compare"; snap?: string; replyTo?: string | null; silent?: boolean } = {},
 ): Promise<void> {
-  const { task, poll, file, invite, replyTo, silent } = opts;
+  const { task, poll, file, invite, snap, replyTo, silent } = opts;
   if (!getSupabase() || !(await ensureMe()) || !myId) throw new Error("Sign in to chat.");
   const text = body.trim();
   if (!text && !task && !poll && !file) return;
@@ -565,7 +569,7 @@ export async function sendMessage(
     body: text.slice(0, 4000),
     kind: task ? "task" : poll ? "poll" : file ? "file" : "text",
     // An invite is still a text message (older apps just show the words).
-    data: (task ?? poll ?? file ?? (invite ? { invite } : null)) as ChatData | null,
+    data: (task ?? poll ?? file ?? (invite ? { invite } : snap ? { snap } : null)) as ChatData | null,
     replyTo: replyTo ?? null,
     createdAt: Date.now(),
     pending: true,

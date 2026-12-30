@@ -37,6 +37,7 @@ import {
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import {
+  otherIn,
   type ChatFile,
   type ChatMessage,
   type ChatPerson,
@@ -82,6 +83,7 @@ import { ChatInfo, PhotoViewer } from "./ChatInfo";
 import { Bone } from "./Skeleton";
 import { chatVars, useChatLook, useChatPhoto } from "@/lib/chatLook";
 import { isCampus } from "@/lib/campus/flag";
+import { SnapBubble, SnapKey } from "./campus/SnapBubble";
 import { ChatLookSheet } from "./ChatLook";
 import { ComparePanel } from "./ComparePanel";
 import { setOpenChat } from "@/lib/native";
@@ -474,6 +476,7 @@ export function ChatView({
               <span className="truncate">{status || "tap for info"}</span>
             </span>
           </button>
+          {isCampus() && <SnapKey friend={me ? otherIn(thread, me) : null} name={title} />}
           <button
             onClick={() => {
               setFinding((v) => !v);
@@ -1130,7 +1133,8 @@ function Bubble({
   const jumbo = !m.deleted && m.kind === "text" && !quoted && isJumbo(m.body);
   const tail = first && !jumbo;
   // Plain text: the time sits at the end of the last line, inside the bubble.
-  const inline = !jumbo && (m.deleted || (m.kind === "text" && !m.data?.invite));
+  const snap = !m.deleted && m.data?.snap && isCampus() ? m.data.snap : null;
+  const inline = !jumbo && !snap && (m.deleted || (m.kind === "text" && !m.data?.invite));
   const [more, setMore] = useState(false);
   const long = m.kind === "text" && m.body.length > 700;
   const mentionsMe = !mine && !!myName && new RegExp(`@${escapeRe(myName.split(" ")[0])}\\b`, "i").test(m.body);
@@ -1237,6 +1241,8 @@ function Bubble({
             <TaskCard t={m.data} mine={mine} />
           ) : m.kind === "text" && m.data?.invite === "compare" ? (
             <CompareInvite mine={mine} from={name} />
+          ) : snap ? (
+            <SnapBubble id={snap} mine={mine} />
           ) : jumbo ? (
             <span className="block text-[44px] leading-tight">{m.body.trim()}</span>
           ) : (

@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { subjectOf, holidayOn, lastPublishedDate, type AttendanceData } from "@/lib/college";
 import { dayClosure } from "@/lib/calendar";
-import { nowHM, toDateStr, weekdayOf } from "@/lib/dates";
+import { addDays, nowHM, toDateStr, weekdayOf } from "@/lib/dates";
 import { appliesOn, saveProfile } from "@/lib/repo";
 import { useEvents, useSlots } from "@/lib/hooks";
 import { DockIn, isNativeApp, type CamuState, type CamuSubject } from "@/lib/native";
 import type { Profile } from "@/lib/types";
-import { classesLeft, keepSemester, nextTerm, phaseOf, termName, termsBefore, type PastSemester, type Phase, type Term } from "@/lib/campus/semester";
+import { classesLeft, keepSemester, nextTerm, phaseOf, prevTerm, termName, termsBefore, type PastSemester, type Phase, type Term } from "@/lib/campus/semester";
 
 export interface Sem {
   /** The semester today is in. */
@@ -25,6 +25,17 @@ export interface Sem {
   soon: string | null;
   /** Classes still to come, by subject id. Null: this semester has no timetable yet. */
   left: ReturnType<typeof classesLeft>;
+}
+
+/** The break between two semesters, when today is near one. */
+export function breakOf(sem: Sem | null, ends?: Record<string, string>): { name: string; next: string; from: string; back: string } | null {
+  if (!sem) return null;
+  // Before a new semester's first day the one on screen is already the next.
+  if (sem.soon) {
+    const was = prevTerm(sem.now, ends);
+    return { name: was.key, next: sem.name, from: addDays(was.end, 1), back: sem.now.start };
+  }
+  return { name: sem.now.key, next: sem.next.name, from: addDays(sem.now.end, 1), back: sem.next.start };
 }
 
 /**

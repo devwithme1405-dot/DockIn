@@ -1,4 +1,8 @@
+"use client";
+
 import { Cap3D } from "./Paper";
+import { useCampus } from "@/lib/campus/flag";
+import { Mark } from "./campus/Mark";
 import { cx } from "./ui";
 
 /**
@@ -15,6 +19,7 @@ export function Logo({
   color?: string;
   className?: string;
 }) {
+  if (useCampus()) return <Mark size={size} className={className} />;
   return (
     <span
       role="img"

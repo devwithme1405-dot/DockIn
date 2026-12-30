@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The new look's mark: a D wearing its cap. Preview build only. Drawn by one script, so the icon, the launch screen and the app always match. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group android:scaleX="2.75" android:scaleY="2.75" android:translateX="-4.5" android:translateY="-8">
+        <path android:pathData="M42.6,47.5 H55.5 A17,17,0,0,1,55.5,81.5 H42.6 A4.6,4.6,0,0,1,38,76.9 V52.1 A4.6,4.6,0,0,1,42.6,47.5 Z M49.8,57 H55.7 A7.5,7.5,0,0,1,55.7,72 H49.8 A2.2,2.2,0,0,1,47.6,69.8 V59.2 A2.2,2.2,0,0,1,49.8,57 Z" android:fillColor="#D2AE7E" android:fillType="evenOdd" />
+        <path android:pathData="M42.6,44.5 H55.5 A17.0,17.0 0 0 1 55.5,78.5 H42.6 A4.6,4.6 0 0 1 38,73.9 V49.1 A4.6,4.6 0 0 1 42.6,44.5 Z M49.800000000000004,54 H55.7 A7.5,7.5 0 0 1 55.7,69 H49.800000000000004 A2.2,2.2 0 0 1 47.6,66.8 V56.2 A2.2,2.2 0 0 1 49.800000000000004,54 Z" android:fillColor="#FFF3DF" android:fillType="evenOdd" />
+        <group android:pivotX="50" android:pivotY="47" android:rotation="-9">
+            <path android:pathData="M39.65,40.54 V50.03 Q49.8,57.18 59.95,50.03 V40.54 Z" android:fillColor="#B93F08" />
+            <path android:pathData="M31,38 L49.8,46.46 L68.6,38 L68.6,40.63 L49.8,49.09 L31,40.63 Z" android:fillColor="#C9480C" android:strokeColor="#C9480C" android:strokeWidth="1.69" android:strokeLineCap="round" android:strokeLineJoin="round" />
+            <path android:pathData="M49.8,29.54 L68.6,38 L49.8,46.46 L31,38 Z" android:fillColor="#FF7A33" android:strokeColor="#FF7A33" android:strokeWidth="1.69" android:strokeLineCap="round" android:strokeLineJoin="round" />
+            <path android:pathData="M38.14,37.15 L49.42,31.91" android:strokeColor="#FFB184" android:strokeWidth="1.32" android:strokeLineCap="round" android:strokeLineJoin="round" />
+            <path android:pathData="M49.8,38 L62.96,40.79 L62.96,48.9" android:strokeColor="#FFCB45" android:strokeWidth="1.88" android:strokeLineCap="round" android:strokeLineJoin="round" />
+            <path android:pathData="M60.23,51.54 A2.73,2.73 0 1 1 65.69,51.54 A2.73,2.73 0 1 1 60.23,51.54 Z" android:fillColor="#FFCB45" />
+            <path android:pathData="M48.2,38 A1.6,1.6 0 1 1 51.4,38 A1.6,1.6 0 1 1 48.2,38 Z" android:fillColor="#FFCB45" />
+        </group>
+    </group>
+</vector>

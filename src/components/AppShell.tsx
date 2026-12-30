@@ -36,6 +36,7 @@ import { getSyncStatus, startSync, subscribeSync } from "@/lib/sync";
 import { goTab, tabOf } from "@/lib/tabs";
 import { showMessPass } from "@/lib/messPass";
 import { TabHost } from "./TabHost";
+import { CampusLayer } from "./campus/Layer";
 import { OfflineLayer } from "./Offline";
 import { InstallPrompt } from "./InstallPrompt";
 import { startNet } from "@/lib/net";
@@ -469,6 +470,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {isNativeApp() && ready && !onboarding && FRIENDS && <ShareInbox />}
         {isNativeApp() && ready && !onboarding && <WidgetsSync />}
         {ready && !onboarding && <V3Host />}
+        {ready && !onboarding && <CampusLayer onTab={!!activeTab} />}
         {ready && !onboarding && !ban && !isNativeApp() && <InstallPrompt />}
         {ready && !onboarding && !isNativeApp() && <WebCamu />}
         {ready && !onboarding && !ban && <IdentityLayer userId={userId} email={session?.user.email} name={profile?.name} />}

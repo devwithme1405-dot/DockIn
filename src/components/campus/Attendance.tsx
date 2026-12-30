@@ -2,11 +2,10 @@
 
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronRight, Download, Minus, PartyPopper, Plus, RefreshCw, RotateCcw, Search, Target } from "lucide-react";
+import { CalendarDays, ChevronRight, Download, Minus, Plus, RefreshCw, RotateCcw, Search, Target } from "lucide-react";
 import { AttendanceLog } from "@/components/AttendanceViews";
 import { BunkCalculator } from "@/components/Calendar";
 import { CamuStatus, ConnectCamu } from "@/components/College";
-import { InkBar } from "@/components/Paper";
 import { Chip, Sheet, cx, useToast } from "@/components/ui";
 import { refreshSemester, type AttendanceData, type ViewSession } from "@/lib/college";
 import { dayClosure } from "@/lib/calendar";
@@ -17,8 +16,11 @@ import { saveProfile } from "@/lib/repo";
 import type { AttendanceState, Profile } from "@/lib/types";
 import { after, outlook, outlookLine, seatsOf, termsBefore, type PastSemester, type Seat, type Term } from "@/lib/campus/semester";
 import { H2, Seg, pctFine, pctText } from "./bits";
+import { Ring } from "./Ring";
 import { SceneBar } from "./Scene";
 import type { Sem } from "./useSem";
+import { Pic3D } from "./View";
+import { holidayPic } from "@/lib/campus/dayoff";
 
 type View = "overview" | "planner" | "subjects" | "history";
 const VIEWS = [
@@ -240,21 +242,21 @@ const SubjectRow = memo(function SubjectRow({ r, target, open, camu, detail }: {
   const pct = r.total ? (r.present / r.total) * 100 : null;
   const body = (
     <>
-      <span className="flex items-start gap-3">
+      <span className="flex items-center gap-4">
+        <Ring pct={pct} target={target} tone={r.state} size={62} width={7}>
+          <span className={cx("cp-num text-[15.5px]", TEXT[r.state])}>{pctText(pct, target)}</span>
+        </Ring>
         <span className="min-w-0 flex-1">
           {detail && r.code && <span className="block text-[13px] font-semibold text-muted">{r.code}</span>}
-          <span className="line-clamp-2 text-[16px] leading-tight font-bold [overflow-wrap:anywhere]">{r.name}</span>
+          <span className="line-clamp-2 text-[16.5px] leading-tight font-bold [overflow-wrap:anywhere]">{r.name}</span>
+          <span className={cx("mt-1 block text-[14.5px] leading-snug font-semibold", TEXT[r.state])}>{r.line}</span>
+          <span className="block text-[14px] text-muted tnum">{detail ? `${r.present} present, ${r.total - r.present} absent${!camu && r.cancelled ? `, ${r.cancelled} cancelled` : ""}` : `${r.present} of ${r.total}, missed ${r.total - r.present}`}</span>
         </span>
-        <span className={cx("cp-num shrink-0 text-[22px]", TEXT[r.state])}>{pctText(pct, target)}</span>
-      </span>
-      <InkBar pct={pct} target={target} state={r.state} className="mt-2.5" />
-      <span className="mt-2 flex items-baseline justify-between gap-3 text-[14px]">
-        <span className={cx("font-semibold", TEXT[r.state])}>{r.line}</span>
-        <span className="shrink-0 text-muted tnum">{detail ? `${r.present} present, ${r.total - r.present} absent${!camu && r.cancelled ? `, ${r.cancelled} cancelled` : ""}` : `missed ${r.total - r.present}`}</span>
+        {open && <ChevronRight size={18} className="shrink-0 text-muted" aria-hidden />}
       </span>
     </>
   );
-  const cls = "ruled-row block w-full py-4 text-left [content-visibility:auto] [contain-intrinsic-size:auto_96px]";
+  const cls = "ruled-row block w-full py-3.5 text-left [content-visibility:auto] [contain-intrinsic-size:auto_96px]";
   if (!open) return <li className={cls}>{body}</li>;
   return (
     <li className="ruled-row">
@@ -416,7 +418,7 @@ export function CampusAttendance({
   return (
     <div>
       <SceneBar path="/attendance" title={<>Attendance {headline.pct !== null && <span className="text-muted">{pctText(headline.pct, target)}</span>}</>} />
-      <header className="px-5 pt-[calc(var(--sat)+0.7rem)] pb-12" style={{ background: "var(--hallbg)" }}>
+      <header className="px-5 pt-[calc(var(--sat)+0.7rem)] pb-12" style={{ background: tone === "danger" ? "var(--hall-low)" : tone === "warn" ? "var(--hall-line)" : "var(--hallbg)" }}>
         <div className="flex min-h-11 items-center gap-3">
           <h1 className="cp-say min-w-0 flex-1">Attendance</h1>
           <button type="button" onClick={onTarget} className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-bg px-4 text-[14.5px] font-bold" aria-label={`Target ${target}%. Change`}>
@@ -428,21 +430,23 @@ export function CampusAttendance({
         )}
         {!missing && (
           <div className="mt-5">
-            <div className="flex items-end justify-between gap-3">
-              <p className={cx("cp-num text-[60px]", TEXT[tone] === "text-muted" ? "" : TEXT[tone])}>{headline.pct === null ? "0%" : pctText(headline.pct, target)}</p>
-              <p className="pb-0.5 text-right text-[15px] leading-snug">
-                <b className="tnum">
-                  {shownN.present} of {shownN.total}
-                </b>
-                <br />
-                <span className="text-muted">classes attended</span>
-              </p>
+            <div className="flex items-center gap-5">
+              <Ring pct={headline.pct} target={target} tone={tone} size={148} width={16} label={headline.pct === null ? "Nothing marked yet" : `${pctText(headline.pct, target)}, target ${target}%`}>
+                <span className={cx("cp-num text-[40px]", TEXT[tone] === "text-muted" ? "" : TEXT[tone])}>{headline.pct === null ? "0%" : pctText(headline.pct, target)}</span>
+              </Ring>
+              <div className="min-w-0 flex-1">
+                <p className="text-[21px] leading-[1.15] font-bold tracking-[-0.02em]">{headline.line}</p>
+                <p className="mt-1.5 text-[15.5px] text-muted">
+                  {shownN.total ? (
+                    <>
+                      <b className="text-text tnum">{shownN.present}</b> of <b className="text-text tnum">{shownN.total}</b> classes attended
+                    </>
+                  ) : (
+                    `Target ${target}%`
+                  )}
+                </p>
+              </div>
             </div>
-            <div className="cp-gauge mt-4" role="img" aria-label={`Target ${target}%`}>
-              <i style={{ transform: `scaleX(${(headline.pct ?? 0) / 100})` }} className={tone === "danger" ? "bg-danger" : tone === "warn" ? "bg-[#e39a16]" : "bg-safe"} />
-              <b style={{ left: `${target}%` }} />
-            </div>
-            <p className="mt-2.5 text-[15.5px] font-semibold">{headline.line}</p>
           </div>
         )}
         {missing && (
@@ -521,11 +525,24 @@ export function CampusAttendance({
               </div>
             )}
 
-            {(sem.stale || over) && camu && (
+            {sem.soon && sem.finished && camu ? (
+              <button type="button" onClick={() => setPicked(sem.finished!.key)} className="cp-off mx-5 flex w-[calc(100%-2.5rem)] items-center gap-3.5 text-left">
+                <Pic3D pic="star" size={70} className="-my-1" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[19px] leading-tight font-bold tracking-[-0.02em]">
+                    {sem.finished.label} finished at {pctText((sem.finished.present / sem.finished.total) * 100, target)}
+                  </span>
+                  <span className="mt-1 block text-[14.5px] leading-snug opacity-80">
+                    {sem.finished.present} of {sem.finished.total} classes. See every subject
+                  </span>
+                </span>
+                <ChevronRight size={20} className="shrink-0 opacity-60" />
+              </button>
+            ) : (sem.stale || over) && camu ? (
               <div className="mx-5 rounded-3xl bg-run-soft px-5 py-4">
-                <p className="text-[16px] font-bold text-run">{over ? `${sem.next.name} starts ${fmtDay(sem.next.start)} at zero` : sem.soon ? `${sem.finished?.label ?? "Last semester"} is over` : `${sem.name} has begun at zero`}</p>
+                <p className="text-[16px] font-bold text-run">{over ? `${sem.next.name} starts ${fmtDay(sem.next.start)} at zero` : sem.soon ? "Last semester is over" : `${sem.name} has begun at zero`}</p>
                 <p className="mt-0.5 text-[14.5px] leading-snug">
-                  {over ? `${sem.name} stays here with its final numbers.` : sem.soon ? `Its final numbers are in the ${sem.finished?.label ?? "last semester"} tab. ${sem.name} fills in here once classes begin.` : "MyCamu is still showing last semester. This page moves over when it does."}
+                  {over ? `${sem.name} stays here with its final numbers.` : sem.soon ? `${sem.name} fills in here once classes begin.` : "MyCamu is still showing last semester. This page moves over when it does."}
                 </p>
                 {sem.stale && !sem.soon && (
                   <button type="button" disabled={busy} onClick={() => void check(false)} className="btn-leather mt-3 inline-flex h-11 items-center gap-2 rounded-full px-5 text-[14.5px] disabled:opacity-60">
@@ -533,7 +550,7 @@ export function CampusAttendance({
                   </button>
                 )}
               </div>
-            )}
+            ) : null}
 
             {view === "overview" && (
               <>
@@ -561,8 +578,8 @@ export function CampusAttendance({
                   </p>
                 )}
                 {holiday && (
-                  <Link href="/timetable?view=calendar" className="mx-5 flex items-center gap-3 rounded-3xl bg-violet-soft px-5 py-3.5 text-violet">
-                    <PartyPopper size={21} className="shrink-0" />
+                  <Link href="/timetable?view=calendar" className="mx-5 flex items-center gap-3 rounded-3xl bg-violet-soft py-2.5 pr-5 pl-3 text-violet">
+                    <Pic3D pic={holidayPic(holiday.title)} size={52} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[16px] font-bold">{holiday.title}</span>
                       <span className="block text-[14px]">{holiday.line}</span>
@@ -570,6 +587,14 @@ export function CampusAttendance({
                     <ChevronRight size={18} className="shrink-0" />
                   </Link>
                 )}
+                <Semesters
+                  list={[...past.filter((x) => x.total > 0).map((x) => ({ key: x.key, label: x.label, pct: (x.present / x.total) * 100 })).reverse(), ...(totals.total ? [{ key: "now", label: sem.name, pct: (totals.present / totals.total) * 100 }] : [])]}
+                  target={target}
+                  onPick={(k) => {
+                    setPicked(k);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                />
                 {rows.length > 0 ? (
                   <section>
                     <H2>{counts.danger && !over ? `${counts.danger} below ${target}%` : "Subjects"}</H2>
@@ -680,9 +705,32 @@ function Fact({ k, v, tone }: { k: string; v: string; tone?: string }) {
   );
 }
 
+/** Every semester with numbers, side by side. */
+function Semesters({ list, target, onPick }: { list: { key: string; label: string; pct: number }[]; target: number; onPick: (key: string) => void }) {
+  if (list.length < 2) return null;
+  // From 50 up: between 70 and 90 is where the difference is.
+  const high = (p: number) => Math.max(0.08, Math.min(1, (p - 50) / 50));
+  return (
+    <section aria-label="Semester by semester" className="mx-5 rounded-3xl bg-card px-5 pt-4 pb-4">
+      <h2 className="text-[17px] font-bold">Semester by semester</h2>
+      <div className="relative mt-3 flex h-[128px] items-end gap-3">
+        <span className="absolute inset-x-0 border-t-2 border-dashed border-muted/40" style={{ bottom: 24 + high(target) * 78 }} aria-hidden />
+        {list.map((x) => (
+          <button key={x.key} type="button" onClick={() => onPick(x.key)} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-end" aria-label={`${x.label}, ${pctText(x.pct, target)}`}>
+            <b className="text-[15px] tnum">{pctText(x.pct, target)}</b>
+            <span className={cx("mt-1 w-full max-w-[64px] rounded-t-xl rounded-b-md", x.pct + 1e-9 < target ? "bg-danger" : "bg-safe")} style={{ height: high(x.pct) * 78 }} />
+            <span className="mt-1 h-5 text-[13px] font-semibold text-muted">{x.label}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function Empty({ camu, stale, name }: { camu: boolean; stale: boolean; name: string }) {
   return (
-    <div className="mx-5 rounded-3xl bg-card px-5 py-6">
+    <div className="mx-5 rounded-3xl bg-card px-5 py-5">
+      {stale && <Pic3D pic="todo" size={64} className="mb-2" />}
       <p className="text-[17px] font-bold">{stale ? `No ${name} classes yet` : camu ? "Fetching from Camu" : "No subjects yet"}</p>
       <p className="mt-1 text-[15px] text-muted">
         {stale ? "Your subjects show up after the first marked class." : camu ? "Your subjects appear here in a moment." : "Add your subjects and weekly classes in the timetable."}

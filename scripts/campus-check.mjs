@@ -7,7 +7,7 @@
  *   SHOTS=/tmp/x ONLY=mid,over THEME=dark WIDTH=360 node scripts/campus-check.mjs
  */
 import { chromium } from "playwright";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
 const SHOTS = process.env.SHOTS ?? "/tmp/dockin-campus";
@@ -91,6 +91,8 @@ const SCENES = {
   night: { at: "2026-11-17T20:20:00", start: "2026-08-03", posted: "2026-11-27" },
   over: { at: "2026-12-29T10:40:00", start: "2026-08-03", posted: "2026-12-03", until: "2026-12-03" },
   stale: { at: "2027-01-05T10:40:00", start: "2026-08-03", posted: "2026-12-03", until: "2026-12-03" },
+  eve: { at: "2026-12-31T20:40:00", start: "2026-08-03", posted: "2026-12-03", until: "2026-12-03" },
+  newyear: { at: "2027-01-01T17:45:00", start: "2026-08-03", posted: "2026-12-03", until: "2026-12-03" },
   sem4: { at: "2027-02-10T13:05:00", start: "2027-01-04", posted: "2027-02-19", past: true },
   bare: { at: "2026-11-17T13:05:00", bare: true },
 };
@@ -115,16 +117,16 @@ function gatePasses(today, now) {
 }
 
 const REF = "qfwldkdwxkqjmscttlza";
-const uid = (n) => `00000000-0000-4000-8000-0000000000${pad(n)}`;
+const uid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ME = uid(1);
 const PEOPLE = ["Yash Rajput", "Riya Sharma", "Kabir Singh", "Ananya Gupta", "Dev Malhotra", "Ishaan Khan", "Meher Kaur"].map((name, i) => ({ id: uid(i + 2), name }));
 
 const problems = [];
 let ok = 0;
 // The map is WebGL: this machine draws it in software.
-const browser = await chromium.launch({ ...(EXE ? { executablePath: EXE } : {}), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const browser = await chromium.launch({ ...(EXE ? { executablePath: EXE } : {}), args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 
-async function open({ scene, width, theme, ui = "campus", channel = "preview", fresh = false, noMap = false }) {
+async function open({ scene, width, theme, ui = "campus", channel = "preview", fresh = false, noMap = false, noSnaps = false }) {
   const sc = SCENES[scene];
   const today = sc.at.slice(0, 10);
   const hm = sc.at.slice(11, 16);
@@ -145,6 +147,24 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
     updated_at: sc.at,
     data: day(i % 3 === 1 ? [{ from: "09:25", to: "10:20", name: "Computer Networks" }, { from: "12:30", to: "13:30", name: "Operating Systems" }] : [{ from: "08:30", to: "09:20", name: "DBMS" }, { from: "15:15", to: "16:10", name: "Maths" }]),
   }));
+  // What has been said, newest last, and the snaps of the day.
+  const direct = (i) => `d:${[ME, PEOPLE[i].id].sort().join(":")}`;
+  const say = (n, i, by, min, body, more = {}) => ({ id: uid(200 + n), thread: direct(i), author: by === null ? ME : PEOPLE[by].id, body, kind: "text", data: null, reply_to: null, created_at: new Date(now - min * 60_000).toISOString(), deleted_at: null, edited_at: null, ...more });
+  const talk = sc.bare ? [] : [
+    say(1, 0, 0, 3000, "Kal ka DBMS assignment kiya?"),
+    say(2, 0, null, 2990, "Half done, normalisation baki hai"),
+    say(3, 0, 0, 2980, "Same. Raat ko library chalein?"),
+    say(4, 0, null, 40, "Done. 9 baje milte hain"),
+    say(5, 0, 0, 12, "Sent a snap", { data: { snap: uid(301) } }),
+    say(6, 3, 3, 26, "Notes bhej de please, OS unit 3 wale"),
+    say(7, 3, 3, 25, "Aur cricket kab hai?"),
+    say(8, 2, null, 300, "Sent a snap", { data: { snap: uid(303) } }),
+    say(9, 1, 1, 1500, "", { kind: "file", data: { name: "CN lab 4.pdf", size: 220000, type: "application/pdf", path: "x/y.pdf" } }),
+    say(10, 4, null, 7000, "", { kind: "poll", data: { question: "Movie or Dabra?", options: ["Movie", "Dabra"] } }),
+  ];
+  const snap = (n, from, to, min, opened = false) => ({ id: uid(n), sender: from, receiver: to, created_at: new Date(now - min * 60_000).toISOString(), expires_at: new Date(now - min * 60_000 + 86400_000).toISOString(), opened });
+  const snaps = sc.bare ? [] : [snap(301, PEOPLE[0].id, ME, 12), snap(302, PEOPLE[0].id, ME, 9), snap(303, ME, PEOPLE[2].id, 300, true)];
+  const snapped = [];
   await ctx.route(/supabase\.co/, (route) => {
     const u = new URL(route.request().url());
     const json = (b, s = 200) => route.fulfill({ status: s, contentType: "application/json", body: JSON.stringify(b) });
@@ -153,6 +173,30 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
     if (u.pathname.endsWith("/rpc/my_people")) return json(sc.bare ? [] : PEOPLE.map((p) => ({ user_id: p.id, name: p.name, avatar: null, branch: "CSE", year: 2, section: "E1", bio: null, attendance_state: "safe", friend_status: "accepted", requested_by: ME, requested_at: now - 1e8, since: now - 1e8 })));
     if (u.pathname.endsWith("/rpc/ensure_profile")) return json([{ user_id: ME, code: "SACH1234", name: "Sachin", avatar: null, share_attendance: false }]);
     if (u.pathname.endsWith("/friend_stats") && !sc.bare) return json(friendStats);
+    if (/\/rpc\/snap/.test(u.pathname) && noSnaps) return json({ code: "PGRST202", message: "none" }, 404);
+    if (u.pathname.endsWith("/rpc/snaps_mine")) return json(snaps);
+    if (u.pathname.endsWith("/rpc/snap_friends")) return json(sc.bare ? [] : PEOPLE.slice(0, 4).map((p) => p.id));
+    if (u.pathname.endsWith("/rpc/snap_open")) {
+      const { p_id } = JSON.parse(route.request().postData());
+      const it = snaps.find((x) => x.id === p_id);
+      if (!it || it.opened) return json({ code: "P0001", message: "gone" }, 400);
+      it.opened = true;
+      snapped.push(["open", p_id]);
+      return json(`${it.sender}/pic.webp`);
+    }
+    if (u.pathname.endsWith("/rpc/snap_send")) {
+      const b = JSON.parse(route.request().postData());
+      snapped.push(["send", b]);
+      return json(b.p_to.map((r, i) => ({ id: uid(400 + i), receiver: r })));
+    }
+    if (u.pathname.includes("/storage/v1/object/snaps/")) {
+      if (route.request().method() === "POST") {
+        snapped.push(["upload", route.request().postDataBuffer()?.length ?? 0]);
+        return json({ Key: "snaps/x", Id: "x" });
+      }
+      return route.fulfill({ status: 200, contentType: "image/webp", body: readFileSync(new URL("../public/cp-gate-day-snow.webp", import.meta.url)) });
+    }
+    if (u.pathname.endsWith("/messages") && route.request().method() === "GET") return json(u.searchParams.has("or") || u.searchParams.has("id") ? [] : talk);
     if (u.pathname.endsWith("/messages") && route.request().method() === "POST") {
       const b = JSON.parse(route.request().postData() || "{}");
       sent.push(b);
@@ -265,7 +309,7 @@ async function open({ scene, width, theme, ui = "campus", channel = "preview", f
   }
   await page.waitForTimeout(300);
   page.setDefaultTimeout(5000);
-  return { ctx, page, sent, places };
+  return { ctx, page, sent, places, snapped };
 }
 
 async function step(name, fn, page) {
@@ -275,7 +319,7 @@ async function step(name, fn, page) {
   } catch (e) {
     problems.push(`${name}: ${e.message.split("\n")[0]}`);
     await page?.screenshot({ path: `${SHOTS}/FAIL-${name.replace(/\W+/g, "-").slice(0, 50)}.png` }).catch(() => {});
-    console.log(`FAIL ${name}: ${e.message.split("\n")[0]}`);
+    console.log(`FAIL ${name}: ${process.env.LONG ? e.message : e.message.split("\n")[0]}`);
   }
 }
 
@@ -319,7 +363,7 @@ for (const theme of THEMES)
   for (const width of WIDTHS)
     for (const scene of Object.keys(SCENES)) {
       if (ONLY && !ONLY.includes(scene)) continue;
-      const { ctx, page, places } = await open({ scene, width, theme });
+      const { ctx, page, places, snapped } = await open({ scene, width, theme });
       const tag = `${scene}-${theme}-${width}`;
       for (const [name, path] of Object.entries(PAGES)) {
         await step(`${tag} ${name}`, async () => {
@@ -349,10 +393,91 @@ for (const theme of THEMES)
         await flows(page, tag, scene);
         await campusMap(page, tag, places);
         await liveMap(page, tag, places);
+        await snapFlow(page, tag, snapped);
+        if (["over", "eve", "newyear"].includes(scene)) await snowFlow(page, tag);
       }
       await ctx.close();
       console.log(`done ${tag}`);
     }
+
+/** Snow falls over every tab, never takes a tap, costs a slow phone almost nothing, and can be switched off. */
+async function snowFlow(page, tag) {
+  await step(`${tag} snow: light, out of the way, and off when asked`, async () => {
+    await go(page, "/");
+    await page.locator(".sn-sky").waitFor({ state: "attached" });
+    const cdp = await page.context().newCDPSession(page);
+    await page.waitForTimeout(800);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    await cdp.send("Performance.enable");
+    const script = async () => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "ScriptDuration").value;
+    const a = await script();
+    await page.waitForTimeout(3000);
+    const used = Math.round(((await script()) - a) / 3 * 100);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    console.log(`     snow at 6x slower: ${used}% of one core in script`);
+    if (used > 12) throw new Error(`snow takes ${used}% of a slow phone`);
+    await go(page, "/settings");
+    await page.getByRole("button", { name: /^Appearance/ }).filter({ visible: true }).click();
+    await page.getByRole("switch", { name: "Snow and New Year lights" }).click();
+    await page.waitForTimeout(300);
+    if (await page.locator(".sn-sky").count()) throw new Error("it still snows");
+    await page.getByRole("switch", { name: "Snow and New Year lights" }).click();
+    await page.getByRole("button", { name: "Close" }).filter({ visible: true }).first().click();
+    await page.waitForTimeout(400);
+  }, page);
+}
+
+/** Snaps: a friend's opens once, and one of mine goes from the camera to a friend. */
+async function snapFlow(page, tag, snapped) {
+  const shot = (n) => page.screenshot({ path: `${SHOTS}/${tag}-${n}.png` });
+  const vis = (role, name) => page.getByRole(role, { name }).filter({ visible: true }).first();
+  await step(`${tag} snap: a friend's opens, moves to the next, and is gone`, async () => {
+    await go(page, "/circle");
+    await vis("button", /^Yash Rajput, new snap/).click();
+    const v = page.getByRole("dialog", { name: "Snap from Yash Rajput" });
+    await v.getByRole("img", { name: /Snap from/ }).waitFor();
+    await page.waitForTimeout(400);
+    await shot("snap-view");
+    await v.getByRole("button", { name: "Next snap" }).click();
+    await page.waitForTimeout(500);
+    await v.getByRole("img", { name: /Snap from/ }).waitFor();
+    await v.getByRole("button", { name: "Close" }).click();
+    await v.waitFor({ state: "detached" });
+    await page.waitForTimeout(400);
+    if (snapped.filter((x) => x[0] === "open").length !== 2) throw new Error("not both were opened");
+    if (await page.getByRole("button", { name: /new snap/ }).filter({ visible: true }).count()) throw new Error("it can be opened again");
+  }, page);
+  await step(`${tag} snap: photo, words, stamp, sent to one friend`, async () => {
+    // In the chat the same snap says it is over.
+    await vis("button", /^Yash Rajput/).click();
+    await page.getByText("Opened").filter({ visible: true }).first().waitFor();
+    await page.waitForTimeout(500);
+    await shot("chat");
+    await vis("button", "Back").click();
+    await page.waitForTimeout(400);
+    await page.locator(".cp-dock").getByText("Today", { exact: true }).click();
+    await vis("button", /Send a snap/).click();
+    const c = page.getByRole("dialog", { name: "Snap camera" });
+    await page.waitForFunction(() => document.querySelector(".sp-shot")?.disabled === false);
+    await shot("snap-camera");
+    await c.getByRole("button", { name: "Take the photo" }).click();
+    await c.getByRole("button", { name: "Write on the photo" }).click();
+    await c.getByLabel("Words on the photo").fill("Library mein seat rakh li, jaldi aa");
+    await c.getByRole("button", { name: "Done" }).click();
+    await c.getByRole("button", { name: /on the photo$/ }).first().click();
+    await page.waitForTimeout(300);
+    await shot("snap-edit");
+    await c.getByRole("button", { name: "Send to" }).click();
+    await c.getByRole("checkbox", { name: /Riya Sharma/ }).click();
+    await page.waitForTimeout(300);
+    await shot("snap-send");
+    await c.getByRole("button", { name: "Send", exact: true }).click();
+    await c.waitFor({ state: "detached" });
+    const [up, send] = [snapped.find((x) => x[0] === "upload"), snapped.find((x) => x[0] === "send")];
+    if (!(up?.[1] > 2000 && up[1] < 900_000)) throw new Error(`the photo is ${up?.[1]} bytes`);
+    if (send?.[1].p_to.length !== 1 || !/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webp|jpg)$/.test(send[1].p_path)) throw new Error(JSON.stringify(send));
+  }, page);
+}
 
 /** Live location: only a point on DockIn's own drawing, only on campus, and it stops with the map. */
 async function liveMap(page, tag, places) {
@@ -521,7 +646,7 @@ async function flows(page, tag, scene) {
     await go(page, "/attendance");
     await vis("tab", scene === "sem4" || over ? "Sem 4" : "Sem 3").waitFor();
     if (over) {
-      await see(page, /0 of 0/);
+      await see(page, /Sem 4 starts/);
       await vis("tab", "Sem 3").click();
       await see(page, "Sem 3 subjects");
       await page.screenshot({ path: `${SHOTS}/${tag}-sem3.png` });
@@ -688,15 +813,15 @@ for (const theme of THEMES)
     };
     await home();
     await step(`${tag} chat sends, and its info page opens and closes`, async () => {
-      await vis("button", /^Yash/).click();
+      await vis("button", /^Meher/).click();
       await shot("chat-empty");
       await page.getByLabel("Message", { exact: true }).fill("Kal DBMS lab hai?");
-      await page.getByLabel("Send").click();
+      await page.getByLabel("Send", { exact: true }).click();
       await page.getByRole("dialog").getByText("Kal DBMS lab hai?").waitFor();
       await shot("chat");
-      await page.getByRole("button", { name: "Yash Rajput info" }).click();
-      const info = page.getByRole("dialog", { name: "Yash Rajput info" });
-      for (const t of ["Files & documents", "Mute notifications", "Pin chat", "Clear chat", "Remove friend", "Block Yash Rajput"]) await info.getByText(t).waitFor();
+      await page.getByRole("button", { name: "Meher Kaur info" }).click();
+      const info = page.getByRole("dialog", { name: "Meher Kaur info" });
+      for (const t of ["Files & documents", "Mute notifications", "Pin chat", "Clear chat", "Remove friend", "Block Meher Kaur"]) await info.getByText(t).waitFor();
       await shot("contact");
       await info.getByRole("button", { name: "Back", exact: true }).click();
       await info.waitFor({ state: "detached" });
@@ -760,7 +885,7 @@ if (!ONLY) {
   }, s.page);
   await s.ctx.close();
   // Before the database part is in place: the map itself works and offers nothing that would fail.
-  const n = await open({ scene: "mid", width: 390, theme: "light", noMap: true });
+  const n = await open({ scene: "mid", width: 390, theme: "light", noMap: true, noSnaps: true });
   await step("map without its database part", async () => {
     await go(n.page, "/circle?map=1");
     const map = n.page.getByRole("dialog", { name: "Campus map" });
@@ -770,6 +895,13 @@ if (!ONLY) {
     await map.getByLabel("Search the campus", { exact: true }).fill("library");
     await map.locator(".cm-hits").getByRole("button", { name: "Library", exact: true }).click();
     await map.getByText("None of your friends are here right now").waitFor();
+    // Nor are snaps offered before their part of the database is there.
+    await n.page.goBack();
+    await map.waitFor({ state: "detached" });
+    await n.page.waitForTimeout(400);
+    await n.page.locator(".cp-dock").getByText("Today", { exact: true }).click();
+    await n.page.waitForTimeout(500);
+    if (await n.page.getByRole("button", { name: /snap/i }).filter({ visible: true }).count()) throw new Error("offers a snap");
   }, n.page);
   await n.ctx.close();
   const p = await open({ scene: "mid", width: 390, theme: "light", ui: "" });

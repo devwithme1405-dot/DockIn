@@ -1345,6 +1345,18 @@ public class DockInPlugin extends Plugin {
         call.resolve(o);
     }
 
+    /** While a snap is open the screen cannot be captured or shown in the recents list. */
+    @PluginMethod
+    public void secure(PluginCall call) {
+        final boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        final android.app.Activity a = getActivity();
+        if (a != null) a.runOnUiThread(() -> {
+            if (on) a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            else a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        });
+        call.resolve();
+    }
+
     private Voice voice;
 
     private Voice voice() {

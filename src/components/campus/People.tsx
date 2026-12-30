@@ -1,14 +1,19 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { Bell, QrCode, ScanLine, Search, UserPlus, UserRound, Users } from "lucide-react";
+import { BarChart3, Bell, Camera, ChevronRight, QrCode, ScanLine, Search, UserPlus, UserRound, Users } from "lucide-react";
 import { Avatar, cx } from "@/components/ui";
 import { toDateStr } from "@/lib/dates";
 import { freeNow } from "@/lib/freeNow";
 import { pullFriendStats, useFriendStats, type FriendStatsData } from "@/lib/friendStats";
 import { clock } from "@/lib/campus/day";
 import { isOffline } from "@/lib/net";
+import { dayClosure } from "@/lib/calendar";
+import { termOf } from "@/lib/campus/semester";
+import { snapUi, useSnaps, waiting } from "@/lib/campus/snaps";
+import { useEvents } from "@/lib/hooks";
 import type { Friend } from "@/lib/types";
+import { Face } from "./ChatRow";
 import { SceneBar, useMinute } from "./Scene";
 
 type P = { f: Friend; s: FriendStatsData | null };
@@ -42,6 +47,7 @@ export function PeopleHead({
 }) {
   const t = useMinute();
   const stats = useFriendStats();
+  const snaps = useSnaps();
   useEffect(() => {
     if (!me || isOffline() || Date.now() - pulledAt < 5 * 60_000) return;
     pulledAt = Date.now();
@@ -54,12 +60,20 @@ export function PeopleHead({
     return { free: rows.filter((r) => r.slots && !r.current), busy: rows.filter((r) => r.current), rest: rows.filter((r) => !r.slots) };
   }, [friends, stats, today, t]);
   // Outside college hours "free" says nothing: nobody has class at night.
-  const day = t >= 480 && t < 1080 && busy.length + free.filter((r) => r.slots!.length).length > 0;
+  // Nor in a holiday or the break, when everybody is.
+  const events = useEvents();
+  const shut = useMemo(() => !!dayClosure(events ?? [], today) || today > termOf(today).end, [events, today]);
+  const day = !shut && t >= 480 && t < 1080 && busy.length + free.filter((r) => r.slots!.length).length > 0;
   const sub = !friends.length
     ? "Chats, groups, files and polls with your batch"
     : day
       ? [free.length && `${free.length} free now`, busy.length && `${busy.length} in class`].filter(Boolean).join(", ")
       : `${friends.length} ${friends.length === 1 ? "friend" : "friends"}`;
+
+  const own = me ? waiting(snaps, me, me) : [];
+  const anySnap = friends.some((f) => me && waiting(snaps, me, f.id).length);
+  // Whoever has sent a snap stands first.
+  const people = [...free, ...busy, ...rest].sort((a, b) => (me ? Number(waiting(snaps, me, b.p.f.id).length > 0) - Number(waiting(snaps, me, a.p.f.id).length > 0) : 0));
 
   const buttons = (
     <>
@@ -90,49 +104,84 @@ export function PeopleHead({
       </header>
       {!searching && (
         <>
-          {friends.length > 0 && <ul className="mt-4 flex gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none]" aria-label="Your friends">
-            {[...free, ...busy, ...rest].map((r) => {
-              const n = unread(r.p.f.id);
-              const on = r.current;
-              const note = !r.slots || !day ? "" : on ? `till ${clock(on.b)}` : r.next ? `free till ${clock(r.next.a)}` : "free";
-              return (
-                <li key={r.p.f.id}>
-                  <button type="button" onClick={() => onChat(r.p.f.id)} className="flex w-[84px] flex-col items-center rounded-2xl py-1.5 active:bg-surface-2" aria-label={`${r.p.f.name}${note ? (on ? `, in ${on.name} ${note}` : `, ${note}`) : ""}${n ? `, ${n} unread` : ""}. Open chat`}>
-                    <span className="relative">
-                      <Avatar name={r.p.f.name} avatar={r.p.f.avatar} size={56} />
-                      {day && r.slots && <span className={cx("absolute right-0 bottom-0 size-4 rounded-full border-[3px] border-bg", on ? "bg-[#e39a16]" : "bg-safe")} aria-hidden />}
-                      {n > 0 && <span className="cp-badge !-top-1 !-right-1.5">{n > 9 ? "9+" : n}</span>}
+          {friends.length > 0 && (
+            <ul className="mt-4 flex gap-0.5 overflow-x-auto px-3 pb-1 [scrollbar-width:none]" aria-label="Your friends">
+              {me && snaps.problem !== "setup" && (
+                <li>
+                  <button type="button" onClick={() => (own.length ? snapUi({ kind: "view", ids: own.map((s) => s.id) }) : snapUi({ kind: "camera" }))} className="flex w-[84px] flex-col items-center rounded-2xl py-1.5 active:bg-surface-2">
+                    <span className={cx("grid size-[60px] place-items-center rounded-full bg-ink text-on-ink", own.length > 0 && "cp-ring")}>
+                      <Camera size={25} strokeWidth={2.1} />
                     </span>
-                    <span className="mt-1.5 w-full truncate px-1 text-center text-[13.5px] font-semibold">{r.p.f.name.split(" ")[0]}</span>
-                    {day && <span className={cx("w-full truncate text-center text-[12px]", on || !note ? "text-muted" : "text-safe")}>{note || "\u00a0"}</span>}
+                    <span className="mt-1.5 text-[13.5px] font-bold">{own.length ? "Your snap" : "Snap"}</span>
                   </button>
                 </li>
-              );
-            })}
-          </ul>}
+              )}
+              {people.map((r) => {
+                const n = unread(r.p.f.id);
+                const on = r.current;
+                const snap = me ? waiting(snaps, me, r.p.f.id) : [];
+                const note = snap.length ? "New snap" : !r.slots || !day ? "" : on ? `till ${clock(on.b)}` : r.next ? `free till ${clock(r.next.a)}` : "free";
+                return (
+                  <li key={r.p.f.id}>
+                    <button
+                      type="button"
+                      onClick={() => (snap.length ? snapUi({ kind: "view", ids: snap.map((s) => s.id) }) : onChat(r.p.f.id))}
+                      className="flex w-[84px] flex-col items-center rounded-2xl py-1.5 active:bg-surface-2"
+                      aria-label={`${r.p.f.name}${snap.length ? ", new snap. Open it" : `${note ? (on ? `, in ${on.name} ${note}` : `, ${note}`) : ""}${n ? `, ${n} unread` : ""}. Open chat`}`}
+                    >
+                      <span className="relative">
+                        <Face name={r.p.f.name} avatar={r.p.f.avatar} size={60} snap={snap.length > 0} />
+                        {day && r.slots && !snap.length && <span className={cx("absolute right-0 bottom-0 size-4 rounded-full border-[3px] border-bg", on ? "bg-[#e39a16]" : "bg-safe")} aria-hidden />}
+                        {n > 0 && <span className="cp-badge !-top-1 !-right-1.5">{n > 9 ? "9+" : n}</span>}
+                      </span>
+                      <span className="mt-1.5 w-full truncate px-1 text-center text-[13.5px] font-semibold">{r.p.f.name.split(" ")[0]}</span>
+                      {(day || anySnap) && <span className={cx("w-full truncate text-center text-[12px]", snap.length ? "font-bold text-accent" : on || !note ? "text-muted" : "text-safe")}>{note || "\u00a0"}</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </>
       )}
     </>
   );
 }
 
-/** Add, new group, my QR, everyone. */
-export function PeopleActions({ onAdd, onGroup, onQr, onAll }: { onAdd: () => void; onGroup: () => void; onQr: () => void; onAll: () => void }) {
+/** Below the chats: compare, and the ways to bring more people in. */
+export function PeopleActions({ friends, onCompare, onAdd, onGroup, onQr, onAll }: { friends: Friend[]; onCompare: () => void; onAdd: () => void; onGroup: () => void; onQr: () => void; onAll: () => void }) {
   return (
-    <div className="mt-3 grid grid-cols-4 gap-2 px-5">
-      {(
-        [
-          ["Add friend", UserPlus, onAdd],
-          ["New group", Users, onGroup],
-          ["My QR", QrCode, onQr],
-          ["All friends", UserRound, onAll],
-        ] as const
-      ).map(([label, Icon, go]) => (
-        <button key={label} type="button" onClick={go} className="flex flex-col items-center gap-1.5 rounded-2xl bg-card py-3 text-[13px] font-semibold active:bg-surface-2">
-          <Icon size={21} strokeWidth={2.1} />
-          {label}
-        </button>
-      ))}
-    </div>
+    <section className="mt-6 px-5" aria-label="More">
+      <button type="button" onClick={onCompare} className="cp-tile w-full bg-[#0f4d49] !py-4 !pr-4 !pl-5 text-white">
+        <BarChart3 size={26} strokeWidth={2.2} className="mr-1.5 shrink-0" />
+        <span className="flex-1">
+          <b>Compare with friends</b>
+          <small>Attendance, tasks, trips, free time</small>
+        </span>
+        <span className="flex -space-x-2.5" aria-hidden>
+          {friends.slice(0, 3).map((f) => (
+            <span key={f.id} className="rounded-full border-[2.5px] border-[#0f4d49]">
+              <Avatar name={f.name} avatar={f.avatar} size={32} />
+            </span>
+          ))}
+        </span>
+        <ChevronRight size={20} className="shrink-0 opacity-80" />
+      </button>
+      <div className="mt-2.5 grid grid-cols-4 gap-2.5">
+        {(
+          [
+            ["Add friend", UserPlus, onAdd],
+            ["New group", Users, onGroup],
+            ["My QR", QrCode, onQr],
+            ["All friends", UserRound, onAll],
+          ] as const
+        ).map(([label, Icon, go]) => (
+          <button key={label} type="button" onClick={go} className="flex flex-col items-center gap-1.5 rounded-3xl bg-card py-3.5 text-[13px] font-semibold active:bg-surface-2">
+            <Icon size={22} strokeWidth={2.1} />
+            {label}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }

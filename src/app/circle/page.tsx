@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { pushPastLayer } from "@/lib/backClose";
 import { FriendsOf } from "@/components/FriendsOf";
@@ -64,6 +64,7 @@ import { isCloudConfigured } from "@/lib/supabase";
 import { isCampus, useCampus } from "@/lib/campus/flag";
 import { PeopleActions, PeopleHead } from "@/components/campus/People";
 import { MapCard } from "@/components/campus/MapCard";
+import { CampusChatRow, SayHi, type ChatRowData } from "@/components/campus/ChatRow";
 import { toDateStr } from "@/lib/dates";
 import { dueLabel } from "@/lib/tasks";
 import type { Friend, Reaction, Share, ShareState } from "@/lib/types";
@@ -220,7 +221,8 @@ function Circle() {
 
   // Opened while drawing, not later: the address is tidied right after, and that must not call it off.
   if (wantsMap && !mapOpen) setMapOpen(true);
-  useEffect(() => {
+  // Before the map puts its own Back step on top, or closing it would land on ?map=1 and open it again.
+  useLayoutEffect(() => {
     if (wantsMap) window.history.replaceState({ dockinFromToday: !!(window.history.state as { dockinFromToday?: boolean } | null)?.dockinFromToday }, "", "/circle");
   }, [wantsMap]);
 
@@ -607,17 +609,6 @@ function Circle() {
       )}
 
       {campus && !searching && <MapCard me={me} onOpen={() => setMapOpen(true)} />}
-      {campus && !searching && (
-        <PeopleActions
-          onAdd={() => setSheet("add")}
-          onGroup={() => {
-            setProblem(null);
-            setNewGroupOpen(true);
-          }}
-          onQr={() => setSheet("me")}
-          onAll={() => setFriendsOpen(true)}
-        />
-      )}
       {!searching && !campus && (
         <>
           {/* The circle: a soft paper card with who is in it. */}
@@ -678,7 +669,7 @@ function Circle() {
         </>
       )}
 
-      {!searching && (
+      {!searching && !campus && (
         <button
           onClick={() => setCompareOpen(true)}
           className="compare-tile anim-pop mx-4 mt-3 block w-[calc(100%-2rem)] overflow-hidden rounded-3xl p-4 text-left active:scale-[0.99]"
@@ -807,10 +798,24 @@ function Circle() {
           me={me}
           onOpen={openChat}
           onAdd={() => setSheet("me")}
+          onNew={() => setComposing(true)}
         />
       )}
 
-      {tab === "chats" && (
+      {campus && !searching && tab === "chats" && (
+        <PeopleActions
+          friends={accepted}
+          onCompare={() => setCompareOpen(true)}
+          onAdd={() => setSheet("add")}
+          onGroup={() => {
+            setProblem(null);
+            setNewGroupOpen(true);
+          }}
+          onQr={() => setSheet("me")}
+          onAll={() => setFriendsOpen(true)}
+        />
+      )}
+      {tab === "chats" && !campus && (
         <button
           onClick={() => setComposing(true)}
           aria-label="New chat"
@@ -1458,6 +1463,7 @@ function ChatList({
   me,
   onOpen,
   onAdd,
+  onNew,
 }: {
   loading: boolean;
   find: string;
@@ -1468,6 +1474,7 @@ function ChatList({
   me: string | null;
   onOpen: (t: ThreadId) => void;
   onAdd: () => void;
+  onNew: () => void;
 }) {
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [pinOpen, setPinOpen] = useState(true);
@@ -1475,6 +1482,7 @@ function ChatList({
   const [confirmDel, setConfirmDel] = useState(false);
   const press = useRef<{ timer: number; fired: boolean; x: number; y: number } | null>(null);
   const toast = useToast();
+  const campus = useCampus();
   if (!me) return null;
   if (loading)
     return (
@@ -1523,15 +1531,16 @@ function ChatList({
           unread: t.unread,
           pinned: t.pinned,
           muted: t.muted,
+          last: empty ? null : t.last,
         };
       })
       .filter((r): r is NonNullable<typeof r> => !!r),
     ...groups
       .filter((g) => !seen.has(groupThread(g.id)))
-      .map((g) => ({ thread: groupThread(g.id), name: g.name, avatar: (g.photo ?? undefined) as string | undefined, emoji: g.emoji ?? "👥", preview: "Start the group chat", when: "", unread: 0, pinned: false, muted: false })),
+      .map((g) => ({ thread: groupThread(g.id), name: g.name, avatar: (g.photo ?? undefined) as string | undefined, emoji: g.emoji ?? "👥", preview: "Start the group chat", when: "", unread: 0, pinned: false, muted: false, last: null })),
     ...friends
       .filter((f) => !seen.has(directThread(me, f.id)))
-      .map((f) => ({ thread: directThread(me, f.id), name: f.name, avatar: f.avatar, emoji: null, preview: sayHi(), when: "", unread: 0, pinned: false, muted: false })),
+      .map((f) => ({ thread: directThread(me, f.id), name: f.name, avatar: f.avatar, emoji: null, preview: sayHi(), when: "", unread: 0, pinned: false, muted: false, last: null })),
   ];
 
   if (rows.length === 0)
@@ -1602,6 +1611,12 @@ function ChatList({
     toast.show(said);
   }
 
+  /** A row, as the campus list wants it. */
+  const talk = (r: (typeof rows)[number]): ChatRowData => ({
+    ...r,
+    friend: r.thread.startsWith("g:") ? null : otherIn(r.thread, me),
+    by: !r.last ? null : r.last.author === me ? "You" : r.emoji !== null ? (people.get(r.last.author)?.name?.split(" ")[0] ?? "Someone") : null,
+  });
   const row = (r: (typeof rows)[number], i: number) => (
     <li key={r.thread} className="anim-pop px-4" style={{ "--d": `${Math.min(i, 8) * 40}ms` } as React.CSSProperties}>
           <button
@@ -1661,7 +1676,7 @@ function ChatList({
   );
 
   return (
-    <div className="pb-24">
+    <div className={campus ? "" : "pb-24"}>
       {selecting && (
         <div className="fixed inset-x-0 top-0 z-50 flex items-center gap-1 border-b border-card-edge bg-bg px-2 pt-[calc(var(--sat)+12px)] pb-3 shadow-[0_8px_20px_-14px_rgb(var(--shadow-ink)/0.6)] [animation:fade-in_150ms_ease-out]">
           <button onClick={done} aria-label="Cancel selection" className="grid size-11 place-items-center rounded-full active:bg-surface-2">
@@ -1722,6 +1737,33 @@ function ChatList({
           </Button>
         </div>
       </Sheet>
+      {campus ? (
+        <>
+          <div className="mt-4 flex items-center gap-2 px-5">
+            <h2 className="flex-1 text-[21px] font-bold tracking-[-0.025em]">Chats</h2>
+            {(unreadTotal > 0 || onlyUnread) && (
+              <button type="button" aria-pressed={onlyUnread} onClick={() => setOnlyUnread((v) => !v)} className={cx("h-9 rounded-full px-3.5 text-[14px] font-bold", onlyUnread ? "bg-ink text-on-ink" : "bg-accent-soft text-accent")}>
+                {unreadTotal} unread
+              </button>
+            )}
+            <button type="button" onClick={onNew} aria-label="New chat" className="grid size-10 place-items-center rounded-full bg-surface-2 active:scale-95">
+              <PenSquare size={19} />
+            </button>
+          </div>
+          <ul className="mt-1.5">
+            {[...pinned, ...rest]
+              .map(talk)
+              .filter((r) => r.last || q)
+              .map((r) => (
+                <CampusChatRow key={r.thread} r={r} me={me} picked={picked.has(r.thread)} press={{ onClick: () => tap(r.thread), onPointerDown: (e) => pressStart(r.thread, e), onPointerMove: pressMove, onPointerUp: pressEnd, onPointerCancel: pressEnd }} />
+              ))}
+            {q && shown.length === 0 && <li className="px-5 py-8 text-center text-[15px] text-muted">Nobody by that name.</li>}
+            {!q && !shown.some((r) => r.last) && <li className="px-5 pt-1 text-[15px] text-muted">{onlyUnread ? "You have read everything." : "Your conversations will be here."}</li>}
+          </ul>
+          {!q && !onlyUnread && <SayHi rows={rest.map(talk).filter((r) => !r.last)} onOpen={onOpen} />}
+        </>
+      ) : (
+      <>
       {pinned.length > 0 && (
         <section className="mx-4 mt-3 overflow-hidden rounded-2xl border border-card-edge bg-card/80">
           <button onClick={() => setPinOpen((v) => !v)} className="flex w-full items-center gap-2 px-4 py-2.5 text-left">
@@ -1749,6 +1791,8 @@ function ChatList({
         {rest.map(row)}
         {shown.length === 0 && <li className="px-4 py-8 text-center text-[13.5px] text-muted">Nothing matches.</li>}
       </ul>
+      </>
+      )}
     </div>
   );
 }
