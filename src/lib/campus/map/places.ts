@@ -86,7 +86,6 @@ export const PLACES: Place[] = [
   p("ql", "Q and L Blocks", "site", [290, 226], 21, 2, [[275, 186, 331, 208], [275, 208, 303, 286]], { closed: SITE }),
   p("works", "Construction Site", "site", [604, 78], 16, 2, [[470, 20, 742, 146]], { closed: SITE }),
   p("hangar", "German Hangar", "spot", [190, 299], 13, 2, [[137, 279, 242, 318]], { also: "events tent" }),
-  p("avenue", "The Avenue", "spot", [227, 162], 6, 2, [[60, 154, 400, 170]], { also: "road trees" }),
   p("zero", "Zero Point", "spot", [421, 162], 9, 1, [[404, 145, 438, 179]], { also: "circle centre" }),
   p("lawn", "Hostel Lawn", "spot", [516, 350], 5, 2, [[485, 320, 534, 356], [499, 356, 534, 394]], { also: "grass sit" }),
   p("wellness", "Wellness Center", "service", [429, 203], 6, 2, [[424, 192, 436, 214]], { also: "doctor medical nurse" }),
