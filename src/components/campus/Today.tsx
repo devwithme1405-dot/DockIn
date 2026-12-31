@@ -199,7 +199,7 @@ export function CampusToday({
   }
 
   return (
-    <div>
+    <div className="cd-page cd-today">
       <SceneBar path="/" title="Today" right={buttons} sky={t} after={200} />
       <header ref={sky} className="cp-scene cp-hero" style={skyVars(t)}>
         <CampusView t={t} />
@@ -232,6 +232,7 @@ export function CampusToday({
       </header>
 
       <div className="cp-sheet space-y-7 pb-4">
+        <div className="cd-notes space-y-7 empty:hidden">
         <AnnouncementBar className="mx-5" />
         <OfflineCard />
         {!camu && native && (
@@ -252,11 +253,12 @@ export function CampusToday({
         )}
 
         <OutpassEntry liveOnly />
+        </div>
 
         <Shortcuts tasks={tasks} today={today} passReady={!!svg} onPass={() => (svg ? setPass(true) : showMessPass())} />
 
         {(list.length > 0 || camu || hasSlots || off) && (
-          <section aria-label="Today's classes">
+          <section aria-label="Today's classes" className="cd-panel">
             <H2
               right={
                 <Link href="/timetable" className="shrink-0 py-1 text-[14.5px] font-semibold text-muted">
@@ -307,7 +309,7 @@ export function CampusToday({
         )}
         {manual}
 
-        <section aria-label="To-dos">
+        <section aria-label="To-dos" className="cd-panel">
           <H2
             right={
               <Link href="/tasks" className="shrink-0 py-1 text-[14.5px] font-semibold text-muted">
@@ -362,8 +364,9 @@ export function CampusToday({
           </form>
         </section>
 
+        <div className="cd-side space-y-7">
         <section aria-label="Attendance" className="px-5">
-          <Link href="/attendance" className="block rounded-3xl bg-card px-5 py-4">
+          <Link href="/attendance" className="cd-white block rounded-3xl bg-card px-5 py-4">
             <span className="flex items-center gap-4">
               <span className="min-w-0 flex-1">
                 <span className="block text-[16px] font-bold">Attendance{sem ? `, ${sem.name}` : ""}</span>
@@ -379,6 +382,7 @@ export function CampusToday({
         </section>
         <WebNotify />
         {camu && <CamuStatus camu={camu} />}
+        </div>
       </div>
       <PassSheet open={pass} onClose={() => setPass(false)} svg={svg} name={profile.name} />
     </div>

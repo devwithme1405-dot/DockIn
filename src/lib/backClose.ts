@@ -99,6 +99,25 @@ export function pushPastLayer(state: Record<string, unknown>, url: string) {
 }
 
 /**
+ * On a laptop the menu stays beside an open chat, an info page or the map, so
+ * another page can be asked for from inside them. They are closed and their
+ * history entries stepped back over first: the new page then takes the place of
+ * the page underneath, and Back and "home" find what they expect.
+ */
+export function leaveLayers(then: () => void, steps = 0) {
+  while (layers.length) {
+    const l = layers.pop()!;
+    l.popped = true;
+    l.close();
+  }
+  const s = window.history.state as (Marked & { dockinChat?: boolean }) | null;
+  if (steps > 5 || !(s?.dockinSheet || s?.dockinChat)) return then();
+  if (listening) selfBack = true;
+  window.addEventListener("popstate", () => window.setTimeout(() => leaveLayers(then, steps + 1)), { once: true });
+  window.history.back();
+}
+
+/**
  * Android's Back button, answered by the page itself (MainActivity asks this
  * first).
  *

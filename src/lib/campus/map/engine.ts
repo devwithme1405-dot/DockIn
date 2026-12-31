@@ -26,6 +26,14 @@ export interface View {
   pitch: number;
 }
 
+/** Whoever shows the way on a tour, in metres and facing (c, s). Drawn bigger than life. */
+export interface Guide {
+  x: number;
+  z: number;
+  c: number;
+  s: number;
+}
+
 export interface MapOptions {
   /** Called after each drawn frame, to move labels and pins. */
   onFrame?: (m: CampusMap) => void;
@@ -88,6 +96,7 @@ export class CampusMap {
   height = 1;
   /** False when the phone cannot draw it. */
   ok = true;
+  private guide: Guide | null = null;
 
   private gl!: WebGL2RenderingContext;
   private prog!: WebGLProgram;
@@ -353,6 +362,13 @@ export class CampusMap {
       gl.uniform1f(this.u.grow, m.r.kind === "walk" ? 1.9 : 1.35);
       put(m.r.kind, 0, 2);
     }
+    if (this.guide) {
+      const g = this.guide;
+      gl.uniform4f(this.u.move, g.x, g.z, g.s, g.c);
+      gl.uniform3f(this.u.paint, 1, 0.48, 0.2);
+      gl.uniform1f(this.u.grow, clamp(this.view.dist / 62, 2.2, 5));
+      put("walk", 0, 2);
+    }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -441,6 +457,20 @@ export class CampusMap {
     this.goal = { x: mx(x), z: mz(y), dist: clamp(dist ?? v.dist, MIN, MAX), yaw: yaw === undefined ? v.yaw : turn(v.yaw, yaw), pitch: pitch ?? v.pitch };
     this.wake();
   }
+  /** Puts the guide of a tour somewhere, or takes them away. */
+  setGuide(g: Guide | null) {
+    this.guide = g;
+    this.wake();
+  }
+  get guideFaces(): number {
+    return this.guide ? Math.atan2(this.guide.s, this.guide.c) : 0;
+  }
+  /** Stay with something that moves: metres, called every frame. */
+  follow(x: number, z: number, dist: number, yaw: number, pitch: number) {
+    this.glide = { x: 0, z: 0 };
+    this.goal = { x, z, dist, yaw: turn(this.view.yaw, yaw), pitch };
+    this.wake();
+  }
   set(v: Partial<View>) {
     this.goal = null;
     Object.assign(this.view, v);
@@ -448,9 +478,9 @@ export class CampusMap {
     this.wake();
   }
   /** Come down to the campus as it is first shown. */
-  arrive() {
+  arrive(covered = 0) {
     this.since = performance.now();
-    this.home();
+    this.home(covered);
   }
   /** Look the way the whole campus fits this screen. */
   home(right = 0) {
@@ -472,6 +502,12 @@ export class CampusMap {
     }
     v.dist = d;
     this.goal = v;
+    this.wake();
+  }
+  /** Lean down for a view with height in it, turning a little on the way; and straight up again. */
+  lean(on: boolean) {
+    const v = this.goal ?? { ...this.view };
+    this.goal = on ? { ...v, dist: Math.min(v.dist, 560), pitch: rad(29), yaw: v.yaw + rad(32) } : { ...v, pitch: rad(64), yaw: v.yaw - rad(32) };
     this.wake();
   }
   spin(d: number) {

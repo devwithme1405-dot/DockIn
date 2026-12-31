@@ -119,7 +119,7 @@ export function CampusIntro({ onDone }: { onDone: () => void }) {
   const go = (n: number) => (n >= slides.length ? onDone() : setI(Math.max(0, n)));
   return (
     <div
-      className="cp-font fixed inset-0 z-50 flex touch-pan-y flex-col overflow-hidden bg-bg text-text"
+      className="cd-intro cp-font fixed inset-0 z-50 flex touch-pan-y flex-col overflow-hidden bg-bg text-text"
       role="region"
       aria-label="Welcome to DockIn"
       onPointerDown={(e) => (from.current = { x: e.clientX, y: e.clientY })}
@@ -143,7 +143,7 @@ export function CampusIntro({ onDone }: { onDone: () => void }) {
                   <CampusView t={t} />
                   <p className="relative z-[2] px-6 pt-[calc(var(--sat)+1.4rem)] text-[21px] font-bold">DockIn</p>
                 </div>
-                <div className="cp-sheet relative z-[2] px-6 pt-6">
+                <div className="cd-introsay cp-sheet relative z-[2] px-6 pt-6">
                   <h1 className="text-[32px] leading-[1.04] font-bold tracking-[-0.04em]">{s.title}</h1>
                   <p className="mt-2 text-[16px] text-muted">{s.line}</p>
                   <ul className="mt-4 grid grid-cols-3 gap-2">
@@ -161,7 +161,7 @@ export function CampusIntro({ onDone }: { onDone: () => void }) {
                 <div className="relative grid min-h-0 flex-1 place-items-center overflow-hidden pt-[var(--sat)]" style={{ background: s.tint }}>
                   {s.stage}
                 </div>
-                <div className="px-6 pt-6">
+                <div className="cd-introsay px-6 pt-6">
                   <h1 className="text-[32px] leading-[1.04] font-bold tracking-[-0.04em]">{s.title}</h1>
                   <p className="mt-2.5 text-[16.5px] leading-snug text-muted">{s.line}</p>
                   <ul className="mt-4 flex min-h-[88px] flex-wrap content-start gap-2">
@@ -177,12 +177,12 @@ export function CampusIntro({ onDone }: { onDone: () => void }) {
           </section>
         ))}
         {i < slides.length - 1 && (
-          <button type="button" onClick={onDone} className="absolute top-[calc(var(--sat)+0.9rem)] right-5 z-[3] h-11 rounded-full bg-white px-5 text-[15px] font-bold text-[#15171c]">
+          <button type="button" onClick={onDone} className="absolute top-[calc(var(--sat)+0.9rem)] right-5 z-[3] h-11 rounded-full bg-white px-5 lg:bg-card lg:text-text text-[15px] font-bold text-[#15171c]">
             Skip
           </button>
         )}
       </div>
-      <div className="mx-auto w-full max-w-md px-6 pt-4 pb-[max(1.25rem,calc(var(--sab)+0.75rem))]">
+      <div className="cd-introkeys mx-auto w-full max-w-md px-6 pt-4 pb-[max(1.25rem,calc(var(--sab)+0.75rem))]">
         <div className="mb-3.5 flex justify-center gap-2" aria-label={`${i + 1} of ${slides.length}`}>
           {slides.map((s, n) => (
             <span key={s.title} className={cx("h-2 rounded-full transition-[width]", n === i ? "w-7 bg-text" : "w-2 bg-card-edge")} />

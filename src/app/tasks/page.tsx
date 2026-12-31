@@ -184,7 +184,7 @@ export default function TasksPage() {
 
       <QuickAdd preview={preview} quick={quick} setQuick={setQuick} subjectById={subjectById} submitQuick={submitQuick} />
 
-      <div className="mt-4 grid grid-cols-3 gap-2.5 px-5" role="tablist">
+      <div className="cd-tabs mt-4 grid grid-cols-3 gap-2.5 px-5" role="tablist">
         {([
           ["todo", "To do", stats.pending + sharedOpen.length],
           ["exams", "Exams", exams.length],
@@ -206,7 +206,7 @@ export default function TasksPage() {
       </div>
 
       {/* Room under the last task so the + button never sits on top of it. */}
-      <div ref={listBox} className="mt-4 pb-28">
+      <div ref={listBox} className="cd-list mt-4 pb-28">
         {tab === "todo" && lmsPending.length > 0 && (
           <section className="mb-5 px-5">
             <h2 className="mb-1.5 flex items-center gap-2 text-[13px] font-semibold text-accent">
@@ -290,7 +290,7 @@ export default function TasksPage() {
   return (
     <>
     {campus ? (
-      <div>
+      <div className="cd-page cd-tasks">
         <DeskHead
           pending={stats.pending}
           overdue={stats.overdue}
@@ -320,7 +320,7 @@ export default function TasksPage() {
       <button
         onClick={() => setAdding(true)}
         aria-label="Add task"
-        className="btn-leather no-rise fixed! right-[max(1.25rem,calc((100vw-28rem)/2+1.25rem))] bottom-[calc(6.5rem+var(--sab))] z-30 grid size-14 place-items-center rounded-2xl"
+        className="cd-fab btn-leather no-rise fixed! right-[max(1.25rem,calc((100vw-28rem)/2+1.25rem))] bottom-[calc(6.5rem+var(--sab))] z-30 grid size-14 place-items-center rounded-2xl"
       >
         <Plus size={26} />
       </button>

@@ -73,6 +73,12 @@ const problems = [];
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const page = await ctx.newPage();
+// The one-time cards were met long ago: they lie over the page and stop every tap.
+await page.addInitScript(() => {
+  try {
+    for (const seen of ["dockin-whatsnew-outpass-1", "dockin-approver-tour"]) localStorage.setItem(seen, "1");
+  } catch {}
+});
 page.on("pageerror", (e) => problems.push(`uncaught: ${e.message}`));
 page.on("console", (m) => {
   if (m.type() === "error" && !/Failed to load resource|net::|supabase/i.test(m.text())) {

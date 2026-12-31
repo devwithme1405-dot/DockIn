@@ -13,6 +13,7 @@
 
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { everydayLook } from "./everyday.mjs";
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
 const SHOTS = "/tmp/dockin-shots";
@@ -204,6 +205,7 @@ const ctx = await browser.newContext({
 });
 const page = await ctx.newPage();
 // The one-time cards were met long ago: they lie over the page and stop every tap.
+await page.addInitScript(everydayLook);
 await page.addInitScript(() => {
   try {
     for (const seen of ["dockin-setup-v1", "dockin-whatsnew-outpass-1", "dockin-approver-tour"]) localStorage.setItem(seen, "1");

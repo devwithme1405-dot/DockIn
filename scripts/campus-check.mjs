@@ -1,5 +1,5 @@
 /**
- * The campus look (iPhones and the preview build), page by page on a pretend phone with a
+ * The campus look (the website and the preview build), page by page on a pretend phone with a
  * full semester behind it: nothing from the everyday app is missing, no page
  * scrolls sideways, and the everyday look is untouched when it is off.
  *
@@ -12,13 +12,23 @@ import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
 const SHOTS = process.env.SHOTS ?? "/tmp/dockin-campus";
-const WIDTHS = (process.env.WIDTH ?? "390").split(",").map(Number);
 const THEMES = (process.env.THEME ?? "light").split(",");
 const ONLY = process.env.ONLY?.split(",");
 const EXE = process.env.CHROME;
-/** As an iPhone: its own name, touch, no app around the page, and MyCamu through DockIn's server. */
-const IPHONE = !!process.env.IPHONE;
-const PHONE = IPHONE ? { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1", isMobile: true, hasTouch: true, serviceWorkers: "block" } : {};
+/** The website instead of the app: WEB=iphone (or IPHONE=1), WEB=android, WEB=desktop. */
+const WEB = process.env.WEB ?? (process.env.IPHONE ? "iphone" : "");
+const IPHONE = !!WEB;
+const DESKTOP = WEB === "desktop";
+/** What the pages are changed with: the bar at the bottom of a phone, the menu on a laptop. */
+const ONE = DESKTOP ? 1366 : 390;
+const BAR = DESKTOP ? ".cd-rail" : ".cp-dock";
+const WIDTHS = (process.env.WIDTH ?? (DESKTOP ? "1366" : "390")).split(",").map(Number);
+const AGENT = {
+  iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+  android: "Mozilla/5.0 (Linux; Android 15; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36",
+  desktop: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+}[WEB];
+const PHONE = WEB ? { userAgent: AGENT, isMobile: WEB !== "desktop", hasTouch: WEB !== "desktop", serviceWorkers: "block" } : {};
 mkdirSync(SHOTS, { recursive: true });
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -147,7 +157,7 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
   const sc = SCENES[scene];
   const today = sc.at.slice(0, 10);
   const hm = sc.at.slice(11, 16);
-  const ctx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: Number(process.env.DPR ?? 1), colorScheme: theme, ...PHONE });
+  const ctx = await browser.newContext({ viewport: { width, height: DESKTOP ? Math.round(width * 0.56) : 844 }, deviceScaleFactor: Number(process.env.DPR ?? 1), colorScheme: theme, ...PHONE });
   const page = await ctx.newPage();
   await page.clock.setFixedTime(new Date(sc.at));
   const now = new Date(sc.at).getTime();
@@ -415,6 +425,8 @@ const wide = (page) =>
 /** Scenes and full screens must reach both edges: a phone wider than the old 28rem column showed a strip either side. */
 const gaps = (page) =>
   page.evaluate(() => {
+    // On a laptop the scenes are cards and the sheets are dialogs in the middle.
+    if (document.querySelector(".cd-rail")) return "";
     for (const e of document.querySelectorAll(".cp-scene, [role=dialog].ask-screen, .anim-sheet")) {
       if (!e.offsetParent && getComputedStyle(e).position !== "fixed") continue;
       const r = e.getBoundingClientRect();
@@ -455,7 +467,10 @@ for (const theme of THEMES)
         if (d.ui !== "campus") throw new Error("the summary does not say campus");
         if (SCENES[scene].until && !(d.att.pct === 0 && d.att.sem === "Sem 4")) throw new Error(`attendance widget is not at zero: ${d.att.sem} ${d.att.pct}`);
       }, page);
-      if (process.env.FLOWS !== "0" && !SCENES[scene].bare) {
+      if (DESKTOP && !SCENES[scene].bare) {
+        await desktop(page, tag, width, snapped);
+        await snapFlow(page, tag, snapped);
+      } else if (process.env.FLOWS !== "0" && !SCENES[scene].bare) {
         await flows(page, tag, scene);
         await campusMap(page, tag, places);
         await liveMap(page, tag, places);
@@ -549,7 +564,7 @@ async function snapFlow(page, tag, snapped) {
     await shot("chat");
     await vis("button", "Back").click();
     await page.waitForTimeout(400);
-    await page.locator(".cp-dock").getByText("Today", { exact: true }).click();
+    await page.locator(`${BAR} a[href="/"]`).click();
     await vis("button", /Take a snap/).click();
     const c = page.getByRole("dialog", { name: "Snap camera" });
     await page.waitForFunction(() => document.querySelector(".sp-lens-on")?.disabled === false);
@@ -572,16 +587,17 @@ async function snapFlow(page, tag, snapped) {
     // Dragged by a finger, it goes where the finger goes.
     const word = c.locator(".sp-item", { hasText: "Library" });
     const was = await word.boundingBox();
-    await page.mouse.move(was.x + was.width / 2, was.y + 14);
+    await page.mouse.move(was.x + 24, was.y + 14);
     await page.mouse.down();
-    await page.mouse.move(was.x + was.width / 2, was.y + 14 + 120, { steps: 5 });
+    await page.mouse.move(was.x + 24, was.y + 14 + 120, { steps: 5 });
     await page.mouse.up();
     const now = await word.boundingBox();
     if (Math.abs(now.y - was.y - 120) > 14) throw new Error(`moved ${now.y - was.y}, not 120`);
     await c.getByRole("button", { name: "Draw" }).click();
-    await page.mouse.move(80, 200);
+    const pane = await c.boundingBox();
+    await page.mouse.move(pane.x + 80, 200);
     await page.mouse.down();
-    await page.mouse.move(280, 260, { steps: 8 });
+    await page.mouse.move(pane.x + 280, 260, { steps: 8 });
     await page.mouse.up();
     await c.getByRole("button", { name: "Done" }).click();
     await page.waitForTimeout(300);
@@ -640,6 +656,177 @@ async function liveMap(page, tag, places) {
     if (places.at(-1)[0] !== "DELETE") throw new Error("hiding did not delete the row");
     await page.goBack();
     await map.waitFor({ state: "detached" });
+  }, page);
+}
+
+/** The walk round the campus: every stop is reached, it can be held and left, and nothing is shared by taking it. */
+async function tour(page, tag, map) {
+  await step(`${tag} map: the tour walks to every stop and ends where it says`, async () => {
+    await map.getByRole("button", { name: "Take a tour" }).click();
+    const box = page.locator(".cm-tour");
+    const there = () => page.waitForFunction(() => !document.querySelector(".cm-walking"), null, { timeout: 60000 });
+    for (const t of ["Welcome to campus", "N Block", "Paid Mess and LRC", "P Block", "A and B Blocks", "Zero Point", "Melting Pot", "The hostels", "Mess", "Football Ground", "Sports side", "H Block", "That's the campus"]) {
+      if (t !== "Welcome to campus") await box.getByRole("button", { name: "Next" }).click();
+      await box.getByRole("heading", { name: t, exact: true }).waitFor();
+      if (t !== "P Block") continue;
+      await there();
+      await box.getByRole("button", { name: "Pause" }).click();
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: `${SHOTS}/${tag}-tour.png` });
+    }
+    await there();
+    await box.getByRole("button", { name: "Look around" }).click();
+    await box.waitFor({ state: "detached" });
+    // Back leaves the tour, not the map.
+    await map.getByRole("button", { name: "Take a tour" }).click();
+    await box.waitFor();
+    await page.goBack();
+    await box.waitFor({ state: "detached" });
+    await map.waitFor();
+    await page.waitForTimeout(800);
+  }, page);
+}
+
+/** On a laptop: the menu, the search, the week, the chat beside the list, dialogs, the map and the laptop's camera. */
+async function desktop(page, tag, width, snapped) {
+  const vis = (role, name, exact = false) => page.getByRole(role, { name, exact }).filter({ visible: true }).first();
+  const shot = (n) => page.screenshot({ path: `${SHOTS}/${tag}-${n}.png` });
+  const rail = page.locator(".cd-rail");
+  const at = (path) => page.waitForFunction((p) => location.pathname === p, path, { timeout: 5000 });
+  await step(`${tag}: the menu opens every page, folds, and stays as it was left`, async () => {
+    if (await page.locator(".cp-dock").filter({ visible: true }).count()) throw new Error("the phone's bar is there too");
+    for (const [n, p] of [["Classes", "/timetable"], ["Attendance", "/attendance"], ["Friends", "/circle"], ["Tasks", "/tasks"], ["Mess", "/cafeteria"], ["Outpass", "/outpass"], ["Profile and settings", "/settings"], ["Today", "/"]]) {
+      await rail.getByRole("link", { name: n }).click();
+      await at(p);
+      await page.waitForFunction((t) => document.querySelector(".cd-rail [aria-current=page]")?.getAttribute("aria-label").startsWith(t), n, { timeout: 3000 });
+    }
+    const slim = () => page.evaluate(() => document.documentElement.dataset.rail);
+    const was = await slim();
+    if (was !== (width < 1240 ? "slim" : "full")) throw new Error(`starts ${was}`);
+    await rail.getByRole("button", { name: /the menu$/ }).click();
+    const now = await slim();
+    if (now === was) throw new Error("does not fold");
+    await go(page, "/tasks");
+    if ((await slim()) !== now) throw new Error("forgot how it was left");
+    await shot("folded");
+    await rail.getByRole("button", { name: /the menu$/ }).click();
+  }, page);
+  await step(`${tag}: search opens a chat, a page and a place`, async () => {
+    await go(page, "/");
+    const find = page.locator(".cd-find input");
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("ananya");
+    await page.locator(".cd-hits").getByText("Ananya Gupta").waitFor();
+    await page.keyboard.press("Enter");
+    await page.locator(".chat-root").waitFor();
+    const [list, chat] = await Promise.all([page.locator(".cd-friends").boundingBox(), page.locator(".chat-root").boundingBox()]);
+    if (chat.x < list.x + list.width - 4) throw new Error("the chat covers the list");
+    await page.getByLabel("Message", { exact: true }).fill("Library chale?");
+    await page.keyboard.press("Enter");
+    await page.locator(".chat-root").getByText("Library chale?").waitFor();
+    await shot("chat");
+    await find.fill("attend");
+    await page.keyboard.press("Enter");
+    await at("/attendance");
+    await page.waitForTimeout(600);
+    if (await page.locator(".chat-root").filter({ visible: true }).count()) throw new Error("the chat stayed over the next page");
+    await rail.getByRole("link", { name: "Friends" }).click();
+    await page.waitForTimeout(600);
+    await shot("friends-again");
+  }, page);
+  await step(`${tag}: any page from inside a chat, an info page or Compare, and home again`, async () => {
+    const to = async (n, p) => {
+      await rail.getByRole("link", { name: n }).click();
+      await at(p);
+      await page.waitForTimeout(450);
+    };
+    const left = async () => page.locator(".chat-root, [aria-label=Compare], [aria-label$=' info'].paper-page").filter({ visible: true }).count();
+    await to("Today", "/");
+    await to("Friends", "/circle");
+    // One chat after another, then out: the list, not the chat before.
+    await page.locator(".cp-chat").filter({ hasText: "Ananya Gupta", visible: true }).first().getByRole("button").first().click();
+    await page.locator(".chat-root").getByText("Ananya Gupta").first().waitFor();
+    await page.locator(".cp-chat").filter({ hasText: "Dev Malhotra", visible: true }).first().getByRole("button").first().click();
+    await page.locator(".chat-root").getByText("Dev Malhotra").first().waitFor();
+    await page.locator(".chat-root").getByRole("button", { name: "Back" }).click();
+    await page.waitForTimeout(600);
+    if (await left()) throw new Error("the chat before came back");
+    await page.locator(".cp-chat").filter({ hasText: "Dev Malhotra", visible: true }).first().getByRole("button").first().click();
+    await page.getByRole("button", { name: "Dev Malhotra info" }).click();
+    await page.getByRole("dialog", { name: "Dev Malhotra info" }).waitFor();
+    await to("Today", "/");
+    await to("Friends", "/circle");
+    if (await left()) throw new Error("the chat was still open");
+    await vis("button", /Compare with friends/).click();
+    await page.getByRole("dialog", { name: "Compare" }).waitFor();
+    await to("Classes", "/timetable");
+    await to("Today", "/");
+    await to("Friends", "/circle");
+    if (await left()) throw new Error("Compare was still open");
+    await page.goBack();
+    await at("/");
+  }, page);
+  await step(`${tag}: the week, a day of it, and the calendar`, async () => {
+    await go(page, "/timetable");
+    if (!(await page.locator(".cd-class, .cd-dayoff").count())) throw new Error("no classes in the week");
+    await page.getByRole("button", { name: "Next week" }).filter({ visible: true }).click();
+    await page.getByRole("button", { name: "Today", exact: true }).filter({ visible: true }).click();
+    await vis("tab", /Calendar/).click();
+    await page.waitForTimeout(400);
+    await shot("calendar");
+  }, page);
+  await step(`${tag}: sheets are dialogs in the middle, and Escape closes them`, async () => {
+    await go(page, "/tasks");
+    await vis("button", "Add task").click();
+    await page.waitForTimeout(400);
+    const b = await page.locator(".anim-sheet").filter({ visible: true }).first().boundingBox();
+    const left = b.x;
+    const right = width - b.x - b.width;
+    if (Math.abs(left - right) > 40 || b.y < 8) throw new Error(`dialog at ${JSON.stringify(b)}`);
+    await shot("newtask");
+    await page.keyboard.press("Escape");
+    await page.locator(".anim-sheet").filter({ visible: true }).waitFor({ state: "detached", timeout: 4000 });
+  }, page);
+  await step(`${tag}: the map beside the menu: 3D, tour, zoom, and on to another page`, async () => {
+    // Clicks by script, and a picture only if there is time for one: this machine draws the map without a graphics card.
+    const pic = (n) => shot(n).catch(() => {});
+    const hit = (name) => page.evaluate((n) => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && (b.getAttribute("aria-label") || b.textContent).trim().startsWith(n)).click(), name);
+    await go(page, "/circle");
+    await hit("Campus map");
+    await page.locator(".cm-open").waitFor({ state: "detached", timeout: 60000 });
+    await page.waitForTimeout(1500);
+    const [map, menu] = await Promise.all([page.locator(".cm-root").boundingBox(), rail.boundingBox()]);
+    if (Math.abs(map.x - menu.width) > 1.5) throw new Error("the map covers the menu, or leaves a gap");
+    await pic("map");
+    await hit("3D view");
+    await page.waitForTimeout(2500);
+    await pic("map-3d");
+    await hit("Zoom in");
+    await hit("Look from above");
+    await hit("Take a tour");
+    await page.waitForFunction(() => document.querySelector(".cm-tour") && !document.querySelector(".cm-walking"), null, { timeout: 60000 });
+    await page.waitForTimeout(2500);
+    await pic("tour");
+    await page.keyboard.press("Escape");
+    await page.locator(".cm-tour").waitFor({ state: "detached" });
+    await page.evaluate(() => document.querySelector('.cd-rail a[href="/tasks"]').click());
+    await at("/tasks");
+    await page.locator(".cm-root").waitFor({ state: "detached" });
+  }, page);
+  await step(`${tag}: a snap with the laptop's camera, sent to a friend`, async () => {
+    await go(page, "/circle");
+    await page.waitForTimeout(400);
+    await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.getClientRects().length && b.textContent.trim() === "Snap" && !b.closest(".cd-rail")).click());
+    await page.locator(".sp-root").waitFor();
+    await page.getByRole("button", { name: "Take the photo" }).click({ timeout: 10000 });
+    await page.getByRole("button", { name: /Send to/ }).click();
+    await page.waitForTimeout(500);
+    await shot("snap-send");
+    await page.getByRole("checkbox", { name: /Ananya Gupta/ }).click();
+    await page.getByRole("button", { name: /^Send/ }).filter({ visible: true }).last().click();
+    await page.locator(".sp-root").waitFor({ state: "detached", timeout: 10000 });
+    for (let i = 0; i < 20 && !snapped.length; i++) await page.waitForTimeout(250);
+    if (!snapped.length) throw new Error("nothing was sent");
   }, page);
 }
 
@@ -713,6 +900,18 @@ async function campusMap(page, tag, places) {
     await page.waitForTimeout(900);
     if ((await mid()) === was) throw new Error("dragging did not move the map");
   }, page);
+  await step(`${tag} map: one button leans it over into 3D, and back`, async () => {
+    const lean = async () => page.evaluate(() => document.querySelector(".cm-face.live").style.transform);
+    const flat = await lean();
+    await map.getByRole("button", { name: "3D view" }).click();
+    await page.waitForTimeout(1800);
+    if ((await lean()) === flat) throw new Error("nothing moved");
+    await page.screenshot({ path: `${SHOTS}/${tag}-map-3d.png` });
+    await map.getByRole("button", { name: "Look from above" }).click();
+    await map.getByRole("button", { name: "3D view" }).waitFor();
+    await page.waitForTimeout(1200);
+  }, page);
+  await tour(page, tag, map);
   await step(`${tag} map: a place, who is there, and I'm here`, async () => {
     await map.getByLabel("Search the campus", { exact: true }).fill("mess");
     await map.locator(".cm-hits").getByRole("button", { name: "Mess", exact: true }).click();
@@ -1040,7 +1239,7 @@ for (const theme of THEMES)
         await fs("setup");
         await f.page.getByText(/Skip the rest for now|Start using DockIn/).click();
       }
-      await f.page.locator(".cp-dock").waitFor({ timeout: 8000 });
+      await f.page.locator(BAR).waitFor({ timeout: 8000 });
     }, f.page);
     await f.ctx.close();
   }
@@ -1049,7 +1248,7 @@ for (const theme of THEMES)
 if (!ONLY || ONLY.includes("first"))
   for (const [scene, channel] of [["first", "preview"], ["firstOld", "preview"], ["firstLive", "preview"], ["firstEve", "preview"], ["first", "stable"]]) {
     if (IPHONE && channel === "stable") continue;
-    const { ctx, page } = await open({ scene, width: 390, theme: "light", channel });
+    const { ctx, page } = await open({ scene, width: ONE, theme: "light", channel });
     const tag = `${scene}-${channel}`;
     const on = scene !== "firstEve";
     const vis = (role, name) => page.getByRole(role, { name }).filter({ visible: true }).first();
@@ -1096,7 +1295,7 @@ if (!ONLY || ONLY.includes("first"))
 // Off means off: the everyday Android app never gets it.
 if (!ONLY || ONLY.includes("gate")) {
   const look = (page) => page.evaluate(() => document.documentElement.dataset.ui ?? "");
-  const s = await open({ scene: "mid", width: 390, theme: "light", channel: "stable" });
+  const s = await open({ scene: "mid", width: ONE, theme: "light", channel: "stable" });
   if (!IPHONE) await step("everyday build keeps the everyday look", async () => {
     if ((await look(s.page)) || (await s.page.locator(".cp-dock").count())) throw new Error("campus is on");
     if (/"ui":/.test(await s.page.evaluate(() => window.__widgets ?? ""))) throw new Error("the widgets were told to change");
@@ -1111,7 +1310,7 @@ if (!ONLY || ONLY.includes("gate")) {
   }, s.page);
   await s.ctx.close();
   // Before the database part is in place: the map itself works and offers nothing that would fail.
-  const n = await open({ scene: "mid", width: 390, theme: "light", noMap: true, noSnaps: true });
+  const n = await open({ scene: "mid", width: ONE, theme: "light", noMap: true, noSnaps: true });
   await step("map without its database part", async () => {
     await go(n.page, "/circle?map=1");
     const map = n.page.getByRole("dialog", { name: "Campus map" });
@@ -1125,12 +1324,12 @@ if (!ONLY || ONLY.includes("gate")) {
     await n.page.goBack();
     await map.waitFor({ state: "detached" });
     await n.page.waitForTimeout(400);
-    await n.page.locator(".cp-dock").getByText("Today", { exact: true }).click();
+    await n.page.locator(`${BAR} a[href="/"]`).click();
     await n.page.waitForTimeout(500);
     if (await n.page.getByRole("button", { name: /snap/i }).filter({ visible: true }).count()) throw new Error("offers a snap");
   }, n.page);
   await n.ctx.close();
-  const p = await open({ scene: "mid", width: 390, theme: "light" });
+  const p = await open({ scene: "mid", width: ONE, theme: "light" });
   await step("preview build: always the new look, and no switch for it", async () => {
     if ((await look(p.page)) !== "campus") throw new Error("not on");
     await go(p.page, "/settings");

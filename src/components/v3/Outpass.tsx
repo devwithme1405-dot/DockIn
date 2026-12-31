@@ -117,7 +117,7 @@ function OutpassScreen({ start, page }: { start: Start; page?: boolean }) {
       );
     const active = camuList ? liveCamu(camuList.items, toDateStr()) : [];
     return (
-      <div>
+      <div className="cd-page cd-pass">
         <Sheet open={showApprover} onClose={() => setShowApprover(false)} title="Parents approval login">
           <div className="pb-2">
             <ConnectApprover onDone={() => setShowApprover(false)} />
@@ -144,7 +144,7 @@ function OutpassScreen({ start, page }: { start: Start; page?: boolean }) {
             ))}
           </section>
         )}
-        {body}
+        <div className="cd-body">{body}</div>
         <CamuPassSheet c={openLive} onClose={() => setOpenLive(null)} />
       </div>
     );

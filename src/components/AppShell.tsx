@@ -18,13 +18,17 @@ import { WidgetsSync } from "@/components/WidgetsSync";
 import { CampusLayer } from "@/components/campus/Layer";
 import { Mark } from "@/components/campus/Mark";
 import { WebCamu } from "@/components/camu/WebCamu";
+import { Sidebar } from "@/components/desktop/Sidebar";
+import { TopBar } from "@/components/desktop/TopBar";
 import { DesktopNav } from "@/components/shell/DesktopNav";
+import { useCampus } from "@/lib/campus/flag";
+import { useWide } from "@/lib/campus/wide";
 import { TabBar } from "@/components/shell/TabBar";
 import { cx, ToastProvider } from "@/components/ui";
 import { IdentityGate, NicknameAsk } from "@/components/v3/Identity";
 import { V3Host } from "@/components/v3/V3Host";
 import { signOutCloud, useAuth } from "@/lib/auth";
-import { installBackHandler } from "@/lib/backClose";
+import { installBackHandler, leaveLayers } from "@/lib/backClose";
 import { PullToRefresh } from "@/components/shell/PullToRefresh";
 import { startWebApp } from "@/lib/webApp";
 import { Logo } from "@/components/Logo";
@@ -56,6 +60,8 @@ const BARE = new Set(["/privacy", "/reset", "/admin"]);
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const campus = useCampus();
+  const wide = useWide();
   const bare = BARE.has(pathname);
   // undefined = still loading, null = no profile yet
   const profile = useLiveQuery(() => getProfile(), []);
@@ -297,7 +303,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (tabOf(url.pathname)) {
         e.preventDefault();
         e.stopPropagation();
-        goTab(url.pathname + url.search);
+        const go = () => goTab(url.pathname + url.search);
+        if (document.querySelector(".cd-rail")) leaveLayers(go);
+        else go();
         return;
       }
       if (navTimer.current) window.clearTimeout(navTimer.current);
@@ -408,7 +416,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* With no profile (just logged out, or a fresh install) the next screen is
           the welcome: paint its cream at once, never an empty dark page. */}
       <div className={cx(profile === null && pathname !== "/onboarding" ? "intro-paper" : "paper-page", "mx-auto min-h-dvh w-full max-w-md", !onboarding && "lg:flex lg:max-w-none")}>
-        {ready && !onboarding && <DesktopNav pathname={pathname} />}
+        {ready && !onboarding && (wide ? <><Sidebar pathname={pathname} /><TopBar pathname={pathname} /></> : !campus && <DesktopNav pathname={pathname} />)}
         <div className={cx("w-full min-w-0", !onboarding && "lg:flex-1")}>
         {ready && (
           <main

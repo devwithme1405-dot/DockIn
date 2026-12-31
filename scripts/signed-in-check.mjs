@@ -13,6 +13,7 @@
 
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { everydayLook } from "./everyday.mjs";
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
 const REF = (process.env.SUPABASE_REF ?? "qfwldkdwxkqjmscttlza").trim();
@@ -40,6 +41,7 @@ const problems = [];
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
 const page = await ctx.newPage();
+await page.addInitScript(everydayLook);
 
 page.on("pageerror", (e) => problems.push(`uncaught: ${e.message}`));
 page.on("console", (m) => {

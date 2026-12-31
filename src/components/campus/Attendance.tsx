@@ -190,7 +190,7 @@ export function CampusAttendance({
   const tone: AttendanceState = headline.pct === null ? "none" : old ? stateOf(old.present, old.total, target, 1, true) : stateOf(totals.present, totals.total, target, o.skips, over);
 
   return (
-    <div>
+    <div className="cd-page cd-attend">
       <SceneBar path="/attendance" title={<>Attendance {headline.pct !== null && <span className="text-muted">{pctText(headline.pct, target)}</span>}</>} />
       <Overall fromCamu={fromCamu} headline={headline} left={left} missing={missing} old={old} onTarget={onTarget} over={over} picked={picked} sem={sem} setPicked={setPicked} setTyping={setTyping} shownN={shownN} tabs={tabs} target={target} toast={toast} tone={tone} totals={totals} />
 

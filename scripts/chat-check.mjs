@@ -12,6 +12,7 @@
 
 import { chromium } from "playwright";
 import { mkdirSync, readFileSync } from "node:fs";
+import { everydayLook } from "./everyday.mjs";
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
 const REF = (process.env.SUPABASE_REF ?? "qfwldkdwxkqjmscttlza").trim();
@@ -212,6 +213,7 @@ await page.route(`https://${REF}.supabase.co/**`, async (route) => {
 });
 await page.route("**/api/push", (r) => r.fulfill({ status: 503, body: "{}" }));
 
+await page.addInitScript(everydayLook);
 await page.addInitScript(
   ([ref, value]) => {
     try {

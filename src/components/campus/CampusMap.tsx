@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, LocateFixed, Maximize, MessageCircle, Moon, Search, Sun, X } from "lucide-react";
+import { ArrowLeft, LocateFixed, Maximize, MessageCircle, Minus, Moon, Play, Plus, Search, Sun, X } from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Avatar, cx, useToast } from "@/components/ui";
 import { gradientOf, parseAvatar } from "@/lib/avatars";
@@ -10,6 +10,7 @@ import { toDateStr } from "@/lib/dates";
 import { classesFor } from "@/lib/freeNow";
 import { useFriendStats } from "@/lib/friendStats";
 import { isNativeApp } from "@/lib/native";
+import { isIOSWeb } from "@/lib/webApp";
 import { getProfile } from "@/lib/repo";
 import { skyAt } from "@/lib/campus/sky";
 import { CampusMap as Engine } from "@/lib/campus/map/engine";
@@ -18,7 +19,10 @@ import { hideMe, pullMap, putMe, useMap } from "@/lib/campus/map/people";
 import { CREDIT, NORTH, placeAt, placeById, PLACES, searchPlaces, type Kind, type Place } from "@/lib/campus/map/places";
 import { lasts, placeName, publicPlace, readFix, whereIs, type Spot } from "@/lib/campus/map/where";
 import type { Friend } from "@/lib/types";
-import { headArt, lookFrom } from "./art";
+import { takePlace } from "@/lib/campus/map/open";
+import { useWide } from "@/lib/campus/wide";
+import { headArt, lookFrom, personArt } from "./art";
+import { GUIDE, MapTour } from "./MapTour";
 import { useMinute } from "./Scene";
 
 const FILTERS: [Kind | null, string][] = [
@@ -98,6 +102,16 @@ export function CampusMap({ friends, me, shown, onDrawn, onClose, onChat }: {
   const [open, setOpen] = useState<Place | null>(null);
   const [only, setOnly] = useState<Kind | null>(null);
   const [q, setQ] = useState("");
+  const wide = useWide();
+  /** A laptop's sheet stands on the left: this much of the map is behind it. */
+  const coveredRef = useRef(0);
+  useEffect(() => {
+    coveredRef.current = wide ? 400 : 0;
+  }, [wide]);
+  /** Leaning down for the view with height in it. */
+  const [tall, setTall] = useState(false);
+  /** The engine and the ground it listens on, while the tour runs. */
+  const [tour, setTour] = useState<{ engine: Engine; world: HTMLElement } | null>(null);
   const [night, setNight] = useState(() => skyAt(new Date().getHours() * 60 + new Date().getMinutes()).night);
   const dark = useRef(night);
   const [busy, setBusy] = useState(false);
@@ -212,8 +226,13 @@ export function CampusMap({ friends, me, shown, onDrawn, onClose, onChat }: {
     if (ready) onDrawn();
   }, [ready, onDrawn]);
   useEffect(() => {
-    if (shown) engine.current?.arrive();
-  }, [shown]);
+    if (!shown) return;
+    engine.current?.arrive(coveredRef.current);
+    const at = placeById.get(takePlace() ?? "");
+    if (!at) return;
+    const id = window.setTimeout(() => show(at));
+    return () => window.clearTimeout(id);
+  }, [shown, show]);
   useEffect(() => {
     dark.current = night;
     engine.current?.setNight(night);
@@ -227,7 +246,8 @@ export function CampusMap({ friends, me, shown, onDrawn, onClose, onChat }: {
     const el = sheet.current;
     if (!el) return;
     const fit = () => {
-      if (pins.current) pins.current.inset = { top: 128, bottom: el.offsetHeight };
+      // On a laptop the sheet is a card in the corner and covers no width.
+      if (pins.current) pins.current.inset = wide ? { top: 20, bottom: 20 } : { top: 128, bottom: el.offsetHeight };
       el.parentElement?.style.setProperty("--h", `${el.offsetHeight}px`);
       engine.current?.wake();
     };
@@ -235,7 +255,23 @@ export function CampusMap({ friends, me, shown, onDrawn, onClose, onChat }: {
     ro.observe(el);
     fit();
     return () => ro.disconnect();
-  }, [ready]);
+  }, [ready, wide]);
+  const pickPin = useCallback((id: string | null) => {
+    pins.current?.pick(id);
+    engine.current?.wake();
+  }, []);
+  const endTour = useCallback(() => {
+    setTour(null);
+    setTall(false);
+    engine.current?.home(coveredRef.current);
+  }, []);
+  function startTour() {
+    if (!engine.current || !world.current) return;
+    show(null);
+    setOnly(null);
+    setQ("");
+    setTour({ engine: engine.current, world: world.current });
+  }
 
   // ---------- keeping it fresh ----------
   useEffect(() => {
@@ -332,7 +368,7 @@ export function CampusMap({ friends, me, shown, onDrawn, onClose, onChat }: {
         // A phone loses the sky for a moment all the time, indoors above all: only a "no" switches it off.
         if (e.code !== 1) return say("rough", "Weak signal here. Step outside for a better fix");
         setLive(false);
-        toast.show(isNativeApp() ? "Location is off for DockIn. Update the app, or allow it in your phone's settings" : "Location is off. Allow it for Safari Websites in Settings, Privacy, Location Services");
+        toast.show(isNativeApp() ? "Location is off for DockIn. Update the app, or allow it in your phone's settings" : isIOSWeb() ? "Location is off. Allow it for Safari Websites in Settings, Privacy, Location Services" : "Location is off. Allow it for this site in your browser's settings");
       },
       { enableHighAccuracy: true, maximumAge: 10_000, timeout: 30_000 },
     );
@@ -356,7 +392,7 @@ export function CampusMap({ friends, me, shown, onDrawn, onClose, onChat }: {
   }
 
   return (
-    <div className={cx("cm-root", night && "cm-night", ready === "yes" && "cm-drawn")} role="dialog" aria-label="Campus map">
+    <div className={cx("cm-root", night && "cm-night", ready === "yes" && "cm-drawn", tour && "cm-touring")} role="dialog" aria-label="Campus map">
       <div ref={world} className="cm-world">
         <canvas ref={canvas} aria-label="3D map of the campus. Drag to move, pinch to zoom, twist to turn." />
         <div ref={layer} className="cm-pins" />
@@ -402,7 +438,30 @@ export function CampusMap({ friends, me, shown, onDrawn, onClose, onChat }: {
         )}
       </div>
 
+      {tour && <MapTour {...tour} onPick={pickPin} onClose={endTour} />}
       <div className="cm-side">
+        <button
+          type="button"
+          className="cm-btn"
+          aria-pressed={tall}
+          onClick={() => {
+            engine.current?.lean(!tall);
+            setTall(!tall);
+          }}
+          aria-label={tall ? "Look from above" : "3D view"}
+        >
+          <b>{tall ? "2D" : "3D"}</b>
+        </button>
+        {wide && (
+          <>
+            <button type="button" className="cm-btn" onClick={() => engine.current?.zoom(1.5)} aria-label="Zoom in">
+              <Plus size={21} strokeWidth={2.5} />
+            </button>
+            <button type="button" className="cm-btn" onClick={() => engine.current?.zoom(1 / 1.5)} aria-label="Zoom out">
+              <Minus size={21} strokeWidth={2.5} />
+            </button>
+          </>
+        )}
         <button type="button" className="cm-btn" onClick={() => setNight((v) => !v)} aria-label={night ? "Show it by day" : "Show it by night"}>
           {night ? <Sun size={20} strokeWidth={2.3} /> : <Moon size={20} strokeWidth={2.3} />}
         </button>
@@ -412,7 +471,7 @@ export function CampusMap({ friends, me, shown, onDrawn, onClose, onChat }: {
             <path d="M13 24l5-11H8z" fill="#aeb6bd" />
           </svg>
         </button>
-        <button type="button" className="cm-btn" onClick={() => { show(null); engine.current?.home(); }} aria-label="Show the whole campus">
+        <button type="button" className="cm-btn" onClick={() => { show(null); setTall(false); engine.current?.home(coveredRef.current); }} aria-label="Show the whole campus">
           <Maximize size={19} strokeWidth={2.4} />
         </button>
       </div>
@@ -476,6 +535,16 @@ export function CampusMap({ friends, me, shown, onDrawn, onClose, onChat }: {
                 </button>
               )}
             </div>
+            {ready === "yes" && (
+              <button type="button" className="cm-tourin" onClick={startTour}>
+                <svg viewBox="-34 -104 68 108" aria-hidden dangerouslySetInnerHTML={{ __html: personArt(GUIDE, "wave") }} />
+                <span className="min-w-0 flex-1">
+                  <b>Take a tour</b>
+                  <small>Walk the whole campus with a guide</small>
+                </span>
+                <Play size={20} fill="currentColor" className="shrink-0" />
+              </button>
+            )}
             {everyone.length > 0 ? (
               <ul className="cm-who">
                 {everyone.map((p) => (

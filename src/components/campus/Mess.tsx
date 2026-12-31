@@ -69,7 +69,7 @@ export function CampusMess({
   const sub = on ? `Till ${clock(on.window![1], true)}, ${span(on.window![1] - t)} left` : next ? `At ${clock(next.window![0], true)}, in ${span(next.window![0] - t)}` : meals.length ? "Opens again in the morning" : "Your pass is right below";
 
   return (
-    <div>
+    <div className="cd-page cd-mess">
       <SceneBar path="/cafeteria" title="Mess" after={150} />
       <header className="cp-scene" style={{ background: "var(--sc-mess)", color: "var(--text)" }}>
         <Art html={scene} h={H_MESS} />
@@ -127,7 +127,7 @@ export function CampusMess({
           </section>
         ) : tray ? (
           <>
-            <section aria-label={tray.name}>
+            <section aria-label={tray.name} className="cd-panel">
               <H2 right={<span className="shrink-0 text-[14.5px] text-muted tnum">{tray.time}</span>}>{tray === on ? `${tray.name}, on the plate now` : `${tray.name} today`}</H2>
               {facility && <p className="px-5 text-[14px] text-muted">{facility}</p>}
               {tray.dishes.length ? (
@@ -144,7 +144,7 @@ export function CampusMess({
               )}
             </section>
             {rest.length > 0 && (
-              <section aria-label="Other meals">
+              <section aria-label="Other meals" className="cd-panel">
                 <H2>Rest of the day</H2>
                 <ul className="mt-1 px-5">
                   {rest.map((m, i) => (

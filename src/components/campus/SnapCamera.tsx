@@ -6,6 +6,7 @@ import { cx, useToast } from "@/components/ui";
 import { useBackClose } from "@/lib/backClose";
 import { crop, faceTracker, keepSide, lastSide, LENSES, LENS_NAME, openPhoto, picture, stop, takeCamera, wear, type Face, type Lens } from "@/lib/campus/camera";
 import { isNativeApp } from "@/lib/native";
+import { isIOSWeb } from "@/lib/webApp";
 import { SnapEdit } from "./SnapEdit";
 
 const STEP = 78;
@@ -291,7 +292,7 @@ export function SnapCamera({ to, onClose }: { to?: string; onClose: () => void }
             <div className="absolute inset-x-8 top-1/4 text-center">
               <Camera size={40} className="mx-auto" />
               <p className="mt-3 text-[20px] font-bold">The camera is not allowed</p>
-              <p className="mt-1.5 text-[15px] opacity-80">{isNativeApp() ? "Allow it in your phone's settings for DockIn, or choose a photo." : "Allow it in Settings, Safari, Camera, or choose a photo."}</p>
+              <p className="mt-1.5 text-[15px] opacity-80">{isNativeApp() ? "Allow it in your phone's settings for DockIn, or choose a photo." : isIOSWeb() ? "Allow it in Settings, Safari, Camera, or choose a photo." : "Allow it for this site in your browser's settings, or choose a photo."}</p>
               <label className="sp-choose">
                 <ImagePlus size={19} /> Choose a photo
                 <input type="file" accept="image/*" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />

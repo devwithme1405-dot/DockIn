@@ -10,6 +10,7 @@
 
 import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
+import { everydayLook } from "./everyday.mjs";
 
 const BASE = process.env.BASE ?? "http://localhost:3000";
 const SHOTS = "/tmp/dockin-shots";
@@ -181,6 +182,7 @@ async function seed(page) {
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Mobile Safari/537.36" });
 const page = await ctx.newPage();
+await page.addInitScript(everydayLook);
 const bad = [];
 page.on("pageerror", (e) => bad.push("uncaught " + e.message));
 let ok = 0; const fail = [];
@@ -317,7 +319,7 @@ await step("requests hang for a minute (weak Wi-Fi): stays online", async () => 
   if (await page.locator(".offline-strip", { hasText: "Offline mode" }).count()) throw new Error("went offline on a slow line");
 });
 await step("…silent for over 2 minutes: offline mode by itself", async () => {
-  await page.locator(".offline-strip", { hasText: "Offline mode" }).waitFor({ timeout: 110000 });
+  await page.locator(".offline-strip", { hasText: "Offline mode" }).waitFor({ timeout: 150000 });
   await noWall();
 });
 await ctx.unroute("**/api/ping**");

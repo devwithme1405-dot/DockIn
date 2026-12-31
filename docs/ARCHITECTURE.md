@@ -43,9 +43,18 @@ through it: `import { sendMessage } from "@/lib/chat"`. The list at its top says
 
 ## Two looks
 
-The everyday look is what the Android app and other browsers have. The new one ("campus") is on when
-`useCampus()` says so (`src/lib/campus/flag.ts`): on iPhones and iPads, and in the preview APK. Shared
-logic is in `lib`; only the drawing differs. The map and snaps are part of the new look.
+The new look ("campus") is on when `useCampus()` says so (`src/lib/campus/flag.ts`): in every browser, and in the
+preview APK. The everyday look is what the everyday Android app has. Shared logic is in `lib`; only the drawing
+differs. The map and snaps are part of the new look. Browser checks written for the everyday screens say so with
+`scripts/everyday.mjs`.
+
+### On a laptop
+
+From 1024px the new look has a side menu, a top bar with search, and pages in columns (`src/app/campus-desktop.css`,
+`src/components/desktop`, `useWide()` for what CSS alone cannot do). The pages are the phone's own, laid out again:
+there is no second copy of a screen. Sheets become dialogs, a chat opens beside the list, snaps use the laptop's
+camera. The menu stays usable beside an open chat or the map, so moving on goes through `leaveLayers()`
+(`src/lib/backClose.ts`), which closes what is open first. `WEB=desktop node scripts/campus-check.mjs` walks it.
 
 ## MyCamu, which DockIn does not control
 

@@ -94,7 +94,7 @@ export default function TimetablePage() {
   const weekStart = mondayOf(date);
   const week = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
 
-  const rows = useMemo<Row[]>(() => {
+  const rowsOn = useCallback((date: string): Row[] => {
     if (camu) {
       // Camu's own record for this day (present / absent per class), matched by time.
       const marks = (data?.sessions ?? []).filter((s) => s.date === date);
@@ -142,7 +142,8 @@ export default function TimetablePage() {
           status: null,
         };
       });
-  }, [camu, date, slots, subjects, data, marked, today]);
+  }, [camu, slots, subjects, data, marked, today]);
+  const rows = useMemo(() => rowsOn(date), [rowsOn, date]);
 
   // For the trip calculator: each subject's standing, and the classes a given
   // working day holds, keyed by the stat subject-id.
@@ -230,6 +231,7 @@ export default function TimetablePage() {
         onDate={setDate}
         onWeek={(by) => setDate(addDays(weekStart, by * 7))}
         calendar={calendar}
+        rowsOn={rowsOn}
         top={
           !camu && native ? (
             <div className="px-5">

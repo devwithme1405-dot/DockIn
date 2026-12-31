@@ -247,7 +247,7 @@ export function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?
   }
 
   return (
-    <div className={campus ? "px-5 pt-4 pb-16" : "px-4 pt-3 pb-[calc(7rem+var(--sab))]"}>
+    <div className={campus ? "cd-newpass px-5 pt-4 pb-16" : "px-4 pt-3 pb-[calc(7rem+var(--sab))]"}>
       {/* a time/date that has gone — up top, where it's seen, not buried below */}
       {tried && problem && (
         <div className="anim-pop mb-3 flex items-start gap-2 rounded-2xl border-2 border-danger bg-danger-soft px-3 py-2.5">
@@ -256,7 +256,9 @@ export function NewPass({ initial, kind, onSaved }: { initial?: PassDraft; kind?
         </div>
       )}
       {/* say it */}
-      <TellDockIn apply={apply} campus={campus} changed={changed} fill={fill} flags={flags} lang={lang} line={line} listening={listening} open={open} reading={reading} setLang={setLang} setLine={setLine} spoken={spoken} voice={voice} />
+      <div className="cd-tell">
+        <TellDockIn apply={apply} campus={campus} changed={changed} fill={fill} flags={flags} lang={lang} line={line} listening={listening} open={open} reading={reading} setLang={setLang} setLine={setLine} spoken={spoken} voice={voice} />
+      </div>
 
       {campus && needBack && d.kind === "leave" && (
         <div className="anim-pop mt-3 rounded-3xl bg-run-soft p-4" role="group" aria-label="When are you coming back?">

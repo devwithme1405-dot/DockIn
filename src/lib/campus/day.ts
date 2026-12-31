@@ -143,3 +143,16 @@ export function moment(i: MomentInput): Moment {
     return { over: "Classes are done, gate closes at 7:00 PM", title: "Step out?", line: "A day out pass takes one line", action: { label: "Make a pass", go: "outpass" } };
   return { over: hello, title: i.name, line: classes.length ? "Classes are done for today" : "No classes today" };
 }
+
+/** One class of a day, as the Classes page and the week on a laptop draw it. */
+export interface ClassRow {
+  id: string;
+  name: string;
+  from: string;
+  to: string;
+  room: string;
+  teacher: string;
+  color: string;
+  kind: string;
+  status: "present" | "absent" | null;
+}

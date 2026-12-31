@@ -87,6 +87,7 @@ function keepCurrent(): void {
   sw.addEventListener("controllerchange", () => {
     newer = had;
     had = true;
+    if (newer) settleIn();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") {
@@ -96,6 +97,22 @@ function keepCurrent(): void {
     if (Date.now() - hiddenAt > 3_000 && !busy() && takeNewVersion()) return;
     if (Date.now() - hiddenAt > 60_000) void checkVersion();
   });
+}
+
+/**
+ * Opening DockIn right after an update shows the copy on the phone, which is the
+ * old one, while the new one is fetched. Once that is here in the first minute,
+ * change over by itself, as soon as nothing is being touched or typed.
+ */
+function settleIn(): void {
+  if (performance.now() > 60_000) return;
+  let touched = performance.now() - 2_000;
+  const stir = () => (touched = performance.now());
+  for (const e of ["pointerdown", "keydown", "scroll"]) document.addEventListener(e, stir, { capture: true, passive: true });
+  const id = window.setInterval(() => {
+    if (performance.now() > 90_000) window.clearInterval(id);
+    else if (document.visibilityState === "visible" && performance.now() - touched > 1_500 && !busy()) takeNewVersion();
+  }, 500);
 }
 
 let started = false;

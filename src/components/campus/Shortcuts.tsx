@@ -31,7 +31,7 @@ export function Shortcuts({ tasks, today, passReady, onPass }: { tasks: Task[]; 
   const todo = !tasks.length ? "All done" : late ? `${late} overdue` : due ? `${due} due today` : `${tasks.length} to do`;
   const can = FRIENDS && !!me && snaps.problem !== "setup";
   return (
-    <div className="grid grid-cols-2 gap-2.5 px-5">
+    <div className="cd-short grid grid-cols-2 gap-2.5 px-5">
       {FRIENDS && (
         <button type="button" className="cp-tile cp-tile-map row-span-2" onClick={() => openMap()}>
           {here.length > 0 && (

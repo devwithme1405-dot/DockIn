@@ -1,0 +1,242 @@
+/* ============================================================================
+   Campus on a laptop. From 1024px on the phone's one column becomes a side menu,
+   a top bar and pages laid out in columns; sheets become dialogs in the middle.
+   Nothing here applies to a phone. lib/campus/wide.ts has the same width.
+   ========================================================================== */
+@media (min-width: 1024px) {
+  html[data-ui="campus"] { --rail: 16rem; --bar: 76px; --desk: #eef1ea; --list: 25.5rem; }
+  html[data-ui="campus"][data-rail="slim"] { --rail: 5.25rem; }
+  html[data-ui="campus"][data-theme="dark"] { --desk: #0b0d0f; }
+  html[data-ui="campus"]:has(.cd-rail), html[data-ui="campus"] body:has(.cd-rail), html[data-ui="campus"] body:has(.cd-rail)::before { background: var(--desk); }
+  html[data-ui="campus"] .paper-page:has(> .cd-rail) { display: block; max-width: none; background: var(--desk); }
+
+  /* ---------- the frame ---------- */
+  .cd-rail { position: fixed; inset: 0 auto 0 0; z-index: 48; display: flex; flex-direction: column; width: var(--rail); padding: 14px 12px; background: var(--bg); border-right: 1px solid var(--line); transition: width 0.18s ease-out; }
+  .cd-brand { display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 4px; }
+  .cd-brand b { font-size: 23px; letter-spacing: -0.035em; }
+  .cd-burger { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 16px; }
+  .cd-burger:hover, .cd-link:hover { background: var(--card); }
+  .cd-nav { flex: 1; min-height: 0; overflow-y: auto; margin-top: 12px; scrollbar-width: none; }
+  .cd-nav ul { display: grid; gap: 4px; }
+  .cd-nav ul + ul { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .cd-link { display: flex; align-items: center; gap: 13px; width: 100%; height: 48px; padding: 0 15px; border-radius: 17px; font-size: 16px; font-weight: 650; color: var(--text); }
+  .cd-link-on, .cd-link-on:hover { background: var(--ink); color: var(--on-ink); }
+  .cd-count { min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: #e23d2e; color: #fff; font-size: 13px; font-weight: 700; line-height: 24px; text-align: center; }
+  .cd-note { padding: 2px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 700; }
+  .cd-foot { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .cd-me { height: 58px; padding: 0 10px; }
+  .cd-me b { font-size: 15.5px; line-height: 1.25; }
+  .cd-me small { font-size: 13px; opacity: 0.7; }
+  [data-rail="slim"] .cd-link { justify-content: center; padding: 0; }
+  [data-rail="slim"] .cd-brand { justify-content: center; }
+
+  .cd-top { position: fixed; inset: 0 0 auto var(--rail); z-index: 41; display: flex; align-items: center; gap: 20px; height: var(--bar); padding: 0 28px; background: var(--desk); transition: left 0.18s ease-out; }
+  .cd-round { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--bg); }
+  .cd-round:hover { background: var(--surface-2); }
+  .cd-find { position: relative; display: flex; align-items: center; gap: 10px; flex: 0 1 32rem; height: 48px; padding: 0 12px 0 18px; border-radius: 24px; background: var(--bg); }
+  .cd-find:focus-within { box-shadow: 0 0 0 2px var(--text); }
+  html[data-ui="campus"] .cd-find input { flex: 1; min-width: 0; height: 100%; border: 0 !important; outline: 0; box-shadow: none !important; background: none; font-size: 15.5px; font-weight: 550; }
+  .cd-find kbd { padding: 3px 9px; border-radius: 9px; background: var(--card); color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+  .cd-hits { position: absolute; inset: calc(100% + 8px) 0 auto; max-height: 60vh; padding: 8px; overflow-y: auto; border-radius: 24px; background: var(--bg); box-shadow: 0 18px 50px -12px rgb(0 0 0 / 0.35), 0 0 0 1px var(--line); }
+  .cd-hits button { display: flex; align-items: center; gap: 12px; width: 100%; height: 46px; padding: 0 14px 0 10px; border-radius: 16px; font-weight: 650; text-align: left; }
+  .cd-hits button.on { background: var(--card); }
+  .cd-hits i { display: grid; place-items: center; width: 28px; color: var(--muted); }
+  .cd-hits small { flex: none; font-size: 13px; font-weight: 550; color: var(--muted); }
+
+  html[data-ui="campus"] .cd-rail ~ * main { max-width: none; margin: 0 0 0 var(--rail); padding: var(--bar) 28px 36px; transition: margin 0.18s ease-out; }
+  html[data-ui="campus"] main > :not(.tab-show, .fixed) { max-width: 46rem; margin-inline: auto; }
+  /* The title and the page's name are in the top bar already. */
+  .cd-page > .no-rise:first-child, html[data-ui="campus"] .cp-dock { display: none; }
+  .cd-page { display: grid; align-items: start; gap: 20px; }
+  /* These lay the sheet's own parts out in the page's columns. */
+  :is(.cd-today, .cd-classes, .cd-tasks, .cd-mess) > .cp-sheet { display: contents; }
+  :is(.cd-today, .cd-classes, .cd-tasks, .cd-mess) > .cp-sheet > * { margin-block: 0; }
+  .cd-page > .cp-sheet > :empty { display: none; }
+  .cd-page > .cp-scene { border-radius: 30px; }
+  .cd-hide { display: none; }
+
+  /* A white card on the grey desk; what was a card on the phone's white page stays one inside it. */
+  .cd-panel { padding: 20px 0 14px; border-radius: 28px; background: var(--bg); }
+  .cd-white { background: var(--bg) !important; }
+  .cd-notes { min-width: 0; }
+  .cd-notes > * { margin-inline: 0 !important; padding-inline: 0 !important; width: 100% !important; }
+
+  /* ---------- welcome, sign in, name: the picture on the left half, the words on the right ---------- */
+  html[data-ui="campus"] { --split: 52%; }
+  .cd-intro > :first-child { position: absolute; inset: 0; }
+  .cd-intro section { flex-direction: row; align-items: stretch; }
+  .cd-intro section > :first-child { flex: 0 0 var(--split); }
+  .cd-introsay { display: flex; flex: 1; flex-direction: column; justify-content: center; max-width: 38rem; margin: 0 auto !important; padding: 0 3.5rem 7.5rem !important; border-radius: 0 !important; }
+  .cd-introsay h1 { font-size: 46px; }
+  .cd-introsay > p { font-size: 18.5px; }
+  .cd-introsay > ul { flex: none; }
+  html[data-ui="campus"] .cd-introkeys { position: absolute; z-index: 3; bottom: 0; left: var(--split); width: calc(100% - var(--split)); max-width: none; padding: 0 3.5rem 3rem; }
+  .cd-introkeys > * { max-width: 31rem; margin-inline: auto; }
+  html[data-ui="campus"] .intro-paper > div { max-width: none; padding: 0 0 0 var(--split); }
+  html[data-ui="campus"] .intro-paper .step-in { justify-content: center; width: 100%; max-width: 35rem; margin: 0 auto; padding: 2rem 1.5rem; animation: none; }
+  html[data-ui="campus"] .intro-paper .step-in > .sticky { display: none; }
+  html[data-ui="campus"] .intro-paper .step-in > .cp-scene { position: fixed; inset: 0 calc(100% - var(--split)) 0 0; }
+  html[data-ui="campus"] .intro-paper .step-in > .cp-scene > .relative { padding: 2.25rem 3rem; }
+  html[data-ui="campus"] .intro-paper .step-in > .cp-scene h1 { margin-top: 20px; font-size: 52px; }
+  html[data-ui="campus"] .intro-paper .step-in > .cp-scene p { max-width: 18rem; font-size: 19px; }
+  html[data-ui="campus"] .intro-paper .step-in > .mt-auto { margin-top: 0; }
+
+  /* ---------- today ---------- */
+  .cd-today { grid-template: "hero side" auto "hero cls" auto "notes cls" auto "short cls" auto "todo cls" 1fr / minmax(0, 1fr) 24rem; }
+  .cd-today > .cp-hero { grid-area: hero; min-height: 370px; }
+  .cd-today .cp-herotext { padding: 24px 30px 96px; }
+  .cd-today .cp-herotext h1 { font-size: 46px; }
+  .cd-today .cp-herotext a[href="/settings"] { display: none; }
+  /* The picture gives way to the sky where the words are. */
+  .cd-today .cp-view { left: auto; right: 0; width: min(100%, 48rem); transform: none; -webkit-mask-image: linear-gradient(90deg, transparent 32%, #000 62%); mask-image: linear-gradient(90deg, transparent 32%, #000 62%); }
+  .cd-today > .cp-sheet > [aria-label="Today's classes"] { grid-area: cls; }
+  .cd-today > .cp-sheet > [aria-label="To-dos"] { grid-area: todo; }
+  .cd-today > .cp-sheet > [aria-label="Mark today's classes"] { grid-area: notes; }
+  :is(.cd-notes, .cd-pass > section) .cp-pass-cut::before, :is(.cd-notes, .cd-pass > section) .cp-pass-cut::after { background: var(--desk); }
+  .cd-today .cd-notes { grid-area: notes; }
+  .cd-today .cd-notes:empty { display: none; }
+  .cd-today .cd-short { grid-area: short; grid-template-columns: 1.25fr 1fr 1fr; padding: 0; gap: 14px; }
+  .cd-today .cd-short .cp-tile-snap { grid-column: span 2; }
+  .cd-today .cd-side { grid-area: side; }
+  .cd-today .cd-side > * { margin-inline: 0; padding-inline: 0; }
+
+  /* ---------- classes ---------- */
+  .cd-classes { grid-template: "week scene" auto "week day" 1fr / minmax(0, 1fr) 23.5rem; }
+  .cd-classes > .cp-scene { grid-area: scene; }
+  .cd-classes .cp-hallscene > p { display: none; }
+  .cd-classes .cp-seg { grid-area: week; justify-self: end; z-index: 1; width: 21rem; margin: 17px 20px 0 !important; }
+  .cd-classes .cd-weekbox > div:first-child { padding-right: 22rem; }
+  .cd-cal { grid-template: "tabs scene" auto "cal scene" 1fr / minmax(0, 1fr) 23.5rem; }
+  .cd-cal .cp-seg { grid-area: tabs; justify-self: start; margin: 0 !important; background: var(--bg); }
+  .cd-cal > .cp-sheet > div:last-child { grid-area: cal; display: grid; grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr)); align-items: start; gap: 20px; }
+  .cd-cal > .cp-sheet > div:last-child > * { margin: 0; padding-block: 20px; border-radius: 28px; background: var(--bg); }
+  .cd-classes .cd-weekbox { grid-area: week; padding: 20px 22px 22px; }
+  .cd-classes .cd-day { grid-area: day; padding: 20px 0 10px; border-radius: 28px; background: var(--bg); }
+  .cd-week { display: grid; column-gap: 6px; }
+  .cd-weekday { display: flex; align-items: baseline; justify-content: center; gap: 7px; height: 46px; margin-bottom: 8px; border-radius: 16px; }
+  .cd-weekday small { font-size: 14px; font-weight: 600; color: var(--muted); }
+  .cd-weekday b { font-size: 20px; letter-spacing: -0.02em; }
+  .cd-weekday:hover { background: var(--card); }
+  .cd-weekday-on { background: var(--surface-2); }
+  .cd-weekday-now { background: var(--ink) !important; color: var(--on-ink); }
+  .cd-weekday-now small { color: inherit; opacity: 0.8; }
+  .cd-hour { position: absolute; right: 10px; font-size: 13px; color: var(--muted); transform: translateY(-50%); font-variant-numeric: tabular-nums; }
+  .cd-hour:first-child { transform: none; }
+  .cd-col { position: relative; border-radius: 18px; background: linear-gradient(var(--line) 1px, transparent 1px) var(--card); }
+  .cd-col-on { box-shadow: inset 0 0 0 2px var(--surface-2); }
+  .cd-class { position: absolute; inset-inline: 4px; display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 4px 14px; overflow: hidden; border-radius: 8px 14px 14px 8px; background: color-mix(in srgb, var(--d) 16%, var(--bg)); box-shadow: inset 5px 0 0 var(--d); text-align: left; transition: transform 0.12s; }
+  .cd-class:hover { transform: scale(1.015); z-index: 1; }
+  .cd-class > * { flex: none; }
+  .cd-class b { font-size: 14.5px; line-height: 1.18; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .cd-class small { overflow: hidden; font-size: 13px; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+  .cd-class i { position: absolute; right: 7px; bottom: 6px; }
+  .cd-class-now { background: #ff7a33; color: #15171c; }
+  .cd-class-now small { color: inherit; }
+  .cd-dayoff { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px; padding: 8px; font-size: 14px; font-weight: 600; color: var(--muted); text-align: center; }
+  .cd-nowline { position: absolute; inset-inline: -3px; height: 3px; margin-top: -1px; border-radius: 2px; background: #e23d2e; pointer-events: none; }
+  .cd-nowline::before { content: ""; position: absolute; left: -4px; top: -4px; width: 11px; height: 11px; border-radius: 50%; background: inherit; }
+  .cd-nowtag { position: absolute; right: 6px; z-index: 1; padding: 1px 6px; border-radius: 8px; background: #e23d2e; color: #fff; font-size: 12.5px; font-weight: 700; transform: translateY(-50%); }
+
+  /* ---------- attendance ---------- */
+  .cd-attend { grid-template-columns: 25rem minmax(0, 1fr); }
+  .cd-attend > header { position: sticky; top: var(--bar); padding-top: 22px; padding-bottom: 24px; border-radius: 30px; }
+  .cd-attend > .cp-sheet { display: block; margin: 0; padding: 22px 6px 14px; border-radius: 28px; }
+  .cd-attend > .cp-sheet ul:has(> .ruled-row) { display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); column-gap: 28px; }
+  .cd-attend > .cp-sheet .ruled-row + .ruled-row { border-top: 0; }
+
+  /* ---------- tasks ---------- */
+  .cd-tasks { grid-template: repeat(5, auto) 1fr / 25rem minmax(0, 1fr); }
+  .cd-tasks > header, .cd-tasks > .cp-sheet > * { grid-column: 1; margin-inline: 0; width: 100%; }
+  .cd-tasks > .cp-sheet > .cd-tabs { grid-area: 1 / 2; align-self: start; padding: 0; margin: 0; }
+  .cd-tasks > .cp-sheet > .cd-list { grid-area: 1 / 2 / 7; margin-top: 64px; padding-bottom: 80px; column-gap: 20px; }
+  .cd-tasks .cd-list > * { padding-inline: 0; margin-top: 0; }
+  .cd-tasks .cd-list :is(section, li) { break-inside: avoid; }
+  html[data-ui="campus"] .cd-tasks .lift, html[data-ui="campus"] .cd-tasks .btn-paper, .cd-tasks .solid-bar { background: var(--bg); }
+  html[data-ui="campus"] .cd-fab, html[data-ui="campus"] .cd-share { right: 32px; bottom: 32px; }
+
+  /* ---------- mess ---------- */
+  .cd-mess { grid-template: auto 1fr auto auto / 25rem minmax(0, 1fr); }
+  .cd-mess > header, .cd-mess > .cp-sheet > * { grid-column: 1; }
+  .cd-mess #mess-pass { padding: 0; }
+  .cd-mess > .cp-sheet > .cd-panel { grid-column: 2; align-self: stretch; }
+  .cd-mess > .cp-sheet > .cd-panel[aria-label="Other meals"] { grid-row: 3 / 5; }
+  .cd-mess > .cp-sheet > .cd-panel:not([aria-label="Other meals"]) { grid-row: 1 / 3; }
+  .cd-mess .cp-tray { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); padding: 26px 14px 22px; gap: 22px 0; }
+  .cd-mess .cp-tray span { font-size: 15px; }
+
+  /* ---------- outpass ---------- */
+  .cd-pass { grid-template-columns: 25rem minmax(0, 1fr); }
+  .cd-pass > header { position: sticky; top: var(--bar); grid-column: 1; grid-row: 1 / 4; padding: 20px; border-radius: 28px; background: var(--bg); }
+  .cd-pass > section { grid-column: 2; padding: 0; }
+  .cd-pass > .cd-body { grid-column: 2; padding-bottom: 14px; border-radius: 28px; background: var(--bg); }
+  .cd-pass .cp-opbar { position: static; max-width: none; margin-top: 12px; border: 0; }
+
+  /* ---------- profile ---------- */
+  .cd-room { grid-template-columns: 25rem minmax(0, 1fr); }
+  .cd-room > .cp-scene { position: sticky; top: var(--bar); }
+  .cd-room > .cp-scene a.cp-round { visibility: hidden; }
+  .cd-room > .cp-sheet { display: block; margin: 0; padding: 24px 20px; border-radius: 28px; }
+  .cd-room > .cp-sheet nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 12px; }
+  .cd-room > .cp-sheet nav > * { margin: 0; }
+
+  /* ---------- friends: the list, and the chat beside it ---------- */
+  .cd-friends { width: var(--list); margin-left: -8px; padding-top: 4px; }
+  .cd-friends .cp-plain { padding-top: 0; }
+  html[data-ui="campus"] .cd-friends .glass-bar { background: var(--desk); }
+  html[data-ui="campus"] .cd-friends .glass-pill, html[data-ui="campus"] .cd-friends .cp-round { background: var(--bg); }
+  .cd-stage { position: fixed; inset: var(--bar) 24px 24px calc(var(--rail) + var(--list) + 44px); display: flex; flex-direction: column; justify-content: center; padding: 28px clamp(20px, 5vw, 72px); overflow-y: auto; border-radius: 30px; background: var(--bg); }
+  .cd-stage h2 { font-size: 30px; font-weight: 750; letter-spacing: -0.035em; line-height: 1.1; }
+  .cd-stage > p { margin-top: 6px; font-size: 16px; color: var(--muted); }
+  .cd-stage .cm-card { flex: 0 1 320px; min-height: 190px; width: 100%; margin: 22px 0 0; }
+  .cd-stage > section { margin-top: 14px; padding: 0; }
+  html[data-ui="campus"] .chat-root.fixed { inset: var(--bar) 24px 24px calc(var(--rail) + var(--list) + 44px); overflow: hidden; border-radius: 30px; }
+  html[data-ui="campus"] [aria-label$=" info"].paper-page.fixed,
+  html[data-ui="campus"] :is([aria-label="Friends"], [aria-label="Compare"], [aria-label="New group"]).paper-page.fixed { inset: var(--bar) 24px 24px calc(var(--rail) + var(--list) + 44px); overflow: hidden; border-radius: 30px; box-shadow: 0 0 0 1px var(--line); }
+
+  /* ---------- the map: the menu stays, the sheet is a card on the left ---------- */
+  html[data-ui="campus"] :is(.cm-root, .cm-open) { left: var(--rail); }
+  .cm-top { inset: 0 auto auto 0; width: 25.5rem; padding: 20px 0 0 20px; }
+  .cm-chips { flex-wrap: wrap; margin: 0; padding: 2px 0; overflow: visible; }
+  .cm-sheet { inset: auto auto 20px 20px; width: 24.25rem; margin: 0; padding: 18px; border-radius: 28px; box-shadow: 0 8px 34px rgb(0 0 0 / 0.22); }
+  .cm-side { right: 20px; bottom: 20px; }
+  .cm-who { flex-wrap: wrap; max-height: 214px; overflow-y: auto; }
+  .cm-tour { inset: auto 0 22px; }
+
+  /* ---------- snaps: as tall as on a phone, in the middle of the screen ---------- */
+  html[data-ui="campus"] .sp-root { left: 50%; right: auto; width: min(100vw, calc((100vh / 0.9) * 0.62)); transform: translateX(-50%); box-shadow: 0 0 0 100vmax #0c0d0f; overflow: visible; clip-path: none; }
+
+  /* ---------- sheets are dialogs in the middle ---------- */
+  html[data-ui="campus"] .anim-sheet { inset: 0; height: fit-content; max-width: 32rem; max-height: 86%; margin: auto; padding: 22px 24px 24px; border: 0; border-radius: 30px; animation: cd-dialog 0.18s ease-out; }
+  html[data-ui="campus"] .anim-sheet > .rounded-full.bg-line { display: none; }
+  html[data-ui="campus"] .anim-sheet .sticky.bottom-0 { bottom: -24px; padding-bottom: 22px; }
+  @keyframes cd-dialog { from { opacity: 0; transform: scale(0.97); } }
+
+  /* A mouse shows what can be pressed. */
+  html[data-ui="campus"] :is(.cp-tile, .cm-card, .cp-btn, .btn-leather, .btn-paper, .cp-round, .cp-step):hover { filter: brightness(0.97); }
+  html[data-ui="campus"] :is(button, a, [role="tab"]):focus-visible { outline: 3px solid #ff7a33; outline-offset: 2px; }
+}
+/* A small laptop, or the window made smaller: the side columns give way. */
+@media (min-width: 1024px) and (max-width: 1239px) {
+  .cd-today { grid-template-columns: minmax(0, 1fr) 21rem; }
+  /* The day's list goes under the week, not beside it. */
+  .cd-classes { grid-template: "week" auto "day" auto / minmax(0, 1fr); }
+  .cd-cal { grid-template: "tabs" auto "cal" auto / minmax(0, 1fr); }
+  :is(.cd-classes, .cd-cal) > .cp-scene { display: none; }
+  .cd-class { padding-right: 6px; }
+  .cd-class b { font-size: 13px; letter-spacing: -0.02em; }
+  .cd-class small { font-size: 12px; }
+  .cd-weekday { gap: 5px; }
+  .cd-attend, .cd-tasks, .cd-pass, .cd-room { grid-template-columns: 22rem minmax(0, 1fr); }
+  html[data-ui="campus"] { --list: 23rem; }
+}
+/* A big screen has room for two columns of tasks, and for the outpass form beside the words. */
+@media (min-width: 1600px) {
+  .cd-tasks .cd-list { columns: 2; }
+  .cd-newpass { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; column-gap: 24px; padding-block: 20px; }
+  .cd-newpass > * { grid-column: 2; margin-top: 0; margin-bottom: 14px; }
+  .cd-newpass > .cp-opbar { width: 100%; }
+  .cd-newpass > .cd-tell { grid-column: 1; grid-row: 1 / 20; }
+}
+@media (min-width: 1024px) and (prefers-reduced-motion: reduce) {
+  .cd-rail, .cd-top, html[data-ui="campus"] main { transition: none; }
+}

@@ -255,7 +255,7 @@ export default function ProfilePage() {
           : "Waiting to sync";
 
   return (
-    <>
+    <div className={campus ? "cd-page cd-room" : "contents"}>
       {campus ? (
         <>
           <RoomHead
@@ -382,6 +382,6 @@ export default function ProfilePage() {
       <LogoutSheet backup={backup} busy={busy} close={close} download={download} leave={leave} sheet={sheet} signedIn={signedIn} />
 
       <DeleteSheet busy={busy} close={close} delErr={delErr} delPass={delPass} removeAccount={removeAccount} setDelPass={setDelPass} sheet={sheet} />
-    </>
+    </div>
   );
 }

@@ -29,6 +29,7 @@ import { useAuth } from "@/lib/auth";
 import { pushPastLayer } from "@/lib/backClose";
 import { useCampus } from "@/lib/campus/flag";
 import { openMap } from "@/lib/campus/map/open";
+import { useWide } from "@/lib/campus/wide";
 import { openWaiting } from "@/lib/campus/snaps";
 import { directThread, groupThread, otherIn, type ThreadId, usePeople, useThreads } from "@/lib/chat";
 import { db } from "@/lib/db";
@@ -55,6 +56,7 @@ export default function CirclePage() {
 
 function Circle() {
   const campus = useCampus();
+  const wide = useWide();
   const params = useSearchParams();
   const toast = useToast();
   const { session, loading: authLoading } = useAuth();
@@ -245,7 +247,9 @@ function Circle() {
     const url = `/circle?chat=${encodeURIComponent(thread)}`;
     // A fresh state object: Next only treats a push as a navigation (and
     // updates useSearchParams) when the state is not its own.
-    pushPastLayer({ dockinChat: true }, url);
+    // Beside the list one chat takes the place of another; they do not pile up under Back.
+    if (wide && (window.history.state as { dockinChat?: boolean } | null)?.dockinChat) window.history.replaceState({ dockinChat: true }, "", url);
+    else pushPastLayer({ dockinChat: true }, url);
   }
 
   function closeChat() {
@@ -384,8 +388,30 @@ function Circle() {
   const unreadBy = new Map((threads ?? []).map((t) => [t.thread, t.unread]));
   const unreadChats = (threads ?? []).filter((t) => t.unread > 0 && !t.muted).length;
 
+  const actions = (
+    <PeopleActions
+      friends={accepted}
+      onCompare={() => setCompareOpen(true)}
+      onAdd={() => setSheet("add")}
+      onGroup={() => {
+        setProblem(null);
+        setNewGroupOpen(true);
+      }}
+      onQr={() => setSheet("me")}
+      onAll={() => setFriendsOpen(true)}
+    />
+  );
+
   return (
-    <div className="page-wash pb-4">
+    <div className="page-wash cd-friends pb-4">
+      {wide && (
+        <section className="cd-stage" aria-label="Pick a chat">
+          <h2>Pick a chat to start talking</h2>
+          <p>Or look around the campus, and see how your friends are doing.</p>
+          <MapCard me={me} onOpen={() => openMap()} />
+          {actions}
+        </section>
+      )}
       {campus ? (
         <PeopleHead
           friends={accepted}
@@ -419,7 +445,7 @@ function Circle() {
         </label>
       )}
 
-      {campus && !searching && <MapCard me={me} onOpen={() => openMap()} />}
+      {campus && !wide && !searching && <MapCard me={me} onOpen={() => openMap()} />}
       {!searching && !campus && <MyCircle accepted={accepted} groups={groups} setFriendsOpen={setFriendsOpen} setNewGroupOpen={setNewGroupOpen} setProblem={setProblem} setSheet={setSheet} unreadChats={unreadChats} />}
 
       {!searching && !campus && (
@@ -555,19 +581,7 @@ function Circle() {
         />
       )}
 
-      {campus && !searching && tab === "chats" && (
-        <PeopleActions
-          friends={accepted}
-          onCompare={() => setCompareOpen(true)}
-          onAdd={() => setSheet("add")}
-          onGroup={() => {
-            setProblem(null);
-            setNewGroupOpen(true);
-          }}
-          onQr={() => setSheet("me")}
-          onAll={() => setFriendsOpen(true)}
-        />
-      )}
+      {campus && !wide && !searching && tab === "chats" && actions}
       {tab === "chats" && !campus && (
         <button
           onClick={() => setComposing(true)}
@@ -656,7 +670,7 @@ function Circle() {
         <button
           onClick={() => setSheet("share")}
           aria-label="Share an assignment"
-          className="fixed right-[max(1.25rem,calc((100vw-28rem)/2+1.25rem))] bottom-[calc(5.5rem+var(--sab))] z-30 grid size-14 place-items-center rounded-2xl bg-ink text-on-ink shadow-[0_10px_28px_-6px_rgba(31,95,214,0.65)] transition active:scale-95"
+          className="cd-share fixed right-[max(1.25rem,calc((100vw-28rem)/2+1.25rem))] bottom-[calc(5.5rem+var(--sab))] z-30 grid size-14 place-items-center rounded-2xl bg-ink text-on-ink shadow-[0_10px_28px_-6px_rgba(31,95,214,0.65)] transition active:scale-95"
         >
           <Share2 size={23} />
         </button>

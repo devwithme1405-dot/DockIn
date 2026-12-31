@@ -4,25 +4,15 @@ import { useMemo, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, DoorOpen, UserRound } from "lucide-react";
 import { cx } from "@/components/ui";
 import { fmtTime, toMinutes, weekdayOf, WEEKDAYS_SHORT } from "@/lib/dates";
-import { clock, span } from "@/lib/campus/day";
+import { clock, span, type ClassRow } from "@/lib/campus/day";
 import type { DayOff } from "@/lib/campus/dayoff";
 import { ComingUp } from "./ComingUp";
 import { DayOffCard } from "./DayOff";
 import { Seg } from "./bits";
+import { WeekGrid } from "@/components/desktop/WeekGrid";
+import { useWide } from "@/lib/campus/wide";
 import { SceneBar, useMinute } from "./Scene";
 import { Classroom, Pic3D } from "./View";
-
-export interface ClassRow {
-  id: string;
-  name: string;
-  from: string;
-  to: string;
-  room: string;
-  teacher: string;
-  color: string;
-  kind: string;
-  status: "present" | "absent" | null;
-}
 
 const DOORS = ["#e2603c", "#2f7fc1", "#2c8a63", "#d9415d", "#d08a12"];
 
@@ -45,6 +35,7 @@ export function CampusClasses({
   top,
   empty,
   unmarked,
+  rowsOn,
 }: {
   rows: ClassRow[];
   date: string;
@@ -61,7 +52,10 @@ export function CampusClasses({
   top: ReactNode;
   empty: ReactNode;
   unmarked: (r: ClassRow) => ReactNode;
+  /** The classes of any day, for the whole week on a laptop. */
+  rowsOn: (date: string) => ClassRow[];
 }) {
+  const wide = useWide();
   const t = useMinute();
   const isToday = date === today;
   const off = days.find((d) => d.date === date)?.off ?? null;
@@ -83,7 +77,7 @@ export function CampusClasses({
   const seen = list.filter((r) => r.status).length;
 
   return (
-    <div>
+    <div className={cx("cd-page cd-classes", view === "calendar" && "cd-cal")}>
       <SceneBar path="/timetable" title="Classes" />
       <header className="cp-scene cp-hallscene">
         <p className="absolute top-[calc(var(--sat)+0.35rem)] left-5 z-[2] text-[15px] font-bold">Classes</p>
@@ -130,7 +124,26 @@ export function CampusClasses({
         ) : (
           <>
             {top}
-            <div>
+            {wide && (
+              <section aria-label="The week" className="cd-panel cd-weekbox">
+                <div className="mb-3 flex items-center gap-2">
+                  <button type="button" aria-label="Previous week" onClick={() => onWeek(-1)} className="cp-step">
+                    <ChevronLeft size={19} />
+                  </button>
+                  <button type="button" aria-label="Next week" onClick={() => onWeek(1)} className="cp-step">
+                    <ChevronRight size={19} />
+                  </button>
+                  <p className="ml-1 flex-1 text-[19px] font-bold tracking-[-0.02em] tnum">{range}</p>
+                  {!isToday && (
+                    <button type="button" onClick={() => onDate(today)} className="h-10 rounded-full bg-surface-2 px-5 text-[14.5px] font-bold">
+                      Today
+                    </button>
+                  )}
+                </div>
+                <WeekGrid days={days} rowsOn={rowsOn} date={date} today={today} onDate={onDate} />
+              </section>
+            )}
+            <div className="cd-hide">
               <div className="flex items-center justify-between px-5">
                 <button type="button" aria-label="Previous week" onClick={() => onWeek(-1)} className="cp-step">
                   <ChevronLeft size={19} />
@@ -156,6 +169,7 @@ export function CampusClasses({
                 })}
               </div>
             </div>
+            <div className="cd-day space-y-5">
             <div className="flex items-baseline justify-between gap-3 px-5">
               <h2 className="text-[21px] font-bold tracking-[-0.025em]">{dayTitle}</h2>
               {list.length > 0 && (
@@ -223,6 +237,7 @@ export function CampusClasses({
               </ol>
             )}
             <ComingUp today={today} after={days.find((d) => d.off?.back)?.off?.back} onDate={onDate} />
+            </div>
           </>
         )}
       </div>

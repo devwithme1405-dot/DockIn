@@ -46,7 +46,7 @@ export default function Privacy() {
 
         <Section title="The campus map, if you turn it on">
           <p>
-            On iPhone, and in DockIn&rsquo;s newer Android version, you can show your friends where you are
+            On the website, on iPhone, and in DockIn&rsquo;s newer Android version, you can show your friends where you are
             on campus. It is off until you switch it on, and only accepted friends can see it.
           </p>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
