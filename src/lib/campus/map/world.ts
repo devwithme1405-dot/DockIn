@@ -84,7 +84,7 @@ const C = {
 const LETTERS = ["A", "B", "H", "K", "N", "P", "GYM", ...Object.keys(HOSTELS)];
 const NAMES = ["MESS", "PAID MESS", "DOMINO'S", "INFINITY", "GREENOX", "SNAP EATS", "HOC", "HOTSPOT", "QUENCH", "TUCK SHOP", "LRC", "LAUNDRY", "SOUTHERN STORIES", "POWER", "SUBWAY", "STAGE", "RANGEELA",
   // Melting Pot
-  "B2B", "BIG BEAR\nBITES", "BURRITO\nBRO", "CAKE\nSHOP", "PIZZA\nGALLERIA", "EGGSPERT", "THE COFFEE\nVAULT", "THE MOMO\nBOX", "KOBY", "THE CHATPATA\nAFFAIR"];
+  "B2B", "BIG BEAR\nBITES", "BURRITO\nBRO", "CAKE\nSHOP", "PIZZA\nGALLERIA", "EGGSPERT", "THE COFFEE\nVAULT", "THE MOMO\nBOX", "KOBY", "THE CHATPATA\nAFFAIR", "BBF"];
 /** The sheet they are written on: four rows of letters, then the names, four to a row. */
 export const SIGN_ROWS = 4 + Math.ceil(NAMES.length / 4);
 export const SIGN_WORDS = { small: LETTERS, wide: NAMES };
@@ -248,7 +248,7 @@ export function* buildWorld(): Generator<void, World> {
     lump(a - l, b - w, a + l, b + w, 0.3, 1.15, c);
     s.box(a - l * 0.55, b - w * 0.85, a + l * 0.55, b + w * 0.85, 1.15, 1.85, 0x2c3a49, c);
   };
-  /** A small shop: counter, glass, striped awning on its open side and the name on top (none while it is not known).
+  /** A small shop: counter, glass, striped awning on its open side and the name on top.
    *  `two` is its second colour, on the edge and in the stripes; `ink` the name's. */
   const shop = (word: string, x0: number, y0: number, x1: number, y1: number, c: number, open: "x" | "-x" | "z" | "-z", { two = 0, ink = 0xffffff, h = 4.2 }: { two?: number; ink?: number; h?: number } = {}) => {
     const [a, b, d, e] = [X(x0), Z(y0), X(x1), Z(y1)];
@@ -266,7 +266,6 @@ export function* buildWorld(): Generator<void, World> {
     }
     if (long) lump(a + 0.6, face + 0.4 * k - 0.4, d - 0.6, face + 0.4 * k + 0.4, 0, 1.1, 0xd9a066, 0xf4d9b0);
     else lump(face + 0.4 * k - 0.4, b + 0.6, face + 0.4 * k + 0.4, e - 0.6, 0, 1.1, 0xd9a066, 0xf4d9b0);
-    if (!word) return;
     if (long) name(word, (a + d) / 2, (b + e) / 2, h + 0.35, Math.min((e - b) * 2.4, (d - a) * 0.96), open as Way, ink);
     else name(word, (a + d) / 2, (b + e) / 2, h + 0.35, Math.min((d - a) * 2.4, (e - b) * 0.96), "x", ink);
   };
@@ -605,7 +604,7 @@ g.rect(292, -455, 585, 455, C.town);
   // others stand along both sides and look in at the seats.
   shop("B2B", 413, 38.5, 423.5, 44, 0xe23d2e, "z");
   shop("BIG BEAR\nBITES", 424.5, 38.5, 433, 44, 0xf0542a, "z", { two: 0xff8a2b });
-  shop("", 434, 38.5, 441.5, 44, 0x8a939c, "z");
+  shop("BBF", 434, 38.5, 441.5, 44, 0xff8a1f, "z", { two: 0xd8301f });
   yield;
   shop("BURRITO\nBRO", 412.5, 48.5, 418.5, 58, 0xffc22e, "x", { two: 0xf47a1f, ink: 0x8a3200 });
   shop("CAKE\nSHOP", 412.5, 59, 418.5, 68.5, 0x35a05f, "x");

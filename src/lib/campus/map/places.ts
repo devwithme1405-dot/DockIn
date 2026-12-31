@@ -112,7 +112,7 @@ export const PLACES: Place[] = [
   p("stage", "Stage", "spot", [528, 224], 9, 2, [[519, 217, 538, 234]], { also: "event c4 c5 c6" }),
   p("cake", "Cake Cutting Point", "spot", [514, 240], 6, 3, [[508, 234, 519, 246]], { also: "birthday c4" }),
   p("badminton", "Badminton Court", "sport", [629, 263], 5, 2, [[616, 256, 642, 270]], { also: "outdoor c9" }),
-  p("melting", "Melting Pot", "food", [427, 78], 8, 1, [[412, 38, 442, 120]], { also: "melting point food court stalls b2b big bear bites burrito bro cake shop pizza galleria eggspert the coffee vault the momo box koby the chatpata affair" }),
+  p("melting", "Melting Pot", "food", [427, 78], 8, 1, [[412, 38, 442, 120]], { also: "melting point food court stalls b2b bbf big bear bites burrito bro cake shop pizza galleria eggspert the coffee vault the momo box koby the chatpata affair" }),
   p("nets", "Cricket Nets", "sport", [324, 94], 7, 2, [[310, 77, 338, 112]]),
   p("cricket", "Cricket Ground", "sport", [189, 90], 6, 1, [[72, 44, 308, 137]]),
   p("football", "Football Ground", "sport", [557, 491], 7, 1, [[489, 440, 625, 542]], { also: "turf" }),
