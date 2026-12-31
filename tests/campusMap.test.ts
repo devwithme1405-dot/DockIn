@@ -24,7 +24,8 @@ describe("campus map: places", () => {
   it("search knows what students call things", () => {
     expect(searchPlaces("bu basiks")[0].name).toBe("Tuck Shop");
     expect(searchPlaces("paid mess")[0].id).toBe("m");
-    expect(searchPlaces("melting point")[0].id).toBe("melting");
+    // Its shops have their names on their roofs, and are found under it.
+    for (const q of ["melting point", "momo box", "b2b", "burrito"]) expect(searchPlaces(q)[0].id, q).toBe("melting");
     expect(searchPlaces("d4")[0].id).toBe("d4");
     expect(searchPlaces("zzz")).toEqual([]);
   });
@@ -36,7 +37,7 @@ describe("campus map: what is shared", () => {
     expect(placeName("hostel")).toBe("In hostel");
   });
   it("nobody can be at a building site or a closed gate", () => {
-    for (const id of ["o", "ql", "works", "gate2", "noentry", "nowhere"]) expect(publicPlace(id)).toBeNull();
+    for (const id of ["o", "ql", "works", "gate2", "gate3", "noentry", "nowhere"]) expect(publicPlace(id)).toBeNull();
     expect(publicPlace("lib")).toBe("lib");
   });
   it("a night in the hostel fits the server's limit of 12 hours", () => {

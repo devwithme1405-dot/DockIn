@@ -725,6 +725,15 @@ async function campusMap(page, tag, places) {
     await map.locator(".cm-hits").getByRole("button", { name: "O Block", exact: true }).click();
     await map.getByText(/Under construction/).waitFor();
     if (await map.getByRole("button", { name: /I'm here/ }).count()) throw new Error("a building site offers I'm here");
+    // Only Gate 1 opens.
+    for (const g of ["Gate 2", "Gate 3"]) {
+      await map.getByLabel("Search the campus", { exact: true }).fill(g);
+      await map.locator(".cm-hits").getByRole("button", { name: g, exact: true }).click();
+      await map.getByText("This gate is always closed").waitFor();
+      if (await map.getByRole("button", { name: /I'm here/ }).count()) throw new Error(`${g} is shut and offers I'm here`);
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: `${SHOTS}/${tag}-map-${g.replace(" ", "").toLowerCase()}.png` });
+    }
   }, page);
   await step(`${tag} map: hide me deletes it, Back closes it, a friend's chat opens`, async () => {
     await map.getByRole("button", { name: "Close", exact: true }).click();

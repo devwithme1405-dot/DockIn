@@ -82,7 +82,11 @@ const C = {
 
 /** Painted on roofs. Eight across; the names after them are twice as wide. */
 const LETTERS = ["A", "B", "H", "K", "N", "P", "GYM", ...Object.keys(HOSTELS)];
-const NAMES = ["MESS", "PAID MESS", "DOMINO'S", "INFINITY", "GREENOX", "SNAP EATS", "HOC", "HOTSPOT", "QUENCH", "TUCK SHOP", "LRC", "LAUNDRY", "SOUTHERN STORIES", "POWER", "SUBWAY", "STAGE", "RANGEELA"];
+const NAMES = ["MESS", "PAID MESS", "DOMINO'S", "INFINITY", "GREENOX", "SNAP EATS", "HOC", "HOTSPOT", "QUENCH", "TUCK SHOP", "LRC", "LAUNDRY", "SOUTHERN STORIES", "POWER", "SUBWAY", "STAGE", "RANGEELA",
+  // Melting Pot
+  "B2B", "BIG BEAR\nBITES", "BURRITO\nBRO", "CAKE\nSHOP", "PIZZA\nGALLERIA", "EGGSPERT", "THE COFFEE\nVAULT", "THE MOMO\nBOX", "KOBY", "THE CHATPATA\nAFFAIR"];
+/** The sheet they are written on: four rows of letters, then the names, four to a row. */
+export const SIGN_ROWS = 4 + Math.ceil(NAMES.length / 4);
 export const SIGN_WORDS = { small: LETTERS, wide: NAMES };
 
 /**
@@ -160,13 +164,13 @@ export function* buildWorld(): Generator<void, World> {
   const sign = (word: string, x: number, y: number, h: number, size: number) => {
     painted.push([X(x), Z(y), size * 0.5]);
     const i = LETTERS.indexOf(word);
-    decal(X(x), Z(y), h, size / 2, size / 2, (i % 8) / 8, Math.floor(i / 8) / 10, 1 / 8, 1 / 10);
+    decal(X(x), Z(y), h, size / 2, size / 2, (i % 8) / 8, Math.floor(i / 8) / SIGN_ROWS, 1 / 8, 1 / SIGN_ROWS);
   };
   /** A long name; metres, so shops can place their own. */
   const name = (word: string, x: number, z: number, h: number, size: number, way: Way = "x") => {
     painted.push([x, z, size * 0.6]);
     const i = NAMES.indexOf(word);
-    decal(x, z, h, size / 4, size / 2, (i % 4) / 4, 0.4 + Math.floor(i / 4) / 10, 1 / 4, 1 / 10, way);
+    decal(x, z, h, size / 4, size / 2, (i % 4) / 4, (4 + Math.floor(i / 4)) / SIGN_ROWS, 1 / 4, 1 / SIGN_ROWS, way);
   };
   /** A building: walls with windows, a pale rim, a coloured roof and the clutter on it. */
   const block = (x0: number, y0: number, x1: number, y1: number, h: number, roof: number, kind = WINDOWS, wall = C.wall, clutter = 1, holes?: Hole[]) => {
@@ -244,12 +248,7 @@ export function* buildWorld(): Generator<void, World> {
     lump(a - l, b - w, a + l, b + w, 0.3, 1.15, c);
     s.box(a - l * 0.55, b - w * 0.85, a + l * 0.55, b + w * 0.85, 1.15, 1.85, 0x2c3a49, c);
   };
-  const stall = (x: number, y: number, w: number, d: number, c: number, h = 3.4) => {
-    const [a, b] = [X(x), Z(y)];
-    lump(a - w / 2, b - d / 2, a + w / 2, b + d / 2, 0, h, 0xfff6e8, c, GLASS, 3, h);
-    s.box(a - w / 2 - 0.9, b - d / 2 - 0.9, a + w / 2 + 0.9, b + d / 2 + 0.9, h, h + 0.55, c);
-  };
-  /** A small shop: counter, glass, striped awning on its open side and the name on top. */
+  /** A small shop: counter, glass, striped awning on its open side and the name on top (none while it is not known). */
   const shop = (word: string, x0: number, y0: number, x1: number, y1: number, c: number, open: "x" | "-x" | "z" | "-z", h = 4.2) => {
     const [a, b, d, e] = [X(x0), Z(y0), X(x1), Z(y1)];
     lump(a, b, d, e, 0, h, 0xfff8ec, c, GLASS, 2.6, h);
@@ -266,6 +265,7 @@ export function* buildWorld(): Generator<void, World> {
     }
     if (long) lump(a + 0.6, face + 0.4 * k - 0.4, d - 0.6, face + 0.4 * k + 0.4, 0, 1.1, 0xd9a066, 0xf4d9b0);
     else lump(face + 0.4 * k - 0.4, b + 0.6, face + 0.4 * k + 0.4, e - 0.6, 0, 1.1, 0xd9a066, 0xf4d9b0);
+    if (!word) return;
     if (long) name(word, (a + d) / 2, (b + e) / 2, h + 0.35, Math.min((e - b) * 2.4, (d - a) * 0.96), open as Way);
     else name(word, (a + d) / 2, (b + e) / 2, h + 0.35, Math.min((d - a) * 2.4, (e - b) * 0.96));
   };
@@ -600,15 +600,40 @@ g.rect(292, -455, 585, 455, C.town);
     }
   }
   area(412, 38, 442, 120, C.sand);
-  stall(416, 50, 7, 9, 0xe8513f);
-  stall(416, 66, 6, 9, 0x2fa79b);
-  stall(416, 82, 6, 9, 0xffb52e);
-  stall(416, 99, 6, 9, 0xff7a33);
-  stall(438, 58, 6, 9, 0x3f9be2);
-  stall(438, 84, 6, 9, 0xe8513f);
-  stall(438, 101, 5, 7, 0x3aa76d);
+  // Melting Pot, as it stands: three shops across the far end look to its entrance, the
+  // others stand along both sides and look in at the seats.
+  shop("B2B", 413, 38.5, 423.5, 44, 0xe23d2e, "z");
+  shop("BIG BEAR\nBITES", 424.5, 38.5, 433, 44, 0xffb52e, "z");
+  shop("", 434, 38.5, 441.5, 44, 0x8a939c, "z");
   yield;
-  for (let i = 0; i < 8; i++) table(423 + (i % 2) * 8, 48 + Math.floor(i / 2) * 17, [0xff7a33, 0xffffff, 0xffc531, 0x3f9be2][i % 4]);
+  shop("BURRITO\nBRO", 412.5, 48.5, 418.5, 58, 0x2c8a63, "x");
+  shop("CAKE\nSHOP", 412.5, 59, 418.5, 68.5, 0xf08aa8, "x");
+  yield;
+  (
+    [
+      ["PIZZA\nGALLERIA", 0xc8372c],
+      ["EGGSPERT", 0xffc531],
+      ["THE COFFEE\nVAULT", 0x7a5238],
+      ["THE MOMO\nBOX", 0x2f7fc1],
+      ["KOBY", 0x17998b],
+      ["THE CHATPATA\nAFFAIR", 0xff7a33],
+    ] as const
+  ).forEach(([word, c], i) => shop(word, 435.5, 48.5 + i * 11.9, 441.5, 59.5 + i * 11.9, c, "-x"));
+  yield;
+  // Grey benches everywhere else, two to a table, with a way down the middle.
+  const benches = (x: number, y0: number, y1: number) => {
+    for (let y = y0; y <= y1; y += 3.6) {
+      const [a, b] = [X(x), Z(y)];
+      s.box(a - 0.4, b - 1, a + 0.4, b + 1, 0.68, 0.78, 0xb4bcc4);
+      s.box(a - 0.1, b - 0.7, a + 0.1, b + 0.7, 0, 0.68, 0x7d868f);
+      for (const k of [-0.95, 0.95]) s.box(a + k - 0.2, b - 1, a + k + 0.2, b + 1, 0.3, 0.46, 0x98a1aa);
+    }
+  };
+  benches(423.6, 51, 117.5);
+  benches(430.4, 51, 117.5);
+  yield;
+  benches(414.6, 72.5, 117.5);
+  benches(418.8, 72.5, 117.5);
   yield;
   // Zero Point: the circle everyone meets at.
   g.disc(X(421), Z(162), 17.5, C.walk, 0, 40);
@@ -656,9 +681,9 @@ g.rect(292, -455, 585, 455, C.town);
     s.box(X(x) - 0.7, Z(y - 9.4), X(x) + 0.7, Z(y + 9.4), 5, 6.3, 0xff7a33);
   }
   yield;
-  // Gate 2 stays shut: two steel leaves from pillar to pillar.
-  {
-    const [x, a, b] = [X(28.5), Z(162 - 8.2), Z(162 + 8.2)];
+  // Gates 2 and 3 stay shut: two steel leaves from pillar to pillar.
+  for (const [gx, gy] of [[28.5, 162], [749.2, 310.5]]) {
+    const [x, a, b] = [X(gx), Z(gy - 8.2), Z(gy + 8.2)];
     const m = (a + b) / 2;
     lump(x - 0.16, a, x + 0.16, b, 0, 5, 0x4d5b69);
     for (const [p, q] of [[a + 0.5, m - 0.25], [m + 0.25, b - 0.5]]) for (const y of [0.5, 2, 3.5]) for (const k of [-0.24, 0.24]) s.box(x + k - 0.06, p, x + k + 0.06, q, y, y + 1.2, 0x62717f);
@@ -1283,7 +1308,7 @@ export const ROUTES: Route[] = [
       [[421, 185], [421, 300], [421, 410]],
       [[440, 304], [575, 308], [660, 313], [722, 313]],
       [[561.5, 296], [561.5, 418]],
-      [[421, 145], [422, 112], [427, 95], [427, 45]],
+      [[421, 145], [423, 124], [427, 117], [427, 50]],
       [[430, 420], [574, 421], [650, 418]],
       [[52.5, 190], [52.5, 410]],
       [[488, 293], [512, 293], [540, 297]],

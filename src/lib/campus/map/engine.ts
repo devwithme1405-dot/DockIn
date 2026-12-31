@@ -3,7 +3,7 @@ import { mx, mz, UNIT, ZERO } from "@/lib/campus/map/places";
 import { firstLevel, LEVEL, LEVELS } from "@/lib/campus/map/quality";
 import { FS, VS } from "@/lib/campus/map/shaders";
 import { along, measure, shapes } from "@/lib/campus/map/shapes";
-import { buildWorld, ROUTES, SIGN_WORDS, type World } from "@/lib/campus/map/world";
+import { buildWorld, ROUTES, SIGN_ROWS, SIGN_WORDS, type World } from "@/lib/campus/map/world";
 
 /**
  * The 3D campus, drawn straight on WebGL2 with no library.
@@ -226,17 +226,19 @@ export class CampusMap {
   private letters() {
     const c = document.createElement("canvas");
     c.width = 1024;
-    c.height = 1280;
+    c.height = SIGN_ROWS * 128;
     const x = c.getContext("2d")!;
     x.fillStyle = "#fff";
     x.textAlign = "center";
     x.textBaseline = "middle";
     const font = (px: number) => (x.font = `800 ${px}px "Google Sans Flex", "Outfit", system-ui, sans-serif`);
-    /** As big as fits its cell. */
-    const write = (w: string, cx: number, cy: number, wide: number) => {
+    /** As big as fits its cell; a long name in two lines. */
+    const write = (word: string, cx: number, cy: number, wide: number) => {
+      const lines = word.split("\n");
       font(100);
-      font(Math.min(112, (100 * wide) / x.measureText(w).width));
-      x.fillText(w, cx, cy + 6);
+      const px = Math.min(lines.length > 1 ? 60 : 112, (100 * wide) / Math.max(...lines.map((l) => x.measureText(l).width)));
+      font(px);
+      lines.forEach((l, i) => x.fillText(l, cx, cy + (lines.length > 1 ? 3 : 6) + (i - (lines.length - 1) / 2) * px));
     };
     SIGN_WORDS.small.forEach((w, i) => write(w, (i % 8) * 128 + 64, Math.floor(i / 8) * 128 + 64, 112));
     SIGN_WORDS.wide.forEach((w, i) => write(w, (i % 4) * 256 + 128, 512 + Math.floor(i / 4) * 128 + 64, 236));
