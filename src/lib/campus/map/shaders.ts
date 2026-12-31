@@ -21,7 +21,7 @@ float rect(vec2 f,vec2 a,vec2 b,vec2 w){ vec2 s=smoothstep(a-w,a+w,f)*(1.-smooth
 void main(){
   if(pass==1){ o=vec4(.09,.16,.30,mix(.23,.30,night)); return; }
   if(pass==2){ float g=vt.x*vt.x; o=vec4(vc.rgb*g*.62*night,1.); return; }
-  if(pass==3){ float a=texture(tex,vt).a; o=vec4(mix(vec3(1.),vec3(.62,.68,.86),night),a*.92); return; }
+  if(pass==3){ float a=texture(tex,vt).a; o=vec4(vc.rgb*mix(vec3(1.),vec3(.62,.68,.86),night),a*.92); return; }
   vec3 N=normalize(vn); vec3 col=vc.rgb; float glow=0.;
   vec3 S=normalize(vec3(-.52,.84,.40));
   float d=dot(N,S);

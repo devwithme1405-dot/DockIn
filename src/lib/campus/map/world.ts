@@ -148,11 +148,11 @@ export function* buildWorld(): Generator<void, World> {
   const painted: [number, number, number][] = [];
   const roofs: [number, number, number, number, number, number][] = [];
   type Way = "x" | "z" | "-z";
-  const decal = (x: number, z: number, h: number, a: number, b: number, u: number, v: number, du: number, dv: number, way: Way = "x") => {
+  const decal = (x: number, z: number, h: number, a: number, b: number, u: number, v: number, du: number, dv: number, way: Way = "x", ink = 0xffffff) => {
     // Read from Gate 1, looking down the campus: up is +x, right is +z. A shop facing z reads from its own front.
     const at = (i: number, j: number, q: number, r: number) => {
       const [px, pz] = way === "x" ? [i * a, j * b] : way === "z" ? [j * b, -i * a] : [-j * b, i * a];
-      signs.v(x + px, h + 0.12, z + pz, 0, 1, 0, 0xffffff, SIGN, u + q * du, v + r * dv);
+      signs.v(x + px, h + 0.12, z + pz, 0, 1, 0, ink, SIGN, u + q * du, v + r * dv);
     };
     at(-1, -1, 0, 1);
     at(-1, 1, 1, 1);
@@ -167,10 +167,10 @@ export function* buildWorld(): Generator<void, World> {
     decal(X(x), Z(y), h, size / 2, size / 2, (i % 8) / 8, Math.floor(i / 8) / SIGN_ROWS, 1 / 8, 1 / SIGN_ROWS);
   };
   /** A long name; metres, so shops can place their own. */
-  const name = (word: string, x: number, z: number, h: number, size: number, way: Way = "x") => {
+  const name = (word: string, x: number, z: number, h: number, size: number, way: Way = "x", ink?: number) => {
     painted.push([x, z, size * 0.6]);
     const i = NAMES.indexOf(word);
-    decal(x, z, h, size / 4, size / 2, (i % 4) / 4, (4 + Math.floor(i / 4)) / SIGN_ROWS, 1 / 4, 1 / SIGN_ROWS, way);
+    decal(x, z, h, size / 4, size / 2, (i % 4) / 4, (4 + Math.floor(i / 4)) / SIGN_ROWS, 1 / 4, 1 / SIGN_ROWS, way, ink);
   };
   /** A building: walls with windows, a pale rim, a coloured roof and the clutter on it. */
   const block = (x0: number, y0: number, x1: number, y1: number, h: number, roof: number, kind = WINDOWS, wall = C.wall, clutter = 1, holes?: Hole[]) => {
@@ -248,11 +248,12 @@ export function* buildWorld(): Generator<void, World> {
     lump(a - l, b - w, a + l, b + w, 0.3, 1.15, c);
     s.box(a - l * 0.55, b - w * 0.85, a + l * 0.55, b + w * 0.85, 1.15, 1.85, 0x2c3a49, c);
   };
-  /** A small shop: counter, glass, striped awning on its open side and the name on top (none while it is not known). */
-  const shop = (word: string, x0: number, y0: number, x1: number, y1: number, c: number, open: "x" | "-x" | "z" | "-z", h = 4.2) => {
+  /** A small shop: counter, glass, striped awning on its open side and the name on top (none while it is not known).
+   *  `two` is its second colour, on the edge and in the stripes; `ink` the name's. */
+  const shop = (word: string, x0: number, y0: number, x1: number, y1: number, c: number, open: "x" | "-x" | "z" | "-z", { two = 0, ink = 0xffffff, h = 4.2 }: { two?: number; ink?: number; h?: number } = {}) => {
     const [a, b, d, e] = [X(x0), Z(y0), X(x1), Z(y1)];
     lump(a, b, d, e, 0, h, 0xfff8ec, c, GLASS, 2.6, h);
-    s.box(a - 0.3, b - 0.3, d + 0.3, e + 0.3, h - 0.9, h + 0.35, c);
+    s.box(a - 0.3, b - 0.3, d + 0.3, e + 0.3, h - 0.9, h + 0.35, two || c, c);
     const long = open === "z" || open === "-z";
     const [from, to] = long ? [a, d] : [b, e];
     const n = Math.max(4, Math.round((to - from) / 1.3));
@@ -261,13 +262,13 @@ export function* buildWorld(): Generator<void, World> {
     for (let i = 0; i < n; i++) {
       const [p, q] = [from + ((to - from) * i) / n, from + ((to - from) * (i + 1)) / n];
       const pt = (t: number, out: number, y: number) => (long ? [t, y, face + out * k] : [face + out * k, y, t]);
-      s.quad(pt(p, 0.3, 3.2), pt(q, 0.3, 3.2), pt(q, 2.3, 2.4), pt(p, 2.3, 2.4), long ? [0, 0.9, 0.4 * k] : [0.4 * k, 0.9, 0], i % 2 ? 0xffffff : c);
+      s.quad(pt(p, 0.3, 3.2), pt(q, 0.3, 3.2), pt(q, 2.3, 2.4), pt(p, 2.3, 2.4), long ? [0, 0.9, 0.4 * k] : [0.4 * k, 0.9, 0], i % 2 ? (two ? c : 0xffffff) : two || c);
     }
     if (long) lump(a + 0.6, face + 0.4 * k - 0.4, d - 0.6, face + 0.4 * k + 0.4, 0, 1.1, 0xd9a066, 0xf4d9b0);
     else lump(face + 0.4 * k - 0.4, b + 0.6, face + 0.4 * k + 0.4, e - 0.6, 0, 1.1, 0xd9a066, 0xf4d9b0);
     if (!word) return;
-    if (long) name(word, (a + d) / 2, (b + e) / 2, h + 0.35, Math.min((e - b) * 2.4, (d - a) * 0.96), open as Way);
-    else name(word, (a + d) / 2, (b + e) / 2, h + 0.35, Math.min((d - a) * 2.4, (e - b) * 0.96));
+    if (long) name(word, (a + d) / 2, (b + e) / 2, h + 0.35, Math.min((e - b) * 2.4, (d - a) * 0.96), open as Way, ink);
+    else name(word, (a + d) / 2, (b + e) / 2, h + 0.35, Math.min((d - a) * 2.4, (e - b) * 0.96), "x", ink);
   };
   const crane = (x: number, y: number, h: number, reach: number, turn: number) => {
     const [a, b] = [X(x), Z(y)];
@@ -603,37 +604,34 @@ g.rect(292, -455, 585, 455, C.town);
   // Melting Pot, as it stands: three shops across the far end look to its entrance, the
   // others stand along both sides and look in at the seats.
   shop("B2B", 413, 38.5, 423.5, 44, 0xe23d2e, "z");
-  shop("BIG BEAR\nBITES", 424.5, 38.5, 433, 44, 0xffb52e, "z");
+  shop("BIG BEAR\nBITES", 424.5, 38.5, 433, 44, 0xf0542a, "z", { two: 0xff8a2b });
   shop("", 434, 38.5, 441.5, 44, 0x8a939c, "z");
   yield;
-  shop("BURRITO\nBRO", 412.5, 48.5, 418.5, 58, 0x2c8a63, "x");
-  shop("CAKE\nSHOP", 412.5, 59, 418.5, 68.5, 0xf08aa8, "x");
+  shop("BURRITO\nBRO", 412.5, 48.5, 418.5, 58, 0xffc22e, "x", { two: 0xf47a1f, ink: 0x8a3200 });
+  shop("CAKE\nSHOP", 412.5, 59, 418.5, 68.5, 0x35a05f, "x");
   yield;
   (
     [
-      ["PIZZA\nGALLERIA", 0xc8372c],
-      ["EGGSPERT", 0xffc531],
-      ["THE COFFEE\nVAULT", 0x7a5238],
-      ["THE MOMO\nBOX", 0x2f7fc1],
-      ["KOBY", 0x17998b],
-      ["THE CHATPATA\nAFFAIR", 0xff7a33],
+      ["PIZZA\nGALLERIA", 0xc8372c, {}],
+      ["EGGSPERT", 0xffc531, {}],
+      ["THE COFFEE\nVAULT", 0x17462f, { two: 0x14181a }],
+      ["THE MOMO\nBOX", 0xffffff, { two: 0xe23d2e, ink: 0xd22f22 }],
+      ["KOBY", 0xffffff, { two: 0x2f7fc1, ink: 0x1f6cb0 }],
+      ["THE CHATPATA\nAFFAIR", 0xff7a33, {}],
     ] as const
-  ).forEach(([word, c], i) => shop(word, 435.5, 48.5 + i * 11.9, 441.5, 59.5 + i * 11.9, c, "-x"));
+  ).forEach(([word, c, more], i) => shop(word, 435.5, 48.5 + i * 11.9, 441.5, 59.5 + i * 11.9, c, "-x", more));
   yield;
-  // Grey benches everywhere else, two to a table, with a way down the middle.
-  const benches = (x: number, y0: number, y1: number) => {
-    for (let y = y0; y <= y1; y += 3.6) {
-      const [a, b] = [X(x), Z(y)];
-      s.box(a - 0.4, b - 1, a + 0.4, b + 1, 0.68, 0.78, 0xb4bcc4);
-      s.box(a - 0.1, b - 0.7, a + 0.1, b + 0.7, 0, 0.68, 0x7d868f);
-      for (const k of [-0.95, 0.95]) s.box(a + k - 0.2, b - 1, a + k + 0.2, b + 1, 0.3, 0.46, 0x98a1aa);
+  // A few long grey tables, a long bench on either side, and a way down the middle.
+  for (const [x, y] of [[423.4, 58], [423.4, 84], [423.4, 110], [430.6, 58], [430.6, 84], [430.6, 110], [416, 84], [416, 110]]) {
+    const [a, b] = [X(x), Z(y)];
+    s.box(a - 0.5, b - 5.6, a + 0.5, b + 5.6, 0.7, 0.82, 0xb4bcc4);
+    for (const k of [-4.6, 0, 4.6]) s.box(a - 0.35, b + k - 0.1, a + 0.35, b + k + 0.1, 0, 0.7, 0x7d868f);
+    for (const k of [-1.15, 1.15]) {
+      s.box(a + k - 0.26, b - 5.6, a + k + 0.26, b + 5.6, 0.38, 0.5, 0x98a1aa);
+      for (const m of [-4.6, 0, 4.6]) s.box(a + k - 0.18, b + m - 0.1, a + k + 0.18, b + m + 0.1, 0, 0.38, 0x7d868f);
     }
-  };
-  benches(423.6, 51, 117.5);
-  benches(430.4, 51, 117.5);
-  yield;
-  benches(414.6, 72.5, 117.5);
-  benches(418.8, 72.5, 117.5);
+    shadow(a - 1.4, b - 5.6, a + 1.4, b + 5.6, 0.6);
+  }
   yield;
   // Zero Point: the circle everyone meets at.
   g.disc(X(421), Z(162), 17.5, C.walk, 0, 40);
