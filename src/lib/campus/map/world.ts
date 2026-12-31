@@ -334,7 +334,7 @@ export function* buildWorld(): Generator<void, World> {
     shadow(a, b, c, d, floors * H);
   };
   /** Sheets round a building site, green and red unless said otherwise; `open` stops at the last corner. */
-  const fence = (list: [number, number][], { open = false, two = [0x27b062, 0xf2453b], rim = 0xffffff, h = 3.8 } = {}) => {
+  const fence = (list: [number, number][], { open = false, two = [0x27b062, 0xf2453b], rim = 0xffffff, h = 3.8, thick = 0.22 } = {}) => {
     let i = 0;
     for (let n = 0; n < list.length - (open ? 1 : 0); n++) {
       const [a, b] = [list[n], list[(n + 1) % list.length]].map(([x, y]): P2 => [X(x), Z(y)]);
@@ -347,11 +347,13 @@ export function* buildWorld(): Generator<void, World> {
         const e = d + step;
         s.quad(at(d, 0.15, 0), at(e, 0.15, 0), at(e, 0.15, h), at(d, 0.15, h), [-uz, 0, ux], c);
         s.quad(at(e, -0.15, 0), at(d, -0.15, 0), at(d, -0.15, h), at(e, -0.15, h), [uz, 0, -ux], c);
-        s.quad(at(d, 0.22, h), at(e, 0.22, h), at(e, -0.22, h), at(d, -0.22, h), [0, 1, 0], rim);
+        s.quad(at(d, thick, h), at(e, thick, h), at(e, -thick, h), at(d, -thick, h), [0, 1, 0], rim);
       }
       sh.flat([a, b, [b[0] + 3 * SX, b[1] + 3 * SZ], [a[0] + 3 * SX, a[1] + 3 * SZ]], 0);
     }
   };
+  /** All green, along a road. */
+  const green = { open: true, two: [0x1fa056, 0x2bb567], rim: 0x4fd08a, h: 3.4, thick: 0.6 };
   const boards = (x0: number, y0: number, x1: number, y1: number) => fence([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
   const heap = (x: number, y: number, r: number, c: number) => {
     s.tube(X(x), Z(y), r, 0.05, 0, r * 0.62, c, 9);
@@ -509,7 +511,7 @@ g.rect(292, -455, 585, 455, C.town);
     // Ring road and gates.
     [17, 155, 725, 169], [437, 169, 734, 177], [45, 155, 54, 432], [45, 423, 734, 432], [725, 169, 734, 320], [17, 288, 55, 318], [45, -30, 54, 155], [725, 304, 775, 317],
     // Between the buildings.
-    [118, 167, 126, 332], [118, 247, 263, 333], [265, 167, 273, 409], [340, 167, 348, 421], [263, 290, 350, 312], [120, 410, 340, 422], [331, 340, 348, 421],
+    [118, 247, 126, 332], [118, 247, 263, 333], [265, 247, 273, 409], [340, 182, 348, 421], [263, 290, 350, 312], [120, 410, 340, 422], [331, 340, 348, 421],
     [347, 293, 437, 314], [418.6, 245, 437, 423], [418.6, 169, 425, 246], [437, 278, 668, 318], [556, 292, 566, 423], [437, 418, 734, 424],
     [585, 293, 725, 318], [654, 317, 664, 418], [652, 424, 730, 533], [664, 418, 742, 432], [348, 182, 412, 192], [417.2, 119, 424.8, 150],
     // Through and around the hostels.
@@ -590,9 +592,10 @@ g.rect(292, -455, 585, 455, C.town);
     s.box(X(536) - 0.7, Z(100) - 6.8, X(536) + 0.7, Z(100) - 5.6, 0.7, 3, 0x7d8894);
     fence([[468, 151], [468, 36], [740, 36], [740, 151]], { open: true });
     // Along the road the sheets are all green, and they run on right round Melting Pot, open only where its path goes in.
-    const green = { open: true, two: [0x1fa056, 0x2bb567], rim: 0xc9f0d6, h: 3 };
     fence([[740, 151], [447, 151], [447, 34], [408, 34], [408, 126], [415.5, 126]], green);
     fence([[426.5, 126], [447, 126]], green);
+    // The road from Gate 2 runs straight to Zero Point: nothing turns off it on this side, where the building goes on.
+    fence([[64, 208], [57, 205], [57, 172], [402, 172], [402, 181]], green);
   }
   area(311, 78, 337, 111, C.sand);
   yield;
@@ -1218,7 +1221,7 @@ g.rect(292, -455, 585, 455, C.town);
   yield;
   row(288, 151.5, 398, 151.5, 11, 0.95);
   yield;
-  for (const y of [171.6, 177.4]) row(73, y, 338, y, 26, 0.9);
+  row(73, 178, 392, 178, 31, 0.9);
   yield;
   row(72, 37, 330, 37, 21, 1);
   yield;
@@ -1255,7 +1258,9 @@ g.rect(292, -455, 585, 455, C.town);
   yield;
   row(353, 200, 353, 284, 6, 0.75);
   yield;
-  row(122, 218, 122, 262, 3, 0.8);
+  row(122, 188, 122, 262, 6, 0.8);
+  yield;
+  row(268.5, 192, 268.5, 238, 4, 0.8);
   yield;
   row(134, 274, 248, 274, 9, 0.6);
   yield;
@@ -1312,10 +1317,10 @@ export const ROUTES: Route[] = [
   { kind: "car", color: 0x3f7fc1, speed: 18, at: 0.05, path: road(-11.5).reverse() },
   ...(
     [
-      [[122, 172], [122, 270], [122, 320], [260, 320]],
-      [[269, 172], [269, 300], [269, 405]],
+      [[122, 254], [122, 270], [122, 320], [260, 320]],
+      [[269, 254], [269, 300], [269, 405]],
       [[260, 300], [344, 300], [430, 302], [560, 303]],
-      [[344, 180], [344, 330], [335, 340], [335, 414]],
+      [[344, 188], [344, 330], [335, 340], [335, 414]],
       [[421, 185], [421, 300], [421, 410]],
       [[440, 304], [575, 308], [660, 313], [722, 313]],
       [[561.5, 296], [561.5, 418]],
