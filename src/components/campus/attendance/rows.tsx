@@ -80,9 +80,9 @@ export function Empty({ camu, stale, name }: { camu: boolean; stale: boolean; na
   return (
     <div className="mx-5 rounded-3xl bg-card px-5 py-5">
       {stale && <Pic3D pic="todo" size={64} className="mb-2" />}
-      <p className="text-[17px] font-bold">{stale ? `No ${name} classes yet` : camu ? "Fetching from Camu" : "No subjects yet"}</p>
+      <p className="text-[17px] font-bold">{stale ? `No ${name} classes yet` : camu ? "MyCamu shows no subjects yet" : "No subjects yet"}</p>
       <p className="mt-1 text-[15px] text-muted">
-        {stale ? "Your subjects show up after the first marked class." : camu ? "Your subjects appear here in a moment." : "Add your subjects and weekly classes in the timetable."}
+        {stale ? "Your subjects show up after the first marked class." : camu ? "They appear here by themselves once your semester is up on MyCamu." : "Add your subjects and weekly classes in the timetable."}
       </p>
       {!camu && (
         <Link href="/attendance/timetable" className="btn-leather mt-4 inline-flex h-11 items-center rounded-full px-5 text-[15px]">

@@ -1,5 +1,5 @@
-import { attendance } from "@/server/camu/client";
-import { camuSession } from "@/server/camu/route";
+import { camuEndpoint } from "@/server/camu/route";
+import { semesterAttendance } from "@/server/camu/session";
 
 /** Overall and per-subject attendance. */
-export const GET = camuSession("attendance", {}, attendance);
+export const GET = camuEndpoint("attendance", {}, ({ me }) => semesterAttendance(me));

@@ -63,7 +63,7 @@ export function CamuStatus({ camu, className }: { camu: CamuState; className?: s
         <TriangleAlert size={18} className="shrink-0 text-warn" />
         <p className="min-w-0 flex-1 text-[13.5px] leading-snug">
           <b className="font-semibold">Camu signed you out.</b>{" "}
-          <span className="text-muted">Numbers are from {timeAgo(camu.syncedAt)}.</span>
+          <span className="text-muted">Numbers are from {timeAgo(camu.syncedAt)}.{isNativeApp() ? " Add the parents login in Profile and this won't happen again." : ""}</span>
         </p>
         <button
           onClick={() => run(connectCamu)}
@@ -138,7 +138,9 @@ export function ConnectCamu({ compact = false, onDone }: { compact?: boolean; on
       title={on ? "Camu connected" : "Connect Camu"}
       body={
         on
-          ? `${camu?.subjects?.length ?? 0} subjects · updated ${timeAgo(camu?.syncedAt)}`
+          ? !camu?.subjects?.length
+            ? (camu?.error ?? (camu?.syncedAt ? "You're signed in. MyCamu has no subjects for you yet." : "You're signed in. Getting your details…"))
+            : `${camu.subjects.length} subjects · updated ${timeAgo(camu.syncedAt)}`
           : native
             ? "Attendance, today's classes and rooms, straight from Camu. Sign in with Microsoft, like always."
             : "Attendance, classes, mess and outpasses, straight from MyCamu."
@@ -238,7 +240,11 @@ export function ConnectApprover({ compact = false, asking = false, onDone }: { c
       icon={<Stamp size={19} />}
       done={on}
       title={on ? "Parents approval login on" : "Parents approval login"}
-      body={on ? `Approve your own passes in one tap${st.user ? ` · ${st.user}` : ""}.` : "The username and password your college gave for approving passes. Type it once and DockIn approves with one tap from then on."}
+      body={
+        on
+          ? `Approves your passes in one tap, and keeps MyCamu signed in${st.user ? ` · ${st.user}` : ""}.`
+          : "The username and password your college gave for approving passes. Type it once: DockIn approves with one tap, and MyCamu never asks you to sign in again."
+      }
       compact={compact}
       action={
         on ? (

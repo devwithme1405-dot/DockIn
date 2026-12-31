@@ -134,9 +134,9 @@ export default function AttendancePage() {
   const subjectList =
     stats.length === 0 ? (
       <Notebook rings={false} className="mx-5 px-5 py-7 text-center">
-        <p className="font-bold">{camu ? "Fetching from Camu" : "No subjects yet"}</p>
+        <p className="font-bold">{camu ? "MyCamu shows no subjects yet" : "No subjects yet"}</p>
         <p className="mt-1 text-[13.5px] text-muted">
-          {camu ? "Your subjects appear here in a moment." : "Add your subjects and weekly classes in the timetable."}
+          {camu ? "They appear here by themselves once your semester is up on MyCamu." : "Add your subjects and weekly classes in the timetable."}
         </p>
         {!camu && (
           <Link href="/attendance/timetable" className="btn-leather mt-4 inline-flex h-11 items-center rounded-2xl px-5 text-[14px]">

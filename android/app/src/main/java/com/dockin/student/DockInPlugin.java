@@ -105,23 +105,25 @@ public class DockInPlugin extends Plugin {
     }
 
     /** The Camu sign-in screen closed: signed in, or not. */
-    static void camuFinished(final boolean ok, String name) {
+    static void camuFinished(final boolean ok, String why) {
         final DockInPlugin p = live.get();
         if (p == null || p.pendingCamu == null) return;
         final PluginCall call = p.pendingCamu;
         p.pendingCamu = null;
         if (!ok) {
-            call.reject("Camu was not connected.");
+            call.reject("Camu was not connected.", why == null ? "closed" : why);
             return;
         }
-        final Context c = p.getContext();
+        // Connected is connected: the screens fill in as the figures come (deliverCollege).
+        p.resolveState(call, College.state(p.getContext()));
+        p.fillCamu();
+    }
+
+    /** Everything from MyCamu, behind the screens. */
+    private void fillCamu() {
+        final Context c = getContext();
         CollegeJob.schedule(c);
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                p.resolveState(call, College.sync(c, true));
-            }
-        }, "dockin-camu-first").start();
+        new Thread(() -> College.sync(c, true), "dockin-camu-first").start();
     }
 
     /** The self-approval screen closed: whether a login is now saved and taught. */
@@ -369,17 +371,30 @@ public class DockInPlugin extends Plugin {
     }
 
     /**
-     * Quietly renews an expired Camu session. Shows a "Reconnecting…" screen and
-     * rides the sign-in Microsoft already remembers; only if that needs a tap does
-     * the page appear. Does nothing (and is cheap to call) when Camu is not set up.
+     * Quietly renews an expired Camu session. With the parents' login saved nothing is
+     * seen at all. Without it a "Reconnecting…" screen rides the sign-in Microsoft
+     * already remembers, and only if that needs a tap does the page appear. Does
+     * nothing (and is cheap to call) when Camu is not set up.
      */
     @PluginMethod
-    public void renewCamu(PluginCall call) {
-        if (!Camu.connected(getContext())) {
+    public void renewCamu(final PluginCall call) {
+        final Context c = getContext();
+        if (!Camu.connected(c)) {
             call.reject("Camu is not connected.");
             return;
         }
-        openCamuSignIn(call, true);
+        new Thread(() -> {
+            try {
+                if (Camu.renew(c, null)) {
+                    resolveState(call, College.sync(c, false));
+                    return;
+                }
+            } catch (IOException e) {
+                call.reject("Couldn't reach MyCamu.", "network"); // its page would not open either
+                return;
+            }
+            getActivity().runOnUiThread(() -> openCamuSignIn(call, true));
+        }, "dockin-camu-renew").start();
     }
 
     private void openCamuSignIn(PluginCall call, boolean silent) {
@@ -495,8 +510,12 @@ public class DockInPlugin extends Plugin {
             @Override
             public void run() {
                 try {
-                    Approver.signIn(c, user, pass);
+                    JSONObject who = Approver.signIn(c, user, pass);
+                    // The same login reads attendance, timetable and mess: if MyCamu is not
+                    // connected here, or was signed out, it is now.
+                    boolean needed = !Camu.connected(c) || College.signedOut(c);
                     call.resolve();
+                    if (needed && who != null && Camu.adopt(c, who)) fillCamu();
                 } catch (Approver.Wrong e) {
                     call.reject("MyCamu didn't accept that username or password.", "wrong");
                 } catch (Exception e) {

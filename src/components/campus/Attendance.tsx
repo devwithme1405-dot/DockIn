@@ -143,9 +143,10 @@ export function CampusAttendance({
     },
     [toast],
   );
-  // Once a day while the college is still on the old semester, look by itself.
+  // Once a day while the college is still on the old semester, or has no subjects yet, look by itself.
+  const waiting = !!camu && !sem.soon && (sem.stale || (!!camu.syncedAt && !camu.subjects?.length));
   useEffect(() => {
-    if (!sem.stale || !camu) return;
+    if (!waiting) return;
     try {
       if (localStorage.getItem("dockin-sem-check") === today) return;
       localStorage.setItem("dockin-sem-check", today);
@@ -154,7 +155,7 @@ export function CampusAttendance({
     }
     const id = window.setTimeout(() => void check(true), 1500);
     return () => window.clearTimeout(id);
-  }, [sem.stale, camu, today, check]);
+  }, [waiting, today, check]);
 
   const classesByDate = useMemo(() => {
     const m = new Map((sem.left?.days ?? []).map((d) => [d.date, d.ids]));

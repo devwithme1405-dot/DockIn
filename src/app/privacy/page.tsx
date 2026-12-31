@@ -112,6 +112,7 @@ export default function Privacy() {
             </li>
             <li>
               Android: if you add the parents&rsquo; approval login, it is kept encrypted on your phone only.
+              DockIn uses it to approve your passes, and to sign in to Camu again when Camu signs you out.
               It stays through logging out, and is wiped if someone else signs in on that phone.
             </li>
             <li>

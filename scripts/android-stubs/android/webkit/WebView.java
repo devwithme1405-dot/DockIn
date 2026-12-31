@@ -1,6 +1,7 @@
 package android.webkit;
 import android.view.View;
 public class WebView extends View {
+  public void reload() {}
   public WebView(android.content.Context c) { super(c); }
   public class WebViewTransport { public void setWebView(WebView w) {} }
   public boolean canGoBack() { return false; }

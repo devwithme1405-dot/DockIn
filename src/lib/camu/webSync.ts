@@ -21,7 +21,8 @@ import { camuWeb, CamuWebError } from "./web";
 
 type Dict = Record<string, unknown>;
 
-const asArr = (v: unknown): Dict[] => (Array.isArray(v) ? (v as Dict[]) : []);
+/** A list's entries that are something: MyCamu has holes in its lists. */
+const asArr = (v: unknown): Dict[] => (Array.isArray(v) ? v.filter((x): x is Dict => !!x && typeof x === "object") : []);
 const num = (v: unknown, d = 0): number => {
   const n = Number(v);
   return Number.isFinite(n) ? n : d;
@@ -79,7 +80,7 @@ export function extractTimetable(raw: unknown): { periods: Dict[]; holidays: Dic
 /** One scheduled class (College.java periods()). */
 export function mapPeriods(raw: Dict[]): CamuPeriod[] {
   const out: CamuPeriod[] = [];
-  for (const p of raw) {
+  for (const p of asArr(raw)) {
     const start = str(p.start);
     const end = str(p.end);
     if (start.length < 16) continue;
@@ -102,7 +103,7 @@ export function mapPeriods(raw: Dict[]): CamuPeriod[] {
 /** Holidays (College.java holidays()); Camu's `end` is the day after the last. */
 export function mapHolidays(raw: Dict[]): CamuHoliday[] {
   const out: CamuHoliday[] = [];
-  for (const h of raw) {
+  for (const h of asArr(raw)) {
     const start = str(h.start);
     const end = str(h.end) || start;
     if (start.length < 10) continue;
@@ -168,7 +169,8 @@ const HISTORY_MS = 24 * 3600_000;
  * class-by-class record is a request per subject, so only the subjects whose
  * totals moved are asked for; `full` asks for all.
  *
- * Throws only when attendance itself can't be read for a real reason (network);
+ * Attendance, timetable and mess stand alone: one that fails keeps its last copy and
+ * holds nothing back. Throws only when none of them came (network);
  * an expired session comes back as a normal state with `expired: true`, and a
  * missing link as `connected: false`, so the caller can show the right screen.
  */
@@ -177,37 +179,51 @@ export async function fetchWebCamu(was: CamuState | undefined, full: boolean): P
   // Timetable and mess are extras: neither waits for the other, nor fails the sync.
   const extras = Promise.allSettled([camuWeb.timetable(day(-7), day(14)), camuWeb.mess()]);
 
-  let att: Dict;
+  const before = was?.connected ? was : undefined;
+  let att: Dict | null = null;
+  let trouble: unknown = null;
   try {
     att = (await camuWeb.attendance()) as Dict;
   } catch (e) {
     if (e instanceof CamuWebError) {
       if (e.kind === "expired") return { ...was, connected: true, expired: true, error: "MyCamu signed you out. Reconnect to keep attendance updating." };
-      if (e.needsLink) return { connected: false };
+      // The password was changed in MyCamu, or it was disconnected on another phone. What is here can still be read.
+      if (e.needsLink) return was?.connected ? { ...was, expired: true, error: e.message } : { connected: false };
     }
-    throw e;
+    trouble = e;
   }
 
-  const before = was?.connected ? was : undefined;
-  const subjects = mapSubjects(att ?? {});
-  const camu: CamuState = { ...before, connected: true, expired: false, error: undefined, syncedAt: now, overall: mapOverall(att ?? {}), subjects };
-
   const [table, mess] = await extras;
+  if (trouble && table.status === "rejected" && mess.status === "rejected") throw trouble;
+
+  // No subjects between two semesters: what was here stays until the new ones come.
+  const theirs = mapSubjects(att ?? {});
+  const got = theirs.length > 0;
+  const subjects = got || !before?.subjects ? theirs : before.subjects;
+  const camu: CamuState = {
+    ...before,
+    connected: true,
+    expired: false,
+    error: trouble ? `MyCamu isn't giving attendance right now. ${before?.subjects?.length ? "These are your last figures." : "DockIn keeps asking."}` : undefined,
+    syncedAt: now,
+    overall: got || !before?.overall ? mapOverall(att ?? {}) : before.overall,
+    subjects,
+  };
   if (table.status === "fulfilled") {
     const { periods, holidays } = extractTimetable(table.value);
     camu.periods = mapPeriods(periods);
     camu.holidays = mapHolidays(holidays);
   }
   if (mess.status === "fulfilled") {
-    const { menu, qr } = mess.value;
+    const { menu, qr } = mess.value ?? { menu: null, qr: null };
     const fresh = mapCafeteria((menu ?? null) as Dict | null, (qr ?? null) as Dict | null);
     // The pass does not change: one bad moment must not take it off the phone at the counter.
-    camu.cafeteria = { ...fresh, qr: fresh.qr || before?.cafeteria?.qr };
+    camu.cafeteria = { ...before?.cafeteria, ...fresh, qr: fresh.qr || before?.cafeteria?.qr };
   }
 
   const old = new Map((before?.subjects ?? []).map((s) => [s.id, s]));
   const all = full || !before?.history || now - (before.historyAt ?? 0) > HISTORY_MS;
-  const moved = subjects.filter((s) => s.id && (all || !before?.history?.[s.id] || old.get(s.id)?.present !== s.present || old.get(s.id)?.total !== s.total));
+  const moved = !got ? [] : subjects.filter((s) => s.id && (all || !before?.history?.[s.id] || old.get(s.id)?.present !== s.present || old.get(s.id)?.total !== s.total));
   if (moved.length) {
     const history: Record<string, CamuClass[]> = { ...before?.history };
     const read = await Promise.allSettled(moved.map(async (s) => void (history[s.id] = mapClasses(await camuWeb.history(s.id)))));

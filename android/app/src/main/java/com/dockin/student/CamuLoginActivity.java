@@ -23,6 +23,8 @@ import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
@@ -97,8 +99,9 @@ public class CamuLoginActivity extends Activity {
     /** Reads the student's ids out of Camu's own saved state, or "" before sign-in. */
     private static final String READ_IDS =
             "(function(){try{var r=localStorage.getItem('persist:root');if(!r)return '';"
-                    + "var cs=JSON.parse(r).common||'{}';var c=JSON.parse(cs);var p=c.Progression;"
-                    + "if(!p||!p.StuID||!p.CmProgID&&!p._id)return '';"
+                    + "var cs=JSON.parse(r).common||'{}';var c=JSON.parse(cs);var p=c.Progression||{};"
+                    // Between two semesters there can be no Progression: who the student is still stands in the sign-in.
+                    + "var st=(c.loginDetails&&c.loginDetails.Student&&c.loginDetails.Student[0])||{};var sid=p.StuID||st.StuID;if(!sid)return '';"
                     + "var n=(c.loginDetails&&c.loginDetails.Name)||'';"
                     // The enrollment number (e.g. S25CSEU0155): from a named field
                     // first, else the college email's local part, else any value
@@ -114,7 +117,7 @@ public class CamuLoginActivity extends Activity {
                     + "var uid='',uk=['LoggedInId','loggedInId','UsrId','UsrID','UserId','UserID','userId','_id'];"
                     + "for(var u=0;u<uk.length&&!uid;u++){var uv=ld[uk[u]];if(uv&&/^[a-f0-9]{24}$/.test(String(uv)))uid=String(uv);}"
                     + "return JSON.stringify({InId:p.InId,PrID:p.PrID,CrID:p.CrID,DeptID:p.DeptID,SemID:p.SemID,"
-                    + "AcYr:p.AcYr,CmProgID:p._id||p.CmProgID,StuID:p.StuID,isFE:!!p.isFE,name:n,sem:p.SemName||'',enr:en,loggedInId:uid});"
+                    + "AcYr:p.AcYr,CmProgID:p._id||p.CmProgID,StuID:sid,isFE:!!p.isFE,name:n,sem:p.SemName||'',enr:en,loggedInId:uid});"
                     + "}catch(e){return ''}})()";
 
     /** Empties Camu's localStorage, sessionStorage and IndexedDB for its origin. */
@@ -256,6 +259,14 @@ public class CamuLoginActivity extends Activity {
     /** Camu's page waiting for a file from the picker. */
     private ValueCallback<Uri[]> pickFor;
     private boolean checking = false;
+    /** When the page first showed a signed-in student without a semester; 0 if it has not. */
+    private long bareSince = 0;
+    /** Signed in, but MyCamu could not be asked, this many times in a row. */
+    private int unanswered = 0;
+    /** Why it was not connected, for the admin's list: closed, page, unreachable. */
+    private String why = "closed";
+    /** How long the semester may still be on its way before it counts as "there is none". */
+    private static final long BARE_MS = 8_000;
     /** True while the last person's Camu state is being wiped; no sign-in checks then. */
     private boolean wiping = false;
 
@@ -264,6 +275,13 @@ public class CamuLoginActivity extends Activity {
         public void run() {
             check();
             if (!done) handler.postDelayed(this, 1500);
+        }
+    };
+
+    private final Runnable reload = new Runnable() {
+        @Override
+        public void run() {
+            if (!done && web != null) web.reload();
         }
     };
 
@@ -475,6 +493,16 @@ public class CamuLoginActivity extends Activity {
         if (ua != null) s.setUserAgentString(ua.replace("; wv)", ")"));
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
         w.setWebViewClient(new WebViewClient() {
+            /** MyCamu's page did not come. A blank page says nothing, so say it, and try again. */
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (view != web || !request.isForMainFrame() || done) return;
+                why = "page";
+                if (!approver) note.setText("MyCamu's page isn't opening. Trying again…");
+                handler.removeCallbacks(reload);
+                handler.postDelayed(reload, 4000);
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 if (view != web) return;
@@ -735,6 +763,12 @@ public class CamuLoginActivity extends Activity {
             public void onReceiveValue(String value) {
                 JSONObject ids = parse(value);
                 if (ids == null || done || checking) return;
+                if (ids.optString("CmProgID").isEmpty()) {
+                    // Most often the page is still loading it.
+                    long now = System.currentTimeMillis();
+                    if (bareSince == 0) bareSince = now;
+                    if (now - bareSince < BARE_MS) return;
+                }
                 String cookie = CookieManager.getInstance().getCookie(Camu.BASE);
                 if (cookie == null || cookie.isEmpty()) return;
                 verify(cookie, ids, web.getSettings().getUserAgentString());
@@ -753,33 +787,39 @@ public class CamuLoginActivity extends Activity {
         }
     }
 
-    /** Proves the session reads attendance before calling it connected. */
+    /** Proves the session works before calling it connected. */
     private void verify(final String cookie, final JSONObject ids, final String ua) {
         checking = true;
-        note.setText("Signed in. Checking your attendance…");
+        note.setText("Signed in. Getting your details…");
         final android.content.Context app = getApplicationContext();
         new Thread(new Runnable() {
             @Override
             public void run() {
-                boolean ok;
+                boolean ok = false;
+                boolean unreachable = false;
                 try {
                     Camu.save(app, cookie, ids, ua);
-                    ok = Camu.attendance(app) != null;
+                    ok = Camu.alive(app);
                 } catch (Exception e) {
-                    ok = false;
+                    unreachable = true;
                 }
                 final boolean works = ok;
+                final boolean silentCamu = unreachable;
                 handler.post(new Runnable() {
                     @Override
                     public void run() {
                         checking = false;
-                        if (!works) {
-                            note.setText("Sign in with Microsoft, like always. DockIn only reads attendance.");
+                        // Signed in is signed in: MyCamu being slow is no reason to keep the page open.
+                        if (!works && !(silentCamu && ++unanswered >= 3)) {
+                            why = silentCamu ? "unreachable" : "closed";
+                            note.setText(silentCamu
+                                    ? "You are signed in, but MyCamu isn't answering. Trying again…"
+                                    : "Sign in with Microsoft, like always. DockIn only reads attendance.");
                             return;
                         }
                         done = true;
                         CookieManager.getInstance().flush();
-                        DockInPlugin.camuFinished(true, ids.optString("name", ""));
+                        DockInPlugin.camuFinished(true, null);
                         finish();
                     }
                 });
@@ -805,9 +845,10 @@ public class CamuLoginActivity extends Activity {
     protected void onDestroy() {
         handler.removeCallbacks(poll);
         handler.removeCallbacks(reveal);
+        handler.removeCallbacks(reload);
         give(null);
         if (approver) DockInPlugin.approverFinished(Approver.saved(getApplicationContext()));
-        else if (!done && !browse) DockInPlugin.camuFinished(false, null);
+        else if (!done && !browse) DockInPlugin.camuFinished(false, why);
         for (WebView w : new ArrayList<>(popups)) closePopup(w);
         if (web != null) {
             web.destroy();

@@ -99,6 +99,8 @@ export interface CamuCafeteria {
 
 export interface CamuState {
   connected: boolean;
+  /** One word for what went wrong with attendance last time: "http500", "shape", "net", "expired". Android only. */
+  why?: string;
   /** Camu ended the session; attendance shown is the last good copy. */
   expired?: boolean;
   syncedAt?: number;

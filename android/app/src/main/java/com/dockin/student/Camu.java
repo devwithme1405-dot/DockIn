@@ -18,9 +18,13 @@ import java.util.Map;
  * calls, with the session Camu gave him when he signed in inside DockIn (see
  * {@link CamuLoginActivity}). Nothing is ever written to Camu.
  *
- * The session is a cookie, kept encrypted in {@link Vault}. When Camu ends it,
- * every call answers 401 and the person is asked to sign in again — DockIn
- * never sees or stores the Microsoft password.
+ * The session is a cookie, kept encrypted in {@link Vault}. When MyCamu ends it, DockIn
+ * signs in again by itself with the parents' login, if that is saved ({@link Approver}):
+ * no page, nothing to tap. Without one the student is asked, because DockIn never sees
+ * or stores the Microsoft password.
+ *
+ * MyCamu can be slow, down, or answer one question and refuse the next. A question that
+ * only reads is asked twice; one that changes something is sent once.
  */
 final class Camu {
 
@@ -31,11 +35,26 @@ final class Camu {
     /** MyCamu's own id for the signed-in login (sent as `loggedInId` with a pass). */
     static final String K_LOGIN = "camu.loginId";
     static final String V_COOKIE = "camu.cookie";
+    /** Set while the session is the parents' login's: that login's id, sent with a pass instead of K_LOGIN. */
+    static final String K_VIA = "camu.viaLoginId";
+    /** When the ids (and with them the semester) were last read. */
+    static final String K_IDS_AT = "camu.idsAt";
+    private static final long SEMESTER_MS = 12 * 3600 * 1000L;
 
     /** Camu ended the session; signing in again is the only fix. */
     static final class Expired extends Exception {
         Expired() {
             super("Camu signed you out");
+        }
+    }
+
+    /** MyCamu was reached and answered, but not with what was asked for. `why` is a word for the admin, never data. */
+    static final class Answered extends IOException {
+        final String why;
+
+        Answered(String why, String message) {
+            super(message);
+            this.why = why;
         }
     }
 
@@ -52,7 +71,7 @@ final class Camu {
     /** Called once the in-app sign-in has the session and the student's ids. */
     static void save(Context c, String cookie, JSONObject ids, String userAgent) {
         Vault.put(c, V_COOKIE, cookie);
-        prefs(c).edit().putString(K_IDS, ids.toString()).putString(K_UA, userAgent).apply();
+        prefs(c).edit().putString(K_IDS, ids.toString()).putString(K_UA, userAgent).putLong(K_IDS_AT, System.currentTimeMillis()).remove(K_VIA).apply();
         // The sign-in state carries the login's own id; keep it so a pass can go
         // straight into MyCamu without the student teaching it first. A real pass
         // still corrects it (learnLoginId) if ever needed.
@@ -64,8 +83,59 @@ final class Camu {
 
     static void forget(Context c) {
         Vault.remove(c, V_COOKIE);
-        prefs(c).edit().remove(K_IDS).apply();
+        prefs(c).edit().remove(K_IDS).remove(K_IDS_AT).remove(K_VIA).apply();
         CamuSems.forget(c);
+    }
+
+    private static final Object RENEWING = new Object();
+
+    /**
+     * Signs in again with the saved parents' login, out of sight. `was` is the cookie that
+     * stopped working (null: renew anyway); if another thread has renewed it meanwhile
+     * there is nothing left to do. False when there is no such login, MyCamu no longer
+     * takes it, or it belongs to another student than the one on this phone.
+     */
+    static boolean renew(Context c, String was) throws IOException {
+        synchronized (RENEWING) {
+            String now = Vault.get(c, V_COOKIE);
+            if (was != null && now != null && !was.equals(now)) return true;
+            // Only just signed in, and still told no: another sign-in will not change that.
+            if (was != null && System.currentTimeMillis() - prefs(c).getLong(K_IDS_AT, 0) < 60_000) return false;
+            JSONObject fresh = Approver.signInAgain(c);
+            if (fresh == null) return false;
+            return adopt(c, fresh);
+        }
+    }
+
+    /** Uses the parents' login's session for everything. Refused when it is another student's. */
+    static boolean adopt(Context c, JSONObject fresh) {
+        JSONObject had = ids(c);
+        String stu = fresh.optString("StuID", "");
+        if (stu.isEmpty() || (had != null && !had.optString("StuID", stu).equals(stu))) return false;
+        String cookie = Vault.get(c, Approver.V_COOKIE);
+        if (cookie == null) return false;
+        try {
+            if (had != null) {
+                // What this sign-in does not say (a semester that has not begun, the enrollment) stays as it was.
+                java.util.Iterator<String> keys = had.keys();
+                while (keys.hasNext()) {
+                    String k = keys.next();
+                    if (fresh.optString(k, "").isEmpty()) fresh.put(k, had.opt(k));
+                }
+            }
+        } catch (JSONException e) {
+            return false;
+        }
+        Vault.put(c, V_COOKIE, cookie);
+        prefs(c).edit().putString(K_IDS, fresh.toString()).putLong(K_IDS_AT, System.currentTimeMillis())
+                .putString(K_VIA, fresh.optString("loggedInId", "")).apply();
+        return true;
+    }
+
+    /** The id MyCamu wants with a pass: that of the login whose session this is. */
+    private static String loginId(Context c) {
+        String via = prefs(c).getString(K_VIA, "");
+        return via.isEmpty() ? prefs(c).getString(K_LOGIN, "") : via;
     }
 
     static JSONObject ids(Context c) {
@@ -82,6 +152,41 @@ final class Camu {
     /** Overall and per-subject attendance, exactly as Camu's attendance page shows it. */
     static JSONObject attendance(Context c) throws IOException, Expired, JSONException {
         return attendance(c, need(c));
+    }
+
+    /**
+     * This semester's attendance. Which semester that is comes with the sign-in, so when
+     * there are no subjects the sign-in may just be last semester's: with the parents'
+     * login saved, DockIn signs in again (twice a day at most) and asks once more.
+     */
+    static JSONObject semester(Context c) throws IOException, Expired, JSONException {
+        JSONObject att = null;
+        IOException refused = null;
+        try {
+            att = attendance(c);
+        } catch (Answered e) {
+            refused = e;
+        }
+        if (College.hasSubjects(att)) return att;
+        if (System.currentTimeMillis() - prefs(c).getLong(K_IDS_AT, 0) > SEMESTER_MS && renew(c, null)) return attendance(c);
+        if (refused != null) throw refused;
+        return att;
+    }
+
+    /**
+     * Is somebody signed in? Asked of the pass list, which needs no semester: between
+     * two semesters MyCamu has no attendance to give, or refuses the question, for a
+     * student who is signed in all the same. Throws when MyCamu cannot be reached.
+     */
+    static boolean alive(Context c) throws IOException {
+        try {
+            passes(c);
+            return true;
+        } catch (Expired e) {
+            return false;
+        } catch (Answered | JSONException e) {
+            return true; // it answered, and not with "sign in"
+        }
     }
 
     /** The same for another of the student's semesters (see CamuSems). */
@@ -220,14 +325,14 @@ final class Camu {
 
     static boolean canMakePass(Context c) {
         if (!connected(c)) return false;
-        if (prefs(c).getString(K_LOGIN, "").isEmpty()) learnFromNotes(c);
-        return !prefs(c).getString(K_LOGIN, "").isEmpty();
+        if (loginId(c).isEmpty()) learnFromNotes(c);
+        return !loginId(c).isEmpty();
     }
 
     /** Has the login id been learned (whether or not Camu is signed in now)? */
     static boolean taught(Context c) {
-        if (prefs(c).getString(K_LOGIN, "").isEmpty() && ids(c) != null) learnFromNotes(c);
-        return !prefs(c).getString(K_LOGIN, "").isEmpty();
+        if (loginId(c).isEmpty() && ids(c) != null) learnFromNotes(c);
+        return !loginId(c).isEmpty();
     }
 
     /** Passes noted before this build knew to look (they stay on the phone). */
@@ -290,10 +395,9 @@ final class Camu {
     /** Sends a Day Out Pass the way MyCamu's form does; returns MyCamu's `output`. */
     static JSONObject makeDayOut(Context c, String day, String from, String to, String reason)
             throws IOException, Expired, JSONException, NeedsTeaching {
-        JSONObject id = need(c);
+        need(c);
         if (!canMakePass(c)) throw new NeedsTeaching();
-        String login = prefs(c).getString(K_LOGIN, "");
-        return data(c, "/api/Leave/crtLv", dayOutBody(id, login, day, from, to, reason));
+        return ask(c, () -> post(c, "/api/Leave/crtLv", dayOutBody(need(c), loginId(c), day, from, to, reason)), false);
     }
 
     /**
@@ -388,10 +492,9 @@ final class Camu {
     static JSONObject makeLeaveOut(Context c, String fromDay, String from, String toDay, String to, String reason,
                                    String fileName, String attId, String atchId)
             throws IOException, Expired, JSONException, NeedsTeaching {
-        JSONObject id = need(c);
+        need(c);
         if (!canMakePass(c)) throw new NeedsTeaching();
-        String login = prefs(c).getString(K_LOGIN, "");
-        return data(c, "/api/Leave/crtLv", leaveBody(id, login, fromDay, from, toDay, to, reason, fileName, attId, atchId));
+        return ask(c, () -> post(c, "/api/Leave/crtLv", leaveBody(need(c), loginId(c), fromDay, from, toDay, to, reason, fileName, attId, atchId)), false);
     }
 
     private static final java.util.regex.Pattern OBJECT_ID = java.util.regex.Pattern.compile("[a-f0-9]{24}");
@@ -404,7 +507,7 @@ final class Camu {
     static String cancelPass(Context c, String passId) throws IOException, Expired, JSONException {
         if (passId == null || !OBJECT_ID.matcher(passId).matches()) throw new IllegalArgumentException("That pass can't be cancelled from here.");
         need(c);
-        JSONObject out = output(Net.get(BASE + "/api/gatepasses/cancelstatus/" + passId, headers(c)));
+        JSONObject out = ask(c, () -> output(Net.get(BASE + "/api/gatepasses/cancelstatus/" + passId, headers(c))), false);
         JSONObject d = out.optJSONObject("data");
         return d == null ? "" : d.optString("code", "");
     }
@@ -451,23 +554,59 @@ final class Camu {
         return h;
     }
 
-    private static JSONObject data(Context c, String path, JSONObject body) throws IOException, Expired, JSONException {
+    private interface Ask {
+        JSONObject now() throws IOException, Expired, JSONException;
+    }
+
+    /**
+     * One question to MyCamu. If the session has ended, a new one is made and it is asked
+     * again. If the line or MyCamu stumbled and it only reads, it is asked again after a breath.
+     */
+    private static JSONObject ask(Context c, Ask q, boolean reads) throws IOException, Expired, JSONException {
+        boolean renewed = false;
+        boolean again = false;
+        while (true) {
+            String cookie = Vault.get(c, V_COOKIE);
+            try {
+                return q.now();
+            } catch (Expired e) {
+                if (renewed || cookie == null || !renew(c, cookie)) throw e;
+                renewed = true;
+            } catch (IOException e) {
+                // A plain "no" (4xx, a shape DockIn does not know) will not be a "yes" a second later.
+                if (!reads || again || (e instanceof Answered && !((Answered) e).why.startsWith("http5"))) throw e;
+                again = true;
+                try {
+                    Thread.sleep(500 + (long) (Math.random() * 700));
+                } catch (InterruptedException x) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    private static JSONObject post(Context c, String path, JSONObject body) throws IOException, Expired, JSONException {
         return output(Net.postJson(BASE + path, body.toString(), headers(c)));
+    }
+
+    /** A question that only reads. */
+    private static JSONObject data(Context c, String path, JSONObject body) throws IOException, Expired, JSONException {
+        return ask(c, () -> post(c, path, body), true);
     }
 
     private static JSONObject output(Net.Res r) throws IOException, Expired, JSONException {
         if (r.code == 401 || r.code == 403 || (r.code >= 300 && r.code < 400)) throw new Expired();
-        if (!r.ok()) throw new IOException("Camu answered " + r.code);
+        if (!r.ok()) throw new Answered("http" + r.code, "Camu answered " + r.code);
         JSONObject j;
         try {
             j = new JSONObject(r.body);
         } catch (JSONException e) {
             // An HTML login page instead of data is a session that ended.
             if (r.body.trim().startsWith("<")) throw new Expired();
-            throw e;
+            throw new Answered("shape", "Camu sent something unexpected");
         }
         JSONObject output = j.optJSONObject("output");
-        if (output == null) throw new IOException("Camu sent something unexpected");
+        if (output == null) throw new Answered("shape", "Camu sent something unexpected");
         return output;
     }
 }

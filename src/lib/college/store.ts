@@ -7,6 +7,7 @@ import { toDateStr } from "@/lib/dates";
 import { useAttendanceStats } from "@/lib/hooks";
 import { lmsWeb } from "@/lib/lms/web";
 import { type CamuPeriod, type CamuState, type CollegeState, DockIn, isNativeApp, type LmsState, onPhone } from "@/lib/native";
+import { isOffline } from "@/lib/net";
 
 // ---------------------------------------------------------------------------
 // The live copy, shared by every screen
@@ -34,6 +35,25 @@ function syncHadError(s: CollegeState): boolean {
   const camu = !!(s.camu?.connected && s.camu.error && !s.camu.expired);
   const lms = !!(s.lms?.connected && s.lms.error);
   return camu || lms;
+}
+
+/** What MyCamu said instead of attendance, for the admin's list of what is breaking. A dead line is not news. */
+let toldWhy = "";
+function tellTrouble(s: CollegeState) {
+  const why = s.camu?.why ?? "";
+  if (!/^(http\d+|shape)$/.test(why) || why === toldWhy) return;
+  toldWhy = why;
+  window.dispatchEvent(new CustomEvent("dockin:trouble", { detail: `MyCamu attendance: ${why}` }));
+}
+
+/** After a failed fetch, once more by itself while DockIn is being looked at: 30 s, 1, 2, 4 minutes. */
+let retry = 0;
+function retryLater(fetch: () => void) {
+  window.clearTimeout(retry);
+  if (syncFails < 1 || syncFails > 4) return;
+  retry = window.setTimeout(() => {
+    if (document.visibilityState === "visible" && !isOffline()) fetch();
+  }, syncBackoffMs());
 }
 
 function syncBackoffMs(): number {
@@ -125,12 +145,14 @@ export function syncCollege(full = false): Promise<void> {
     .then((s) => {
       set(s);
       syncFails = syncHadError(s) ? syncFails + 1 : 0;
+      tellTrouble(s);
     })
     .catch(() => {
       syncFails += 1;
     })
     .finally(() => {
       syncing = null;
+      retryLater(() => void syncCollege());
     });
   return syncing;
 }
@@ -180,9 +202,12 @@ export function syncWebCamu(full = false): Promise<void> {
     })
     .catch(() => {
       syncFails += 1;
+      // Connected, but the first figures did not come: say that, or every screen asks to connect all over again.
+      if (linkNow()?.linked && !current.camu?.connected) set({ ...current, camu: { connected: true, error: "MyCamu is slow right now. DockIn will try again." } });
     })
     .finally(() => {
       webSyncing = null;
+      retryLater(() => void syncWebCamu());
     });
   return webSyncing;
 }

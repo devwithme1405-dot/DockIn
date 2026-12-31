@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke.mjs && node scripts/signed-in-check.mjs && node scripts/native-check.mjs && node scripts/offline-check.mjs && node scripts/update-check.mjs",
     "db:check": "bash scripts/db-check.sh",
-    "android:check": "bash scripts/android-compile.sh && bash scripts/android-updater-test.sh",
+    "android:check": "bash scripts/android-compile.sh && bash scripts/android-updater-test.sh && bash scripts/android-camu-test.sh",
     "verify": "npm run typecheck && npm run lint && npm test && npm run android:check && npm run build"
   },
   "dependencies": {

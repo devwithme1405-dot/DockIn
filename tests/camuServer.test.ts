@@ -108,3 +108,17 @@ describe("who MyCamu says it is", () => {
     expect(plan(f, "me", false, true)).toEqual({ do: "take", renameHolder: "other" });
   });
 });
+
+describe("between two semesters", () => {
+  const signedIn = (data: unknown) => new Response(JSON.stringify({ output: { data } }), { headers: { "set-cookie": "connect.sid=abc; Path=/" } });
+  it("a student without a semester is still let in, and can use what needs none", async () => {
+    camu.mockImplementation(() => signedIn({ logindetails: { _id: "l", Student: [{ StuID: "a".repeat(24), FNa: "SACHIN", LNa: "KUMAR", EnrollmentNo: "S25CSEU0155" }] }, progressionData: [] }));
+    const r = await login("a@b.c", "x");
+    expect(r.ids).toMatchObject({ stuId: "a".repeat(24), name: "SACHIN KUMAR", semId: "" });
+    expect(r.enrollment).toBe("S25CSEU0155");
+  });
+  it("a wrong password is still a wrong password", async () => {
+    camu.mockImplementation(() => signedIn({}));
+    await expect(login("a@b.c", "x")).rejects.toMatchObject({ kind: "credentials" });
+  });
+});

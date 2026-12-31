@@ -38,6 +38,18 @@ export async function GET(req: Request): Promise<Response> {
     checks.push({ id: "seen", label: "Apps reporting in", ok: false, detail: `Can't read it: ${(e as Error).message}. Has migration 0029 run?` });
   }
 
+  {
+    const t0 = Date.now();
+    const status = await fetch("https://student.bennetterp.camu.in/v2/", { signal: AbortSignal.timeout(10_000), redirect: "manual" }).then((r) => r.status, () => 0);
+    const ms = Date.now() - t0;
+    checks.push({
+      id: "camu",
+      label: "MyCamu itself",
+      ok: status > 0 && status < 500,
+      detail: status ? `Answered ${status} in ${ms} ms, asked from DockIn's server` : "No answer in 10 seconds. If students complain, it is MyCamu, not DockIn: they see their last copy until it is back.",
+    });
+  }
+
   try {
     const all = await c.sb.from("push_tokens").select("token", { count: "exact", head: true });
     if (all.error) throw new Error(all.error.message);

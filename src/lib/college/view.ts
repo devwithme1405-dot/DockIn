@@ -58,11 +58,15 @@ export function labStarts(periods: DayClass[]): Set<string> {
  * Subjects, every class Camu has recorded, and the timetable around today,
  * as one set of sessions. A class in the history is present or absent; one
  * on the timetable that Camu has not marked yet is "unmarked".
+ *
+ * No subjects is an answer too: between two semesters MyCamu has none. The student is
+ * connected all the same, so this is an empty view; null is only "not connected".
  */
 export function camuView(state: CamuState | undefined, target: number, today: string): CamuView | null {
-  if (!state?.subjects?.length) return null;
+  if (!state?.connected) return null;
+  const theirs = state.subjects ?? [];
   const t0 = state.syncedAt ?? 0;
-  const subjects: Subject[] = state.subjects.map((s) => ({
+  const subjects: Subject[] = theirs.map((s) => ({
     id: subjectId(s.id),
     name: cleanName(s.name),
     code: cleanCode(s.code),
@@ -74,7 +78,7 @@ export function camuView(state: CamuState | undefined, target: number, today: st
   const sessions: ViewSession[] = [];
   const have = new Set<string>();
   const history: Record<string, CamuClass[]> = state.history ?? {};
-  for (const s of state.subjects) {
+  for (const s of theirs) {
     for (const c of history[s.id] ?? []) {
       const id = `camu:${s.id}:${c.date}:${c.from}`;
       if (have.has(id)) continue;
@@ -90,7 +94,7 @@ export function camuView(state: CamuState | undefined, target: number, today: st
     const dayPeriods = classesOn(state, date);
     const labs = labStarts(dayPeriods);
     for (const p of dayPeriods) {
-      const sub = subjectOf(p, state.subjects);
+      const sub = subjectOf(p, theirs);
       if (!sub) continue;
       const id = `camu:${sub.id}:${date}:${p.from}`;
       const kind = labs.has(p.from) ? "practical" : "lecture";
@@ -114,7 +118,7 @@ export function camuView(state: CamuState | undefined, target: number, today: st
   }
   sessions.sort((a, b) => (a.date === b.date ? a.start.localeCompare(b.start) : a.date.localeCompare(b.date)));
 
-  const stats = state.subjects.map((c, i) => {
+  const stats = theirs.map((c, i) => {
     const summary = camuSummary(c.present, c.total, target);
     return {
       subject: subjects[i],
@@ -124,8 +128,8 @@ export function camuView(state: CamuState | undefined, target: number, today: st
     };
   });
   const o = state.overall ?? {
-    present: state.subjects.reduce((n, s) => n + s.present, 0),
-    total: state.subjects.reduce((n, s) => n + s.total, 0),
+    present: theirs.reduce((n, s) => n + s.present, 0),
+    total: theirs.reduce((n, s) => n + s.total, 0),
     pct: 0,
   };
   const overall = camuSummary(o.present, o.total, target);

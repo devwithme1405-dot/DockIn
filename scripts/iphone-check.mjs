@@ -61,6 +61,8 @@ async function open(w, { signedIn = true } = {}) {
     if (what === "camu/link") return (w.linked = true), data({ name: "SACHIN KUMAR", stuId: "x", semName: "Semester - 3" });
     if (what === "camu/unlink") return (w.linked = false), data(null);
     if (what === "camu/attendance" && w.slow) await new Promise((go) => setTimeout(go, w.slow));
+    if (w.silent && /^camu\/(attendance|timetable|mess|history|passes)$/.test(what)) return json({ ok: false, error: "MyCamu isn't answering right now.", kind: "network" }, 502);
+    if (what === "camu/attendance" && w.between) return json({ ok: false, error: "MyCamu answered 500.", kind: "camu" }, 502);
     if (what === "camu/attendance") return data({ OvrAllPrcntg: 80, OvrAllPCnt: w.present + 12, OvrAllCnt: 42, aSubjectList: [{ SubjId: "s1", SubjCd: "CSET207", SubjNm: "Database Management Systems", pnt: w.present, all: 26, p: 77 }, { SubjId: "s2", SubjCd: "CSET209", SubjNm: "Operating Systems", pnt: 12, all: 16, p: 75 }] });
     if (what === "camu/timetable") return data([[{ start: `${today}T09:25:00Z`, end: `${today}T10:20:00Z`, FrTime: "09:25", ToTime: "10:20", SubNa: "Operating Systems", SubCd: "CSET209", SubID: "s2", LocNm: "N-204" }], null, []]);
     if (what === "camu/mess") return data({ menu: { curntDte: `${today}T00:00:00`, oMealList: [{ msCde: "Lunch(L)", mealTm: "Lunch 12:30 PM - 2:30 PM", msNme: "Rajma\nRice" }] }, qr: { prQrCd: "MESS-QR-1" } });
@@ -281,6 +283,48 @@ const pull = (page, by) =>
     await c.getByLabel("MyCamu password", { exact: true }).fill("right");
     await c.getByRole("button", { name: "Connect", exact: true }).click();
     await page.getByText("Operating Systems").filter({ visible: true }).first().waitFor();
+  }, page);
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- between two semesters: signed in, no attendance to give
+{
+  const w = world({ linked: false, between: true });
+  const { ctx, page } = await open(w);
+  await step("no attendance from MyCamu: still connected, with the mess pass and outpass", async () => {
+    await page.getByRole("button", { name: /Connect MyCamu/ }).filter({ visible: true }).first().click();
+    const c = page.getByRole("dialog", { name: "Connect MyCamu" });
+    await c.getByLabel("MyCamu email or username").fill("parent@example.com");
+    await c.getByLabel("MyCamu password", { exact: true }).fill("right");
+    await c.getByRole("button", { name: "Connect", exact: true }).click();
+    await c.waitFor({ state: "detached" });
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: `${SHOTS}/between.png` });
+    must(!(await page.getByRole("button", { name: /Connect MyCamu/ }).filter({ visible: true }).count()), "asked to connect all over again");
+    must((await page.evaluate(() => JSON.parse(localStorage.getItem("dockin-web-camu")).cafeteria.qr)) === "MESS-QR-1", "no mess pass");
+  }, page);
+  await ctx.close();
+}
+
+// ---------------------------------------------------------------- MyCamu down at the moment of connecting
+{
+  const w = world({ linked: false });
+  const { ctx, page } = await open(w);
+  await step("connected while MyCamu is slow: said so, not asked to connect again", async () => {
+    await page.getByRole("button", { name: /Connect MyCamu/ }).filter({ visible: true }).first().click();
+    const c = page.getByRole("dialog", { name: "Connect MyCamu" });
+    await c.getByLabel("MyCamu email or username").fill("parent@example.com");
+    await c.getByLabel("MyCamu password", { exact: true }).fill("right");
+    w.silent = true;
+    await c.getByRole("button", { name: "Connect", exact: true }).click();
+    await c.waitFor({ state: "detached" });
+    await page.getByText(/MyCamu is slow right now/).filter({ visible: true }).first().waitFor();
+    await page.screenshot({ path: `${SHOTS}/slow.png` });
+    must(!(await page.getByRole("button", { name: /Connect MyCamu/ }).filter({ visible: true }).count()), "asked to connect again");
+  }, page);
+  await step("and it fills in by itself when MyCamu is back", async () => {
+    w.silent = false;
+    await page.getByText("Operating Systems").filter({ visible: true }).first().waitFor({ timeout: 45_000 });
   }, page);
   await ctx.close();
 }

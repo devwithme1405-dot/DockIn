@@ -62,7 +62,7 @@ final class College {
         synchronized (LOCK) {
             JSONObject st = load(c);
             try {
-                if (Camu.connected(c)) syncCamu(c, obj(st, "camu"), full);
+                if (Camu.connected(c)) syncCamu(c, st, obj(st, "camu"), full);
                 if (Lms.connected(c)) syncLms(c, obj(st, "lms"));
                 st.put("syncedAt", System.currentTimeMillis());
             } catch (JSONException ignored) {
@@ -73,6 +73,12 @@ final class College {
             DockInPlugin.deliverCollege(out);
             return out;
         }
+    }
+
+    /** MyCamu ended the session and nothing has renewed it yet. */
+    static boolean signedOut(Context c) {
+        JSONObject camu = load(c).optJSONObject("camu");
+        return camu != null && camu.optBoolean("expired", false);
     }
 
     static void clear(Context c, String which) {
@@ -87,67 +93,82 @@ final class College {
     // -------------------------------------------------------------------------
     // Camu
 
-    private static void syncCamu(Context c, JSONObject camu, boolean full) throws JSONException {
+    /**
+     * Attendance, timetable, mess and history are four questions, and each stands alone:
+     * one MyCamu cannot answer keeps its last copy and never holds the others back. The
+     * student is "signed out" only when nothing at all came and MyCamu says so.
+     */
+    private static void syncCamu(Context c, JSONObject st, JSONObject camu, boolean full) throws JSONException {
         long now = System.currentTimeMillis();
+        boolean any = false;
+        boolean out = false;
+        String why = "";
+
+        JSONObject att = null;
+        boolean asked = false;
         try {
-            JSONObject att = Camu.attendance(c);
-            if (att == null) throw new IOException("No attendance from Camu");
-            JSONArray before = camu.optJSONArray("subjects");
-            JSONArray subjects = subjects(att);
+            att = Camu.semester(c);
+            asked = any = true;
+        } catch (Camu.Expired e) {
+            out = true;
+            why = "expired";
+        } catch (IOException | JSONException | RuntimeException e) {
+            why = whyOf(e);
+        }
+        JSONArray before = camu.optJSONArray("subjects");
+        // No subjects between two semesters: what was here stays until the new ones come.
+        boolean got = hasSubjects(att);
+        JSONArray subjects = got || before == null ? subjects(att == null ? new JSONObject() : att) : before;
+        if (got || !camu.has("overall")) {
+            JSONObject a = att == null ? new JSONObject() : att;
             camu.put("overall", new JSONObject()
-                    .put("pct", att.optDouble("OvrAllPrcntg", 0))
-                    .put("present", att.optInt("OvrAllPCnt", 0))
-                    .put("total", att.optInt("OvrAllCnt", 0)));
-            camu.put("subjects", subjects);
-            if (before != null) tellAbsences(c, before, subjects, camu.getJSONObject("overall"));
+                    .put("pct", a.optDouble("OvrAllPrcntg", 0))
+                    .put("present", a.optInt("OvrAllPCnt", 0))
+                    .put("total", a.optInt("OvrAllCnt", 0)));
+        }
+        if (got || asked) camu.put("subjects", subjects);
+        if (got && before != null) tellAbsences(c, before, subjects, camu.getJSONObject("overall"));
 
-            // The timetable and the class-by-class history are extras: when Camu
-            // will not give them (it answers 500 for a week it has not finalised),
-            // the last copy stays and the attendance above still counts as fresh.
+        try {
+            JSONObject tt = Camu.timetable(c, day(-7), day(14));
+            camu.put("periods", keepPast(camu.optJSONArray("periods"), periods(tt.optJSONArray("periods"))));
+            camu.put("holidays", holidays(tt.optJSONArray("holidays")));
+            any = true;
+        } catch (Camu.Expired e) {
+            out = true;
+        } catch (IOException | JSONException | RuntimeException e) {
+            // It answers 500 for a week it has not finalised: the last copy stays.
+        }
+
+        try {
+            JSONObject mess = Camu.cafeteria(c);
+            JSONObject had = camu.optJSONObject("cafeteria");
+            // The pass does not change: one bad moment must not take it off the phone at the counter.
+            if (had != null && mess.optString("qr", "").isEmpty()) mess.put("qr", had.optString("qr", ""));
+            if (had != null && !mess.has("meals") && had.has("meals")) mess.put("meals", had.opt("meals"));
+            camu.put("cafeteria", mess);
+            any = true;
+        } catch (Camu.Expired e) {
+            out = true;
+        } catch (IOException | JSONException | RuntimeException e) {
+            // Keep the last menu and pass; the next sync tries again.
+        }
+
+        if (!any && out) {
+            // Three times "sign in". The pass list has the last word.
             try {
-                JSONObject tt = Camu.timetable(c, day(-7), day(14));
-                camu.put("periods", keepPast(camu.optJSONArray("periods"), periods(tt.optJSONArray("periods"))));
-                camu.put("holidays", holidays(tt.optJSONArray("holidays")));
-            } catch (IOException | JSONException e) {
-                if (!camu.has("periods")) camu.put("periods", new JSONArray());
+                any = Camu.alive(c);
+            } catch (IOException e) {
+                out = false;
             }
-
-            // The cafeteria — today's mess menu and the reusable pass — is an extra
-            // of the same kind: a bad moment keeps the last copy and never fails the
-            // attendance sync.
-            try {
-                camu.put("cafeteria", Camu.cafeteria(c));
-            } catch (IOException | JSONException e) {
-                // Keep the last menu and pass; the next sync tries again.
-            }
-
-            boolean subjectsChanged = before == null || !sameCounts(before, subjects);
-            if (full || subjectsChanged || now - camu.optLong("historyAt", 0) > HISTORY_EVERY_MS) try {
-                JSONObject history = new JSONObject();
-                JSONArray types = new JSONArray();
-                JSONArray attTypes = att.optJSONArray("AttenTy");
-                if (attTypes != null) {
-                    for (int i = 0; i < attTypes.length(); i++) {
-                        JSONObject t = attTypes.optJSONObject(i);
-                        if (t != null && "PerAtt".equals(t.optString("Code"))) types.put("PerAtt");
-                    }
-                }
-                if (types.length() == 0) types.put("PerAtt");
-                for (int i = 0; i < subjects.length(); i++) {
-                    String id = subjects.getJSONObject(i).optString("id");
-                    if (id.isEmpty()) continue;
-                    history.put(id, classes(Camu.history(c, id, types)));
-                }
-                camu.put("history", history);
-                camu.put("historyAt", now);
-            } catch (IOException | JSONException e) {
-                // Keep the old history; the next sync tries again.
-            }
+        }
+        if (any) {
             camu.put("syncedAt", now);
             camu.put("expired", false);
-            camu.remove("error");
             Camu.prefs(c).edit().remove(K_EXPIRED_TOLD).apply();
-        } catch (Camu.Expired e) {
+            if (asked) camu.remove("error");
+            else camu.put("error", "MyCamu isn't giving attendance right now. " + (before != null && before.length() > 0 ? "These are your last figures." : "DockIn keeps asking."));
+        } else if (out) {
             camu.put("expired", true);
             camu.put("error", "Camu signed you out. Sign in again to keep attendance updating.");
             SharedPreferences p = Camu.prefs(c);
@@ -156,14 +177,53 @@ final class College {
                 post(c, 5999, "Camu needs you to sign in again",
                         "Attendance stops updating until you do. One tap.", "/attendance?camu=reconnect");
             }
-        } catch (IOException | JSONException | RuntimeException e) {
-            camu.put("error", "Could not reach Camu just now. It will try again.");
+        } else {
+            camu.put("error", "MyCamu isn't answering right now. DockIn keeps trying.");
         }
+        camu.put("why", why);
+        if (!got) return;
+
+        boolean changed = before == null || !sameCounts(before, subjects);
+        if (!full && !changed && now - camu.optLong("historyAt", 0) <= HISTORY_EVERY_MS) return;
+        // One question per subject takes a while: everything above is already worth showing.
+        save(c, st);
+        DockInPlugin.deliverCollege(state(c));
+        JSONArray types = new JSONArray().put("PerAtt");
+        JSONObject history = new JSONObject();
+        JSONObject had = camu.optJSONObject("history");
+        boolean all = true;
+        for (int i = 0; i < subjects.length(); i++) {
+            JSONObject s = subjects.optJSONObject(i);
+            String id = s == null ? "" : s.optString("id");
+            if (id.isEmpty()) continue;
+            try {
+                history.put(id, classes(Camu.history(c, id, types)));
+            } catch (Camu.Expired | IOException | JSONException | RuntimeException e) {
+                all = false;
+                if (had != null && had.has(id)) history.put(id, had.opt(id));
+            }
+        }
+        camu.put("history", history);
+        if (all) camu.put("historyAt", now);
+    }
+
+    /** One word for the admin's list of what is breaking. Never anything of a student's. */
+    private static String whyOf(Exception e) {
+        if (e instanceof Camu.Answered) return ((Camu.Answered) e).why;
+        return e instanceof IOException ? "net" : "shape";
+    }
+
+    static boolean hasSubjects(JSONObject att) {
+        return att != null && subjectsOf(att) != null && subjectsOf(att).length() > 0;
+    }
+
+    private static JSONArray subjectsOf(JSONObject att) {
+        JSONArray list = att.optJSONArray("aSubjectList");
+        return list == null ? att.optJSONArray("subjectList") : list;
     }
 
     static JSONArray subjects(JSONObject att) throws JSONException {
-        JSONArray list = att.optJSONArray("aSubjectList");
-        if (list == null) list = att.optJSONArray("subjectList");
+        JSONArray list = subjectsOf(att);
         JSONArray out = new JSONArray();
         if (list == null) return out;
         for (int i = 0; i < list.length(); i++) {

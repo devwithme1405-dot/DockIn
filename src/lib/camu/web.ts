@@ -43,7 +43,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     throw new CamuWebError("No connection — check your internet.", "network");
   }
   const j = (await res.json().catch(() => ({}))) as { ok?: boolean; data?: T; error?: string; kind?: string; needsLink?: boolean };
-  if (!res.ok || !j.ok) throw new CamuWebError(j.error || `Server said ${res.status}`, j.kind ?? "camu", !!j.needsLink || res.status === 440);
+  if (!res.ok || !j.ok) throw new CamuWebError(j.error || `Server said ${res.status}`, j.kind ?? "server", !!j.needsLink || res.status === 440);
   return j.data as T;
 }
 

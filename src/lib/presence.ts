@@ -109,9 +109,13 @@ export function installErrorReports(): () => void {
     const r = e.reason as { message?: string } | string | undefined;
     send(typeof r === "string" ? r : (r?.message ?? ""), "promise");
   };
+  // Something DockIn handled, but that somebody should know about: what MyCamu answered instead of attendance.
+  const onTrouble = (e: Event) => send(String((e as CustomEvent<string>).detail), "handled");
+  window.addEventListener("dockin:trouble", onTrouble);
   window.addEventListener("error", onError);
   window.addEventListener("unhandledrejection", onReject);
   return () => {
+    window.removeEventListener("dockin:trouble", onTrouble);
     window.removeEventListener("error", onError);
     window.removeEventListener("unhandledrejection", onReject);
   };

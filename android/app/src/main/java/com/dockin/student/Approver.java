@@ -55,6 +55,8 @@ final class Approver {
     static final String V_PASS = "approver.typedPass";
     /** The approver session cookie (Vault). */
     static final String V_COOKIE = "approver.cookie";
+    /** MyCamu said no to the saved password. Not tried again until it is typed anew: guessing could lock the login. */
+    static final String K_REFUSED = "approver.refused";
     /** The sign-in request the approver page sent, replayed to renew the session (Vault; holds the password). */
     static final String V_LOGIN = "approver.login";
 
@@ -119,6 +121,7 @@ final class Approver {
     static void saveCreds(Context c, String user, String pass) {
         prefs(c).edit().putString(K_TYPED, user == null ? "" : user.trim()).apply();
         Vault.put(c, V_PASS, pass == null ? "" : pass);
+        prefs(c).edit().remove(K_REFUSED).apply();
     }
 
     /** DockIn can sign in again on its own (so the session never just "ends"). */
@@ -128,7 +131,7 @@ final class Approver {
 
     static void forget(Context c) {
         Vault.remove(c, V_COOKIE, V_LOGIN, V_PASS);
-        prefs(c).edit().remove(K_USER).remove(K_IDS).remove(K_UA).remove(K_LOGIN).remove(K_STU).remove(K_WRITES).remove(K_TYPED).apply();
+        prefs(c).edit().remove(K_USER).remove(K_IDS).remove(K_UA).remove(K_LOGIN).remove(K_STU).remove(K_WRITES).remove(K_TYPED).remove(K_REFUSED).apply();
     }
 
     /** Saves the session the approver sign-in just set (cookie + the login's ids). */
@@ -424,7 +427,7 @@ final class Approver {
      * is the same for every student and every college account, so nobody picks an
      * institution, opens MyCamu's page or approves a pass by hand first.
      */
-    static void signIn(Context c, String user, String pass) throws IOException, Wrong {
+    static JSONObject signIn(Context c, String user, String pass) throws IOException, Wrong {
         String name = user == null ? "" : user.trim();
         if (name.isEmpty() || pass == null || pass.isEmpty()) throw new Wrong();
         Net.Res res = validate(c, name, pass);
@@ -443,6 +446,71 @@ final class Approver {
         Vault.put(c, V_COOKIE, cookie);
         keepIds(c, res.body);
         saveCreds(c, name, pass);
+        return idsIn(res.body);
+    }
+
+    /**
+     * Signs in with the saved login and says who the student is and which semester it is
+     * now. Null when nothing is saved or MyCamu refused it. Throws when it cannot be reached.
+     */
+    static synchronized JSONObject signInAgain(Context c) throws IOException {
+        if (typedUser(c).isEmpty() || typedPass(c).isEmpty() || prefs(c).getBoolean(K_REFUSED, false)) return null;
+        try {
+            return signIn(c, typedUser(c), typedPass(c));
+        } catch (Wrong e) {
+            prefs(c).edit().putBoolean(K_REFUSED, true).apply();
+            return null;
+        }
+    }
+
+    private static final Pattern ENROLLMENT = Pattern.compile("([A-Za-z]{1,2}\\d{2}[A-Za-z]{2,6}\\d{2,6})(?:@[A-Za-z0-9.-]+)?");
+    private static final String[] ENROLLMENT_FIELDS = {"EnrollmentNo", "EnrNo", "EnrlNo", "RollNo", "RegNo", "AdmNo", "StudentId",
+            "Email", "EmailID", "EmailId", "email", "UserName", "LoginID", "LoginId"};
+
+    /**
+     * The student in a sign-in's answer, in the words {@link Camu} keeps them in. The same
+     * reading as the server's (src/server/camu/client.ts login). Null when it is not one.
+     */
+    static JSONObject idsIn(String answer) {
+        try {
+            JSONObject out = new JSONObject(answer).optJSONObject("output");
+            JSONObject data = out == null ? null : out.optJSONObject("data");
+            JSONObject ld = data == null ? null : data.optJSONObject("logindetails");
+            if (ld == null) return null;
+            org.json.JSONArray list = ld.optJSONArray("Student");
+            JSONObject st = list == null ? null : list.optJSONObject(0);
+            org.json.JSONArray terms = data.optJSONArray("progressionData");
+            // Between two semesters there can be no progression; who the student is still stands.
+            JSONObject p = terms == null ? null : terms.optJSONObject(0);
+            if (st == null) st = new JSONObject();
+            if (p == null) p = new JSONObject();
+            JSONObject id = new JSONObject();
+            id.put("StuID", st.optString("StuID", p.optString("StuID", "")));
+            id.put("InId", p.optString("InId", ld.optString("InId", "")));
+            id.put("CmProgID", p.optString("CmProgID", p.optString("_id", "")));
+            for (String k : new String[] {"PrID", "CrID", "DeptID", "SemID", "AcYr"}) id.put(k, p.optString(k, ""));
+            id.put("isFE", p.optBoolean("isFE", false));
+            id.put("sem", p.optString("SemName", ""));
+            id.put("name", (p.optString("FNa", st.optString("FNa", "")) + " " + p.optString("LNa", st.optString("LNa", ""))).trim());
+            id.put("loggedInId", ld.optString("_id", ""));
+            String en = "";
+            for (String k : ENROLLMENT_FIELDS)
+                for (JSONObject who : new JSONObject[] {st, p, ld}) {
+                    Matcher m = ENROLLMENT.matcher(who.optString(k, "").trim());
+                    if (en.isEmpty() && m.matches()) en = m.group(1).toUpperCase();
+                }
+            if (en.isEmpty()) {
+                // The only value anywhere in it that is one.
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                Matcher m = Pattern.compile("\"" + ENROLLMENT.pattern() + "\"").matcher(answer);
+                while (m.find()) seen.add(m.group(1).toUpperCase());
+                if (seen.size() == 1) en = seen.iterator().next();
+            }
+            id.put("enr", en);
+            return id;
+        } catch (JSONException e) {
+            return null;
+        }
     }
 
     private static Net.Res validate(Context c, String user, String pass) throws IOException {
@@ -471,13 +539,7 @@ final class Approver {
 
     /** Signs in again with the saved username and password. False when there are none, or MyCamu won't have them. */
     private static boolean reloginFromCreds(Context c) throws IOException {
-        if (typedUser(c).isEmpty() || typedPass(c).isEmpty()) return false;
-        try {
-            signIn(c, typedUser(c), typedPass(c));
-            return true;
-        } catch (Wrong e) {
-            return false;
-        }
+        return signInAgain(c) != null;
     }
 
     /** The one Cookie header built from a response's Set-Cookie values. */

@@ -14,6 +14,8 @@
  * Server-only — never import into a client component.
  */
 
+import { logNote } from "../log";
+
 const BASE = "https://student.bennetterp.camu.in";
 /** MyCamu can hang; a request held open for minutes costs every other student. */
 const PATIENCE = 20_000;
@@ -68,6 +70,8 @@ export class CamuError extends Error {
   constructor(
     message: string,
     readonly kind: "credentials" | "expired" | "network" | "camu" = "camu",
+    /** What MyCamu answered with, when it did. */
+    readonly status = 0,
   ) {
     super(message);
     this.name = "CamuError";
@@ -117,20 +121,55 @@ async function parseJson(res: Response): Promise<Record<string, unknown>> {
   }
 }
 
+const SILENT = "MyCamu isn't answering right now. Try again in a moment.";
+/**
+ * When MyCamu is down, thousands of phones each holding a request open for 20 seconds
+ * help nobody. After this many silences in a row the next ones are told so at once, and
+ * one request every few seconds goes through to see whether it is back.
+ */
+const SILENCES = 8;
+const REST_MS = 10_000;
+let silences = 0;
+let probeAt = 0;
+
+async function reach(path: string, init: RequestInit): Promise<Response> {
+  if (silences >= SILENCES) {
+    if (Date.now() < probeAt) throw new CamuError(SILENT, "network");
+    probeAt = Date.now() + REST_MS;
+  }
+  try {
+    const res = await fetch(`${BASE}${path}`, { ...init, signal: AbortSignal.timeout(PATIENCE) });
+    silences = 0;
+    return res;
+  } catch {
+    if (++silences === SILENCES) {
+      probeAt = Date.now() + REST_MS;
+      logNote("camu.silent", { after: silences });
+    }
+    throw new CamuError(SILENT, "network");
+  }
+}
+
+/** Something that only reads is asked once more when the line or MyCamu stumbles. What changes something is sent once. */
+async function twice<T>(read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (e) {
+    if (!(e instanceof CamuError) || !(e.kind === "network" || e.status >= 500) || silences >= SILENCES) throw e;
+    await wait(400 + Math.random() * 600);
+    return read();
+  }
+}
+
 /**
  * One request inside a session. An ended session does not always say 401: MyCamu
  * also answers with a redirect to its login page, or with that page itself. Taken
  * for an empty answer, that is a pass that was "made" but never was.
  */
 async function ask(s: CamuSession, path: string, init: RequestInit): Promise<Record<string, unknown>> {
-  let res: Response;
-  try {
-    res = await fetch(`${BASE}${path}`, { ...init, redirect: "manual", signal: AbortSignal.timeout(PATIENCE) });
-  } catch {
-    throw new CamuError("MyCamu isn't answering right now. Try again in a moment.", "network");
-  }
+  const res = await reach(path, { ...init, redirect: "manual" });
   if (res.status === 401 || res.status === 403 || (res.status >= 300 && res.status < 400)) throw new CamuError("MyCamu session ended.", "expired");
-  if (!res.ok) throw new CamuError(`MyCamu answered ${res.status}.`, "camu");
+  if (!res.ok) throw new CamuError(`MyCamu answered ${res.status}.`, "camu", res.status);
   const out = (await parseJson(res)).output;
   if (!out || typeof out !== "object") throw new CamuError("MyCamu sent something DockIn didn't expect. Try again.", "camu");
   return out as Record<string, unknown>;
@@ -160,12 +199,7 @@ export async function login(email: string, password: string): Promise<CamuSessio
   if (!email || !password) throw new CamuError("Enter your MyCamu email and password.", "credentials");
   const body = JSON.stringify({ dtype: "M", Email: b64(email.trim()), pwd: b64(password), isEncr: true });
 
-  let res: Response;
-  try {
-    res = await fetch(`${BASE}/login/validate`, { method: "POST", headers: { ...baseHeaders("X-App-Type=student"), "Content-Length": String(Buffer.byteLength(body)) }, body, signal: AbortSignal.timeout(PATIENCE) });
-  } catch {
-    throw new CamuError("MyCamu isn't answering right now. Try again in a moment.", "network");
-  }
+  const res = await reach("/login/validate", { method: "POST", headers: { ...baseHeaders("X-App-Type=student"), "Content-Length": String(Buffer.byteLength(body)) }, body });
   if (res.status === 401 || res.status === 403) throw new CamuError("MyCamu rejected that email or password.", "credentials");
   if (!res.ok) throw new CamuError(`MyCamu answered ${res.status}.`, "camu");
 
@@ -178,27 +212,29 @@ export async function login(email: string, password: string): Promise<CamuSessio
   const data = (j as { output?: { data?: Record<string, unknown> } }).output?.data as Record<string, unknown> | undefined;
   const ld = data?.logindetails as Record<string, unknown> | undefined;
   const pd = (data?.progressionData as Record<string, unknown>[] | undefined)?.[0];
-  if (!ld || !pd) {
+  const student = (ld?.Student as Record<string, unknown>[] | undefined)?.[0];
+  // Between two semesters there can be no progression; who the student is still stands.
+  if (!ld || (!pd && !student?.StuID)) {
     // A wrong password still returns 200 with an error in the body.
     const e = (j as { output?: { errors?: unknown } }).output?.errors;
     if (e) throw new CamuError(wordsOf(e) || "MyCamu rejected that email or password.", "credentials");
     throw new CamuError("MyCamu didn't return a profile — the login may be wrong.", "credentials");
   }
 
-  const student = (ld.Student as Record<string, unknown>[] | undefined)?.[0];
+  if (!pd) logNote("camu.no_progression", { data: Object.keys(data ?? {}), student: Object.keys(student ?? {}) });
   const ids: CamuIds = {
     loggedInId: String(ld._id ?? ""),
-    stuId: String(student?.StuID ?? pd.StuID ?? ""),
-    inId: String(pd.InId ?? ld.InId ?? ""),
-    cmProgId: String(pd.CmProgID ?? ""),
-    prId: String(pd.PrID ?? ""),
-    crId: String(pd.CrID ?? ""),
-    deptId: String(pd.DeptID ?? ""),
-    semId: String(pd.SemID ?? ""),
-    acYr: String(pd.AcYr ?? ""),
-    isFE: !!pd.isFE,
-    name: `${pd.FNa ?? ""} ${pd.LNa ?? ""}`.trim(),
-    semName: String(pd.SemName ?? ""),
+    stuId: String(student?.StuID ?? pd?.StuID ?? ""),
+    inId: String(pd?.InId ?? ld.InId ?? ""),
+    cmProgId: String(pd?.CmProgID ?? ""),
+    prId: String(pd?.PrID ?? ""),
+    crId: String(pd?.CrID ?? ""),
+    deptId: String(pd?.DeptID ?? ""),
+    semId: String(pd?.SemID ?? ""),
+    acYr: String(pd?.AcYr ?? ""),
+    isFE: !!pd?.isFE,
+    name: `${pd?.FNa ?? student?.FNa ?? ""} ${pd?.LNa ?? student?.LNa ?? ""}`.trim(),
+    semName: String(pd?.SemName ?? ""),
   };
   if (!ids.loggedInId || !ids.stuId) throw new CamuError("MyCamu didn't return the ids a pass needs.", "camu");
   return { cookie, ids, enrollment: enrollmentIn(data ?? {}, student, pd, ld), fields: [...new Set([student, pd, ld].flatMap((o) => Object.keys(o ?? {})))] };
@@ -208,6 +244,7 @@ export async function login(email: string, password: string): Promise<CamuSessio
 
 const send = (s: CamuSession, path: string, body: unknown) => ask(s, path, { method: "POST", headers: baseHeaders(s.cookie), body: JSON.stringify(body) });
 const post = async (s: CamuSession, path: string, body: unknown): Promise<unknown> => dataOf(await send(s, path, body));
+const read = (s: CamuSession, path: string, body: unknown): Promise<unknown> => twice(() => post(s, path, body));
 const get = async (s: CamuSession, path: string): Promise<unknown> => dataOf(await ask(s, path, { headers: baseHeaders(s.cookie) }));
 
 const OBJECT_ID = /^[a-f0-9]{24}$/;
@@ -384,14 +421,14 @@ export async function cancelPass(s: CamuSession, passId: string): Promise<unknow
 
 /** Every gate pass / leave for this student, as MyCamu lists them. */
 export async function passes(s: CamuSession): Promise<unknown> {
-  return post(s, "/api/Leave/getAllleave/", { StuID: s.ids.stuId, isFrmReact: true });
+  return read(s, "/api/Leave/getAllleave/", { StuID: s.ids.stuId, isFrmReact: true });
 }
 
 // ---------------------------------------------------------------- read-only
 
 /** Overall and per-subject attendance. */
 export async function attendance(s: CamuSession): Promise<unknown> {
-  return post(s, "/api/Attendance/getDtaForStupage", {
+  return read(s, "/api/Attendance/getDtaForStupage", {
     InId: s.ids.inId,
     PrID: s.ids.prId,
     CrID: s.ids.crId,
@@ -408,7 +445,7 @@ export async function attendance(s: CamuSession): Promise<unknown> {
 
 /** Every class of one subject this semester. */
 export async function subjectHistory(s: CamuSession, subjectId: string, attTypes: string[] = ["PerAtt"]): Promise<unknown> {
-  return post(s, "/api/getAttendanceByAttTypAndSubj", {
+  return read(s, "/api/getAttendanceByAttTypAndSubj", {
     CmProgID: s.ids.cmProgId,
     isFE: s.ids.isFE,
     AttenTy: attTypes,
@@ -418,7 +455,7 @@ export async function subjectHistory(s: CamuSession, subjectId: string, attTypes
 
 /** The week's timetable between two ISO datetimes. */
 export async function timetable(s: CamuSession, from: string, to: string): Promise<unknown> {
-  return post(s, "/api/Timetable/get", {
+  return read(s, "/api/Timetable/get", {
     PrID: s.ids.prId,
     CrID: s.ids.crId,
     AcYr: s.ids.acYr,
@@ -434,10 +471,10 @@ export async function timetable(s: CamuSession, from: string, to: string): Promi
 
 /** Today's mess menu (no body — the session identifies the student). */
 export async function messMenu(s: CamuSession): Promise<unknown> {
-  return post(s, "/api/mess-management/get-student-menu-list", {});
+  return read(s, "/api/mess-management/get-student-menu-list", {});
 }
 
 /** The student's reusable cafeteria QR. */
 export async function messQr(s: CamuSession): Promise<unknown> {
-  return post(s, "/api/mess-management/generate-permanent-qr-code", {});
+  return read(s, "/api/mess-management/generate-permanent-qr-code", {});
 }

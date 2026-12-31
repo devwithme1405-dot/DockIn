@@ -47,6 +47,25 @@ The everyday look is what the Android app and other browsers have. The new one (
 `useCampus()` says so (`src/lib/campus/flag.ts`): on iPhones and iPads, and in the preview APK. Shared
 logic is in `lib`; only the drawing differs. The map and snaps are part of the new look.
 
+## MyCamu, which DockIn does not control
+
+MyCamu can be slow, down, between semesters, or changed overnight. The same rules hold on Android
+(`Camu.java`, `College.java`) and on the web (`src/server/camu`, `src/lib/camu/webSync.ts`):
+
+- **Nothing is taken away.** Attendance, timetable, mess and history are separate questions. One that fails, or comes
+  back empty, keeps its last copy and never holds back the others.
+- **Signed in is signed in.** No attendance is not "not connected". "Sign in again" is shown only when MyCamu itself
+  says so to every question.
+- **It signs in again by itself** with the email and password login: always on the web, on Android when the parents' login
+  is saved. One sign-in at a time, and a refused password is never tried twice (it could lock the login).
+- **Reading is asked twice, changing once.** A pass is never sent a second time; MyCamu's own list says whether it was made.
+- **When MyCamu is down** the server stops waiting for it after a few silences, and the apps ask again with longer and longer gaps.
+- **Trouble is seen.** What MyCamu answered instead of attendance is in Admin, Health, "What's breaking"; "MyCamu itself" there
+  says whether it is up.
+
+`scripts/android-camu-test.sh` and `tests/camuTrouble.test.ts` play every one of these against a pretend MyCamu. A new way
+of failing gets a new step there first.
+
 ## The web app on an iPhone
 
 iPhones have no DockIn app, so the web app does the same work another way:

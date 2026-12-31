@@ -31,7 +31,10 @@ export async function connectCamu(): Promise<void> {
     set(await DockIn.connectCamu());
     track("camu.connect", { ok: true });
   } catch (e) {
-    track("camu.connect", { ok: false });
+    const why = String((e as { code?: unknown })?.code ?? "closed");
+    track("camu.connect", { ok: false, why });
+    // MyCamu's own page did not work out: the other login needs no page.
+    if (why === "page" || why === "unreachable") throw new Error("MyCamu isn't opening right now. Add the parents login in Profile instead, or try again in a little while.");
     throw e;
   }
 }

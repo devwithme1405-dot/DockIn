@@ -155,8 +155,9 @@ describe("Camu as attendance", () => {
     expect(new Set(v.sessions.map((s) => s.id)).size).toBe(v.sessions.length);
   });
 
-  it("is nothing until Camu has sent subjects", () => {
-    expect(camuView({ connected: true }, 75, "2026-11-07")).toBeNull();
+  it("connected without subjects (between semesters) is empty, not disconnected", () => {
+    expect(camuView({ connected: true, subjects: [] }, 75, "2026-11-07")).toMatchObject({ subjects: [], sessions: [], stats: [] });
+    expect(camuView({ connected: false }, 75, "2026-11-07")).toBeNull();
   });
 });
 
