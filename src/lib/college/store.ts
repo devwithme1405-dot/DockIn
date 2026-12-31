@@ -8,6 +8,7 @@ import { useAttendanceStats } from "@/lib/hooks";
 import { lmsWeb } from "@/lib/lms/web";
 import { type CamuPeriod, type CamuState, type CollegeState, DockIn, isNativeApp, type LmsState, onPhone } from "@/lib/native";
 import { isOffline } from "@/lib/net";
+import type { Subject } from "@/lib/types";
 
 // ---------------------------------------------------------------------------
 // The live copy, shared by every screen
@@ -372,6 +373,8 @@ export function useCollege(): { state: CollegeState; ready: boolean; native: boo
 
 export type AttendanceData = NonNullable<ReturnType<typeof useAttendanceStats>> & {
   sessions: ViewSession[];
+  /** On this semester's timetable, with no attendance yet (from Camu only). */
+  coming?: Subject[];
 };
 
 /**
@@ -391,14 +394,10 @@ export function useAttendanceData(target: number): {
     () => (state.camu?.connected ? camuView(state.camu, target, today) : null),
     [state.camu, target, today],
   );
+  // One object until the figures change: reminders, widgets and what friends see are worked out from it.
+  const theirs = useMemo(() => view && { ...view, stats: view.stats.map(({ subject, summary, counts }) => ({ subject, summary, counts })) }, [view]);
   // In the app, wait for the phone's answer rather than flash the old record.
   if (native && !ready) return { data: undefined, camu: null, native };
-  if (view && state.camu) {
-    return {
-      data: { ...view, stats: view.stats.map(({ subject, summary, counts }) => ({ subject, summary, counts })) },
-      camu: state.camu,
-      native,
-    };
-  }
+  if (theirs && state.camu) return { data: theirs, camu: state.camu, native };
   return { data: local, camu: null, native };
 }

@@ -99,6 +99,11 @@ const SCENES = {
   newyear: { at: "2027-01-01T17:45:00", start: "2026-08-03", posted: "2026-12-03", until: "2026-12-03" },
   sem4: { at: "2027-02-10T13:05:00", start: "2027-01-04", posted: "2027-02-19", past: true },
   bare: { at: "2026-11-17T13:05:00", bare: true },
+  // A semester's first days: MyCamu has posted its timetable and lists no subject of it yet (see firstDays).
+  first: { at: "2026-12-31T09:40:00", start: "2026-12-31", posted: "2027-01-08", first: "none" },
+  firstOld: { at: "2026-12-31T09:40:00", start: "2026-08-03", posted: "2026-12-03", until: "2026-12-03", first: "old" },
+  firstLive: { at: "2026-12-31T14:00:00", start: "2026-12-31", posted: "2027-01-08", first: "live" },
+  firstEve: { at: "2026-12-30T11:00:00", start: "2026-12-31", posted: "2027-01-08", first: "none" },
 };
 
 /** Gate passes the way MyCamu lists them: day outs with the gate's own out and in times, a leave, a cancelled one, one still waiting. */
@@ -274,7 +279,9 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
   page.on("console", (m) => {
     if (m.type() === "error" && !/Failed to load resource|net::ERR|WebSocket/.test(m.text())) problems.push(`${scene}: console ${m.text().slice(0, 200)}`);
   });
-  const camu = sc.bare ? { connected: false } : { ...college(sc.start, { d: sc.until ?? today }, sc.posted, sc.until ? "23:59" : hm), syncedAt: now, historyAt: now };
+  const made = sc.bare ? { connected: false } : { ...college(sc.start, { d: sc.until ?? today }, sc.posted, sc.until ? "23:59" : hm), syncedAt: now, historyAt: now };
+  const next = sc.first && college("2026-12-31", { d: "2026-12-30" }, "2027-01-08", "23:59").periods.map((p) => ({ ...p, subId: `n-${p.subId}`, code: `N${p.code}`, name: `New ${p.name}` }));
+  const camu = sc.first === "none" ? { ...made, subjects: [], history: {}, overall: { pct: 0, present: 0, total: 0 }, periods: next } : sc.first === "live" ? { ...made, periods: next, overall: { pct: 100, present: 1, total: 1 }, subjects: [{ id: "n-s-ai", code: "NCSET211", name: "New Statistical Machine Learning", present: 1, total: 1, absent: 0, leave: 0, duty: 0, pct: 100 }], history: { "n-s-ai": [{ date: "2026-12-31", from: "09:25", to: "10:20", present: true, leave: "" }] } } : sc.first ? { ...made, periods: [...made.periods, ...next] } : made;
   await page.addInitScript(
     ({ camu, ref, session, channel, fresh, passes, iphone }) => {
       // Opened from the home screen, so the "Install DockIn" card stays away.
@@ -309,6 +316,7 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
         nativePromise(_p, method, options) {
           calls.push(method);
           if (method === "setWidgets") window.__widgets = options?.data;
+          if (method === "scheduleReminders") window.__reminders = JSON.stringify(options);
           return Promise.resolve((m[method] ?? (() => ({})))());
         },
         nativeCallback: () => "1",
@@ -420,7 +428,7 @@ const see = (page, text) => page.getByText(text).filter({ visible: true }).first
 for (const theme of THEMES)
   for (const width of WIDTHS)
     for (const scene of Object.keys(SCENES)) {
-      if (ONLY && !ONLY.includes(scene)) continue;
+      if (SCENES[scene].first || (ONLY && !ONLY.includes(scene))) continue;
       const { ctx, page, places, snapped } = await open({ scene, width, theme });
       const tag = `${scene}-${theme}-${width}`;
       for (const [name, path] of Object.entries(PAGES)) {
@@ -1035,6 +1043,54 @@ for (const theme of THEMES)
       await f.page.locator(".cp-dock").waitFor({ timeout: 8000 });
     }, f.page);
     await f.ctx.close();
+  }
+
+/** The first days of a semester: every screen agrees on the day's classes and on which semester it is. */
+if (!ONLY || ONLY.includes("first"))
+  for (const [scene, channel] of [["first", "preview"], ["firstOld", "preview"], ["firstLive", "preview"], ["firstEve", "preview"], ["first", "stable"]]) {
+    if (IPHONE && channel === "stable") continue;
+    const { ctx, page } = await open({ scene, width: 390, theme: "light", channel });
+    const tag = `${scene}-${channel}`;
+    const on = scene !== "firstEve";
+    const vis = (role, name) => page.getByRole(role, { name }).filter({ visible: true }).first();
+    await step(`${tag}: Today has the classes the timetable has`, async () => {
+      await go(page, "/timetable");
+      if (on) await see(page, "New Discrete Mathematical Structures");
+      await page.screenshot({ path: `${SHOTS}/${tag}-classes.png` });
+      await go(page, "/");
+      await page.screenshot({ path: `${SHOTS}/${tag}-today.png`, fullPage: true });
+      if (channel === "stable") return see(page, /New Discrete/);
+      const list = page.getByRole("region", { name: "Today's classes" });
+      if (on) for (const n of ["New Statistical Machine Learning", "New Discrete Mathematical Structures", "New Full Stack Development"]) await list.getByText(n).waitFor();
+      else await list.getByText(/Sem 4 starts/).waitFor();
+    }, page);
+    await step(`${tag}: Attendance is on the new semester, at zero`, async () => {
+      await go(page, "/attendance");
+      await page.screenshot({ path: `${SHOTS}/${tag}-attendance.png`, fullPage: true });
+      if (channel === "stable") return see(page, /New Operating Systems/);
+      for (const n of [4, 3, 2, 1]) await vis("tab", `Sem ${n}`).waitFor();
+      if ((await vis("tab", "Sem 4").getAttribute("aria-selected")) !== "true") throw new Error("Sem 4 is not the one open");
+      await see(page, scene === "firstLive" ? /skips? left/ : on ? "Sem 4 has begun, nothing marked yet" : /Sem 4 starts/);
+      await see(page, "New Operating Systems");
+      if (await page.getByText(/classes tomorrow/).filter({ visible: true }).count()) throw new Error("counts classes on New Year's Day");
+      const left = await page.getByText(/Sem 3 (has begun|starts)/).filter({ visible: true }).count();
+      if (left) throw new Error("Sem 3 is spoken of as if it were ahead");
+      await vis("tab", "Sem 3").click();
+      await see(page, scene === "firstOld" ? "Sem 3 subjects" : /Sem 3 is not in DockIn yet/);
+      await page.screenshot({ path: `${SHOTS}/${tag}-sem3.png`, fullPage: true });
+    }, page);
+    if (!IPHONE)
+      await step(`${tag}: widgets and reminders know the new classes`, async () => {
+        await page.waitForFunction(() => window.__widgets, null, { timeout: 12000 });
+        const w = JSON.parse(await page.evaluate(() => window.__widgets));
+        const n = w.classes.filter((c) => c.date === "2026-12-31").length;
+        if (n !== 3) throw new Error(`the widget has ${n} classes on the first day`);
+        if (channel === "preview" && (w.att.sem !== "Sem 4" || w.att.pct !== (scene === "firstLive" ? 100 : 0) || (on && w.break))) throw new Error(`widget: ${w.att.sem} ${w.att.pct} ${w.break}`);
+        // From the afternoon of the 31st: a holiday, a weekend, and nothing within three days.
+        if (scene !== "firstLive" && !/New Discrete/.test(await page.evaluate(() => window.__reminders ?? ""))) throw new Error("no reminder for a class");
+      }, page);
+    await ctx.close();
+    console.log(`done ${tag}`);
   }
 
 // Off means off: the everyday Android app never gets it.

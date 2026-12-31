@@ -1,5 +1,6 @@
 import { classesOn, type DayClass } from "@/lib/college/classes";
-import { camuSummary, cleanCode, cleanName, colorFor, subjectOf } from "@/lib/college/names";
+import { termsNow } from "@/lib/campus/semester";
+import { camuSummary, cleanCode, cleanName, colorFor, subjectIdOf } from "@/lib/college/names";
 import { addDays } from "@/lib/dates";
 import type { CamuClass, CamuPeriod, CamuState, CamuSubject } from "@/lib/native";
 import type { AttendanceSummary, Session, Subject } from "@/lib/types";
@@ -19,6 +20,8 @@ export interface CamuView {
   subjects: Subject[];
   sessions: ViewSession[];
   stats: { subject: Subject; summary: AttendanceSummary; counts: { present: number; absent: number; cancelled: number }; camu: CamuSubject }[];
+  /** Subjects on this semester's timetable that MyCamu has no attendance for yet. */
+  coming: Subject[];
   overall: AttendanceSummary;
   overallCounts: { present: number; absent: number; cancelled: number };
 }
@@ -75,6 +78,10 @@ export function camuView(state: CamuState | undefined, target: number, today: st
     updatedAt: t0,
   }));
 
+  const listed = new Set(subjects.map((s) => s.id));
+  const coming: Subject[] = [];
+  const began = termsNow(today, state.periods).now.start;
+
   const sessions: ViewSession[] = [];
   const have = new Set<string>();
   const history: Record<string, CamuClass[]> = state.history ?? {};
@@ -94,9 +101,14 @@ export function camuView(state: CamuState | undefined, target: number, today: st
     const dayPeriods = classesOn(state, date);
     const labs = labStarts(dayPeriods);
     for (const p of dayPeriods) {
-      const sub = subjectOf(p, theirs);
-      if (!sub) continue;
-      const id = `camu:${sub.id}:${date}:${p.from}`;
+      const sub = subjectIdOf(p, theirs);
+      if (!listed.has(sub)) {
+        // Not in its attendance list yet, but on the timetable: a real class all the same.
+        if (date < began) continue;
+        listed.add(sub);
+        coming.push({ id: sub, name: cleanName(p.name), code: cleanCode(p.code), color: colorFor(sub.slice(5)), createdAt: t0, updatedAt: t0 });
+      }
+      const id = `${sub}:${date}:${p.from}`;
       const kind = labs.has(p.from) ? "practical" : "lecture";
       const known = byId.get(id);
       if (known) {
@@ -107,7 +119,7 @@ export function camuView(state: CamuState | undefined, target: number, today: st
         continue;
       }
       have.add(id);
-      const s = session(id, subjectId(sub.id), date, p.from, p.to || p.from, "unmarked");
+      const s = session(id, sub, date, p.from, p.to || p.from, "unmarked");
       s.room = p.room;
       s.teacher = p.teacher;
       s.kind = kind;
@@ -127,6 +139,9 @@ export function camuView(state: CamuState | undefined, target: number, today: st
       camu: c,
     };
   });
+  // A semester's first days: its subjects, each at zero.
+  if (!theirs.length)
+    for (const subject of coming) stats.push({ subject, summary: camuSummary(0, 0, target), counts: { present: 0, absent: 0, cancelled: 0 }, camu: { id: subject.id.slice(5), code: subject.code, name: subject.name, present: 0, total: 0, absent: 0, leave: 0, duty: 0, pct: 0 } });
   const o = state.overall ?? {
     present: theirs.reduce((n, s) => n + s.present, 0),
     total: theirs.reduce((n, s) => n + s.total, 0),
@@ -134,9 +149,10 @@ export function camuView(state: CamuState | undefined, target: number, today: st
   };
   const overall = camuSummary(o.present, o.total, target);
   return {
-    subjects,
+    subjects: [...subjects, ...coming],
     sessions,
     stats,
+    coming,
     overall,
     overallCounts: { present: o.present, absent: Math.max(0, o.total - o.present), cancelled: 0 },
   };

@@ -1,6 +1,6 @@
 import { LAST_TEACHING_DAY } from "../academic";
 import { addDays, weekdayOf } from "../dates";
-import type { CamuState } from "../native";
+import type { CamuPeriod, CamuState } from "../native";
 
 /**
  * Semesters: which one today belongs to, whether it is running, and how many
@@ -68,6 +68,47 @@ export function nextTerm(t: Term, ends?: Record<string, string>): Term {
   return t.odd ? term(t.year + 1, false, ends) : term(t.year, true, ends);
 }
 
+/** College shut this many days in a row after teaching ended: what is posted next is a new semester. */
+const PAUSE = 8;
+
+/**
+ * The day the college's own timetable starts again after `t` ended. Exams and
+ * extra classes that run on right after the last teaching day, or are of a
+ * subject taught before it, still belong to `t`.
+ */
+function startsAgain(periods: Pick<CamuPeriod, "date" | "subId">[], t: Term, next: Term): string | null {
+  const taught = new Set(periods.filter((p) => p.date && p.date <= t.end && p.subId).map((p) => p.subId));
+  const days = new Map<string, boolean>();
+  for (const p of periods) if (p.date > t.end && p.date <= addDays(next.start, 45)) days.set(p.date, !!days.get(p.date) || taught.has(p.subId));
+  let was = t.end;
+  for (const [d, old] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
+    if (!old && d >= addDays(was, PAUSE)) return d;
+    was = d;
+  }
+  return null;
+}
+
+/**
+ * The semester today is in and the one after it. The calendar gives the usual
+ * dates; the timetable MyCamu has posted wins over them, because a semester has
+ * begun when its classes have, a few days early or late.
+ */
+export function termsNow(today: string, periods: Pick<CamuPeriod, "date" | "subId">[] | undefined, ends?: Record<string, string>): { now: Term; next: Term } {
+  const list = periods ?? [];
+  const from = (t: Term, start: string | null) => (start ? { ...t, start } : t);
+  const at = termOf(today, ends);
+  const after = nextTerm(at, ends);
+  const next = from(after, startsAgain(list, at, after));
+  if (next.start <= today) return { now: next, next: nextTerm(after, ends) };
+  const began = startsAgain(list, prevTerm(at, ends), at);
+  // Earlier than the calendar says, or not yet although the calendar says so.
+  const moved = began && (began < at.start || (began > today && today <= addDays(at.start, 30)));
+  // The timetable may run past the expected last day: the college knows better.
+  const last = list.reduce((m, p) => (p.date > m && p.date < next.start ? p.date : m), "");
+  const now = moved ? from(at, began) : at;
+  return { now: last > now.end && last <= addDays(now.end, 45) ? { ...now, end: last } : now, next };
+}
+
 /**
  * "Sem 4", from the year of study — or the joining year in an enrolment number
  * ("S25CSEU…" joined in 2025). With neither, the months say it.
@@ -93,18 +134,15 @@ export type Phase =
 
 /**
  * Where things stand. `lastClass` is the last class the college has marked,
- * `published` the last day it has put a timetable up for.
+ * `now` the semester today is in (termsNow).
  */
 export function phaseOf(
   today: string,
   lastClass: string | null,
-  published: string,
+  now: Term,
   ends?: Record<string, string>,
 ): { now: Term; data: Term; phase: Phase } {
-  let now = termOf(today, ends);
-  // A timetable that runs past the expected end wins: the college knows better.
-  if (published > now.end && published <= addDays(now.end, 45) && termOf(published, ends).key === now.key) now = { ...now, end: published };
-  const data = lastClass ? termOf(lastClass, ends) : now;
+  const data = !lastClass || lastClass >= now.start ? now : termOf(lastClass, ends);
   if (data.key !== now.key) return { now, data, phase: today > now.end ? "over" : "fresh" };
   if (today > now.end) return { now, data: now, phase: "over" };
   return { now, data: now, phase: lastClass ? "live" : "fresh" };

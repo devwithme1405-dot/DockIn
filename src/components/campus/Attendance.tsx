@@ -97,8 +97,12 @@ export function CampusAttendance({
   const over = sem.phase === "over";
   // The college is still showing last semester: this one is at zero.
   const rows = useMemo<Row[]>(() => {
-    if (sem.stale) return [];
-    return data.stats.map(({ subject, summary, counts }) => {
+    const zero = { attended: 0, total: 0 };
+    // On the timetable, and nothing marked in them yet: they belong on the list too, at zero.
+    const known = new Set(sem.stale ? [] : data.stats.map((s) => s.subject.id));
+    const coming = (data.coming ?? []).filter((s) => !known.has(s.id)).map((subject) => ({ subject, summary: zero, counts: { cancelled: 0 } }));
+    const list = sem.stale ? coming : [...data.stats, ...coming];
+    return list.map(({ subject, summary, counts }) => {
       const left = sem.left ? (sem.left.by.get(subject.id) ?? 0) : null;
       const o = outlook(summary.attended, summary.total, left, target);
       return {
@@ -114,7 +118,7 @@ export function CampusAttendance({
         line: outlookLine(o, target, sem.phase),
       };
     });
-  }, [data.stats, sem, target, over]);
+  }, [data.stats, data.coming, sem, target, over]);
 
   const totals = sem.stale ? { present: 0, total: 0 } : { present: data.overall.attended, total: data.overall.total };
   const left = sem.left ? sem.left.total : null;
@@ -175,7 +179,7 @@ export function CampusAttendance({
   };
 
   const headline = missing
-    ? { pct: null, line: `${missing.label} was before DockIn` }
+    ? { pct: null, line: `${missing.label} is not in DockIn yet` }
     : old
     ? { pct: old.total ? (old.present / old.total) * 100 : null, line: `${old.label} is finished` }
     : totals.total === 0

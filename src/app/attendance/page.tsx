@@ -16,10 +16,10 @@ import { CampusAttendance } from "@/components/campus/Attendance";
 import { useCamuSemesters, useKeepSemester, useSem } from "@/components/campus/useSem";
 import { Chip, Sheet } from "@/components/ui";
 import { countable, ifYouMiss, weekChange } from "@/lib/attendance";
-import { eventsOn, nextHoliday } from "@/lib/calendar";
+import { dayClosure, eventsOn, nextHoliday } from "@/lib/calendar";
 import { useCampus } from "@/lib/campus/flag";
 import { outlook, outlookLine } from "@/lib/campus/semester";
-import { classesOn, holidayLastDay, holidayOn, subjectOf, useAttendanceData } from "@/lib/college";
+import { classesOn, holidayLastDay, holidayOn, subjectIdOf, useAttendanceData } from "@/lib/college";
 import { addDays, fmtDay, toDateStr } from "@/lib/dates";
 import { useEvents, useSessionsOn } from "@/lib/hooks";
 import { getProfile, saveProfile } from "@/lib/repo";
@@ -63,7 +63,13 @@ export default function AttendancePage() {
   // The question the record cannot answer: what happens if I skip tomorrow.
   const tomorrow = addDays(today, 1);
   const tomorrowSessions = useSessionsOn(tomorrow);
-  const tomorrowCount = camu ? classesOn(camu, tomorrow).length : countable(tomorrowSessions ?? []);
+  // Nothing counts on a holiday, whatever MyCamu has posted for it.
+  const shut = useMemo(() => {
+    const c = dayClosure(events ?? [], tomorrow);
+    return !!c && c.kind !== "weekend";
+  }, [events, tomorrow]);
+  const tomorrowClasses = useMemo(() => (camu && !shut ? classesOn(camu, tomorrow) : []), [camu, shut, tomorrow]);
+  const tomorrowCount = camu ? tomorrowClasses.length : countable(tomorrowSessions ?? []);
 
   const counts = useMemo(() => {
     const c = { all: 0, danger: 0, warn: 0, safe: 0 };
@@ -102,14 +108,11 @@ export default function AttendancePage() {
   const tomorrowBy = useMemo(() => {
     const m = new Map<string, number>();
     const ids = camu
-      ? classesOn(camu, tomorrow).map((p) => {
-          const sub = subjectOf(p, camu.subjects ?? []);
-          return sub ? `camu:${sub.id}` : null;
-        })
+      ? tomorrowClasses.map((p) => subjectIdOf(p, camu.subjects ?? []))
       : (tomorrowSessions ?? []).filter((s) => s.status !== "cancelled" && s.status !== "holiday").map((s) => s.subjectId);
-    for (const id of ids) if (id) m.set(id, (m.get(id) ?? 0) + 1);
+    for (const id of ids) m.set(id, (m.get(id) ?? 0) + 1);
     return m;
-  }, [camu, tomorrow, tomorrowSessions]);
+  }, [camu, tomorrowClasses, tomorrowSessions]);
 
   if (!profile || !data)
     return (

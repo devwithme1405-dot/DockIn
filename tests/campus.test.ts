@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { after, classesLeft, keepSemester, nextTerm, outlook, outlookLine, phaseOf, seatsOf, term, termName, termOf, termsBefore } from "@/lib/campus/semester";
+import { after, classesLeft, keepSemester, nextTerm, outlook, outlookLine, phaseOf, seatsOf, term, termName, termOf, termsBefore, termsNow } from "@/lib/campus/semester";
 import { joinLabs, moment, type DayClassInfo, type MomentInput } from "@/lib/campus/day";
 import { skyAt } from "@/lib/campus/sky";
 import { mealsOf } from "@/lib/meals";
@@ -28,16 +28,39 @@ describe("which semester", () => {
     expect(termName(termOf("2026-10-01"), {}, "2026-12-29")).toBe("Jul–Dec 2026");
   });
   it("tells live, over and fresh apart", () => {
-    expect(phaseOf("2026-11-10", "2026-11-09", "2026-11-14").phase).toBe("live");
-    expect(phaseOf("2026-12-29", "2026-12-02", "2026-12-03").phase).toBe("over");
+    const at = (today: string, last: string | null, days: string[]) => phaseOf(today, last, termsNow(today, days.map((date) => ({ date, subId: "x" }))).now);
+    expect(at("2026-11-10", "2026-11-09", ["2026-11-14"]).phase).toBe("live");
+    expect(at("2026-12-29", "2026-12-02", ["2026-12-03"]).phase).toBe("over");
     // The first day of the new semester while Camu still answers with the old one.
-    const jan = phaseOf("2027-01-04", "2026-12-02", "2026-12-03");
+    const jan = at("2027-01-04", "2026-12-02", ["2026-12-03"]);
     expect(jan.phase).toBe("fresh");
     expect(jan.data.key).toBe("2026-odd");
     expect(jan.now.key).toBe("2027-even");
-    expect(phaseOf("2027-01-05", "2027-01-05", "2027-01-08").phase).toBe("live");
+    expect(at("2027-01-05", "2027-01-05", ["2027-01-08"]).phase).toBe("live");
     // Teaching ran longer than expected: still live.
-    expect(phaseOf("2027-05-03", "2027-05-01", "2027-05-07").phase).toBe("live");
+    expect(at("2027-05-03", "2027-05-01", ["2027-04-29", "2027-04-30", "2027-05-03", "2027-05-07"]).phase).toBe("live");
+  });
+  it("believes MyCamu's timetable over the calendar", () => {
+    const old = ["2026-12-01", "2026-12-02", "2026-12-03"].map((date) => ({ date, subId: "old" }));
+    const now = (today: string, days: string[], subId = "new", more = old) => termsNow(today, [...more, ...days.map((date) => ({ date, subId }))]);
+    // Sem 4 classes from 31 Dec: that day is Sem 4, with or without last semester's timetable.
+    for (const more of [old, []]) {
+      expect(now("2026-12-31", ["2026-12-31", "2027-01-04"], "new", more).now).toMatchObject({ key: "2027-even", start: "2026-12-31", end: "2027-04-30" });
+      expect(now("2027-01-02", ["2026-12-31", "2027-01-04"], "new", more).now.start).toBe("2026-12-31");
+      expect(now("2027-01-20", ["2026-12-31", "2027-01-04", "2027-01-20"], "new", more).now.start).toBe("2026-12-31");
+    }
+    // Posted, not begun.
+    const eve = now("2026-12-29", ["2026-12-31"]);
+    expect([eve.now.key, eve.next.key, eve.next.start]).toEqual(["2026-odd", "2027-even", "2026-12-31"]);
+    // Late instead of early.
+    expect(now("2027-01-05", ["2027-01-11"]).now).toMatchObject({ key: "2027-even", start: "2027-01-11" });
+    // A phone connected in the middle of a semester sees two weeks of it: the usual dates stand.
+    expect(now("2027-03-10", ["2027-03-03", "2027-03-15"], "new", []).now.start).toBe("2027-01-04");
+    // Extra classes and exams after the last teaching day are still the old semester.
+    expect(now("2026-12-07", ["2026-12-04", "2026-12-07"]).now).toMatchObject({ key: "2026-odd", end: "2026-12-07" });
+    expect(now("2026-12-15", ["2026-12-15"], "old").now.key).toBe("2026-odd");
+    // Marked on its first day: this semester's, though the calendar says December.
+    expect(phaseOf("2026-12-31", "2026-12-31", now("2026-12-31", ["2026-12-31"]).now).phase).toBe("live");
   });
 });
 

@@ -6,11 +6,10 @@ import QRCode from "qrcode";
 import { db } from "@/lib/db";
 import { appliesOn, getProfile } from "@/lib/repo";
 import { cleanName, projectedClassesOn, useAttendanceData, useCollege } from "@/lib/college";
-import { LAST_TEACHING_DAY } from "@/lib/academic";
 import { describe } from "@/lib/attendance";
 import { addDays, fmtDay, toDateStr, weekdayOf } from "@/lib/dates";
 import { useCampus } from "@/lib/campus/flag";
-import { outlook, outlookLine } from "@/lib/campus/semester";
+import { outlook, outlookLine, termsNow } from "@/lib/campus/semester";
 import { useSem } from "./campus/useSem";
 import { MEALS, menuForDay } from "@/lib/mess";
 import { setWidgets } from "@/lib/native";
@@ -201,10 +200,11 @@ export function WidgetsSync() {
     // Today and the next week's classes, with times (the widget picks "next").
     const names = new Map((subjects ?? []).map((s) => [s.id, s.name]));
     const classes: { date: string; from: string; to: string; name: string; room: string }[] = [];
+    const term = termsNow(today, camu?.periods, profile?.semEnds).now;
     for (let i = 0; i < 7; i++) {
       const d = addDays(today, i);
       const list = camu
-        ? projectedClassesOn(camu, d, LAST_TEACHING_DAY).map((p) => ({ date: d, from: p.from, to: p.to, name: campus ? cleanName(p.name) : p.name, room: p.room ?? "" }))
+        ? projectedClassesOn(camu, d, term.end, term.start).map((p) => ({ date: d, from: p.from, to: p.to, name: campus ? cleanName(p.name) : p.name, room: p.room ?? "" }))
         : (slots ?? [])
             .filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d))
             .sort((a, b) => a.start.localeCompare(b.start))

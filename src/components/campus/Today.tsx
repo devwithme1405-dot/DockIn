@@ -113,9 +113,11 @@ export function CampusToday({
 
   const tomorrow = useMemo(() => {
     const d = addDays(today, 1);
-    const c = camu ? classesOn(camu, d)[0] : undefined;
+    const shut = dayClosure(events ?? [], d);
+    // MyCamu may post a class on a holiday; on a Saturday it means it.
+    const c = camu && (!shut || shut.kind === "weekend") ? classesOn(camu, d)[0] : undefined;
     return c ? { from: toMinutes(c.from), room: c.room, name: cleanName(c.name) } : null;
-  }, [camu, today]);
+  }, [camu, today, events]);
 
   const off = useMemo(() => {
     const c = holiday ? { name: holiday, kind: "custom" } : dayClosure(events ?? [], today);
@@ -133,7 +135,7 @@ export function CampusToday({
     holiday,
     semOver: sem?.phase === "over" || !!sem?.soon,
     nextSem: sem ? (sem.soon ? fmtDay(sem.soon) : fmtDay(sem.next.start)) : null,
-    semNew: sem?.stale && !sem.soon && sem.phase === "fresh" ? sem.name : null,
+    semNew: camu && sem && !sem.left && !sem.soon && sem.phase === "fresh" ? sem.name : null,
     hasTimetable: !!camu || hasSlots,
     dueToday: due ? { title: due.title, time: due.dueTime ? toMinutes(due.dueTime) : null } : null,
     exam: exam && examDays !== null ? { title: exam.title, days: examDays, when: `${fmtDay(exam.dueDate!)}${exam.dueTime ? `, ${fmtTime(exam.dueTime)}` : ""}${exam.room ? `, ${exam.room}` : ""}` } : null,

@@ -161,6 +161,35 @@ describe("Camu as attendance", () => {
   });
 });
 
+describe("a semester's first days: a timetable, and no subjects yet", () => {
+  const posted = [period("2026-12-31", "09:25", "10:20", "Theory of Computation ( N-LA-004 )", "CSET301", "n-toc", "N-LA-004"), period("2027-01-04", "10:25", "11:20", "Compiler Design ( P-LA-101 )", "CSET302", "n-cd")];
+
+  it("Today has every class the timetable has, each subject at zero", () => {
+    const v = camuView({ connected: true, subjects: [], overall: { pct: 0, present: 0, total: 0 }, periods: posted }, 75, "2026-12-31")!;
+    const today = v.sessions.filter((s) => s.date === "2026-12-31");
+    expect(today).toHaveLength(classesOn({ connected: true, periods: posted }, "2026-12-31").length);
+    expect(today[0]).toMatchObject({ start: "09:25", room: "N-LA-004", status: "unmarked" });
+    expect(v.subjects.find((s) => s.id === today[0].subjectId)?.name).toBe("Theory of Computation");
+    expect(v.stats.map((s) => [s.subject.name, s.summary.total, s.summary.pct])).toEqual([["Theory of Computation", 0, null], ["Compiler Design", 0, null]]);
+  });
+
+  it("keeps last semester's figures apart from them", () => {
+    const v = camuView({ ...CAMU, periods: [...CAMU.periods!, ...posted] }, 75, "2026-12-31")!;
+    expect(v.sessions.some((s) => s.date === "2026-12-31")).toBe(true);
+    expect(v.stats).toHaveLength(2);
+    expect(v.coming.map((s) => s.code)).toEqual(["CSET301", "CSET302"]);
+    expect(v.overall).toMatchObject({ attended: 176, total: 245 });
+  });
+
+  it("shows friends and widgets the posted day, and guesses only from this semester's week", () => {
+    const st = { ...CAMU, periods: [...CAMU.periods!, ...posted] };
+    expect(projectedClassesOn(st, "2026-12-31", "2026-12-03")).toHaveLength(1);
+    expect(projectedClassesOn(st, "2027-01-11", "2027-04-30", "2026-12-31").map((p) => p.code)).toEqual(["CSET302"]);
+    // A Wednesday nobody has posted in this semester: last semester's is not used.
+    expect(projectedClassesOn(st, "2027-01-13", "2027-04-30", "2026-12-31")).toEqual([]);
+  });
+});
+
 describe("LMS deadlines as tasks", () => {
   const item = (instance: number, due: number, name = "Lab 7: Joins"): LmsItem => ({
     id: instance * 10,

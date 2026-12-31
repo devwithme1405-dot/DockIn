@@ -40,6 +40,14 @@ export function camuSummary(present: number, total: number, target: number): Att
   );
 }
 
+/**
+ * The id a class goes by on every screen. MyCamu lists a subject only once a class
+ * of it is marked, so in a semester's first days the timetable is all there is.
+ */
+export function subjectIdOf(p: Pick<CamuPeriod, "subId" | "code" | "name">, subjects: CamuSubject[]): string {
+  return `camu:${subjectOf(p, subjects)?.id ?? (p.subId || p.code || cleanName(p.name).toLowerCase())}`;
+}
+
 /** Which Camu subject a timetable period belongs to: by id, then by code, then by name. */
 export function subjectOf(p: Pick<CamuPeriod, "subId" | "code" | "name">, subjects: CamuSubject[]): CamuSubject | undefined {
   const byId = subjects.find((s) => s.id === p.subId);

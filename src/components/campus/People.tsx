@@ -9,7 +9,8 @@ import { pullFriendStats, useFriendStats, type FriendStatsData } from "@/lib/fri
 import { clock } from "@/lib/campus/day";
 import { isOffline } from "@/lib/net";
 import { dayClosure } from "@/lib/calendar";
-import { termOf } from "@/lib/campus/semester";
+import { termsNow } from "@/lib/campus/semester";
+import { useCollege } from "@/lib/college";
 import { snapUi, storiesOf, useSnaps, waiting } from "@/lib/campus/snaps";
 import { useEvents } from "@/lib/hooks";
 import type { Friend } from "@/lib/types";
@@ -62,7 +63,8 @@ export function PeopleHead({
   // Outside college hours "free" says nothing: nobody has class at night.
   // Nor in a holiday or the break, when everybody is.
   const events = useEvents();
-  const shut = useMemo(() => !!dayClosure(events ?? [], today) || today > termOf(today).end, [events, today]);
+  const { state } = useCollege();
+  const shut = useMemo(() => !!dayClosure(events ?? [], today) || today > termsNow(today, state.camu?.periods).now.end, [events, today, state.camu?.periods]);
   const day = !shut && t >= 480 && t < 1080 && busy.length + free.filter((r) => r.slots!.length).length > 0;
   const sub = !friends.length
     ? "Chats, groups, files and polls with your batch"

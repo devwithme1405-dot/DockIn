@@ -44,7 +44,7 @@ export const SubjectRow = memo(function SubjectRow({ r, target, open, camu, deta
           {detail && r.code && <span className="block text-[13px] font-semibold text-muted">{r.code}</span>}
           <span className="line-clamp-2 text-[16.5px] leading-tight font-bold [overflow-wrap:anywhere]">{r.name}</span>
           <span className={cx("mt-1 block text-[14.5px] leading-snug font-semibold", TEXT[r.state])}>{r.line}</span>
-          <span className="block text-[14px] text-muted tnum">{detail ? `${r.present} present, ${r.total - r.present} absent${!camu && r.cancelled ? `, ${r.cancelled} cancelled` : ""}` : `${r.present} of ${r.total}, missed ${r.total - r.present}`}</span>
+          {r.total > 0 && <span className="block text-[14px] text-muted tnum">{detail ? `${r.present} present, ${r.total - r.present} absent${!camu && r.cancelled ? `, ${r.cancelled} cancelled` : ""}` : `${r.present} of ${r.total}, missed ${r.total - r.present}`}</span>}
         </span>
         {open && <ChevronRight size={18} className="shrink-0 text-muted" aria-hidden />}
       </span>

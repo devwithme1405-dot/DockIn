@@ -9,8 +9,7 @@ import { TodaySkeleton } from "@/components/Skeleton";
 import { ConnectCamu } from "@/components/College";
 import { getProfile } from "@/lib/repo";
 import { useClassNotes, useEvents, useSlots, useSubjects } from "@/lib/hooks";
-import { classesOn, cleanName, colorFor, labStarts, lastPublishedDate, projectedClassesOn, subjectOf, useAttendanceData } from "@/lib/college";
-import { LAST_TEACHING_DAY } from "@/lib/academic";
+import { classesOn, cleanName, colorFor, labStarts, lastPublishedDate, projectedClassesOn, subjectIdOf, subjectOf, useAttendanceData } from "@/lib/college";
 import { dayClosure } from "@/lib/calendar";
 import type { ClassKind } from "@/lib/types";
 import { addDays, fmtTime, nowHM, toDateStr, weekdayOf, WEEKDAYS_SHORT } from "@/lib/dates";
@@ -22,7 +21,7 @@ import { BunkCalculator, HolidayCalendar } from "@/components/Calendar";
 import { useCampus } from "@/lib/campus/flag";
 import { CampusClasses } from "@/components/campus/Classes";
 import { breakOf, useSem } from "@/components/campus/useSem";
-import { readMark } from "@/lib/campus/semester";
+import { readMark, termsNow } from "@/lib/campus/semester";
 import { dayOff } from "@/lib/campus/dayoff";
 
 /** Monday of the week that `date` falls in. */
@@ -159,22 +158,18 @@ export default function TimetablePage() {
     [data],
   );
   const events = useEvents();
+  const term = useMemo(() => termsNow(today, camu?.periods, profile?.semEnds).now, [today, camu, profile?.semEnds]);
   // For the trip calculator: project past Camu's published window using the usual
   // week, all the way to the last teaching day, so a trip a month out is still counted.
   const tripClassesByDate = useCallback(
     (d: string): string[] => {
       if (camu)
-        return projectedClassesOn(camu, d, LAST_TEACHING_DAY)
-          .map((p) => {
-            const sub = subjectOf(p, camu.subjects ?? []);
-            return sub ? `camu:${sub.id}` : null;
-          })
-          .filter((x): x is string => x !== null);
-      if (d > LAST_TEACHING_DAY) return [];
+        return projectedClassesOn(camu, d, term.end, term.start).map((p) => subjectIdOf(p, camu.subjects ?? []));
+      if (d > term.end) return [];
       const wd = weekdayOf(d);
       return (slots ?? []).filter((s) => s.weekday === wd && appliesOn(s, d)).map((s) => s.subjectId);
     },
-    [camu, slots],
+    [camu, slots, term],
   );
   const closedOn = useCallback((d: string) => dayClosure(events ?? [], d), [events]);
   // Camu drives the guess label; a manual timetable already repeats weekly, so it isn't a guess.
@@ -205,7 +200,7 @@ export default function TimetablePage() {
           sem
             ? (classesOnDay.get(d)?.length ?? (camu ? classesOn(camu, d).length : 0))
             : camu
-              ? projectedClassesOn(camu, d, LAST_TEACHING_DAY).length
+              ? projectedClassesOn(camu, d, term.end, term.start).length
               : (slots ?? []).filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d)).length
         }
       />
@@ -216,7 +211,7 @@ export default function TimetablePage() {
         classesByDate={sem ? (d) => classesOnDay.get(d) ?? [] : tripClassesByDate}
         closedOn={closedOn}
         projectsFrom={projectsFrom}
-        semEnd={sem?.now.end ?? LAST_TEACHING_DAY}
+        semEnd={sem?.now.end ?? term.end}
       />
     </div>
   );

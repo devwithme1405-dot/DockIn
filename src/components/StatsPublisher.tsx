@@ -4,8 +4,8 @@ import { useEffect, useMemo } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/lib/db";
 import { getProfile, appliesOn } from "@/lib/repo";
-import { classesOn, projectedClassesOn, subjectOf, useAttendanceData, useCollege } from "@/lib/college";
-import { LAST_TEACHING_DAY } from "@/lib/academic";
+import { classesOn, projectedClassesOn, subjectIdOf, useAttendanceData, useCollege } from "@/lib/college";
+import { termsNow } from "@/lib/campus/semester";
 import { addDays, toDateStr, weekdayOf } from "@/lib/dates";
 import { publishStats, pullFriendStats, type FriendStatsData } from "@/lib/friendStats";
 import { getSupabase } from "@/lib/supabase";
@@ -93,15 +93,13 @@ export function useStatsSnapshot(all: boolean): FriendStatsData | null | undefin
       const index = new Map(list.map((s, i) => [s.key, i]));
       if (!out.attendance) out.attendance = { present: data?.overall.attended ?? 0, total: data?.overall.total ?? 0, subjects: list };
       const days: Record<string, number[]> = {};
-      const last = LAST_TEACHING_DAY < addDays(today, 75) ? LAST_TEACHING_DAY : addDays(today, 75);
+      const term = termsNow(today, camu?.periods, profile?.semEnds).now;
+      const last = term.end < addDays(today, 75) ? term.end : addDays(today, 75);
       for (let d = today; d <= last; d = addDays(d, 1)) {
         const keys = camu
-          ? projectedClassesOn(camu, d, LAST_TEACHING_DAY).map((p) => {
-              const sub = subjectOf(p, camu.subjects ?? []);
-              return sub ? `camu:${sub.id}` : null;
-            })
+          ? projectedClassesOn(camu, d, term.end, term.start).map((p) => subjectIdOf(p, camu.subjects ?? []))
           : (slots ?? []).filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d)).map((s) => s.subjectId);
-        const ix = keys.map((k) => (k ? index.get(k) : undefined)).filter((x): x is number => x !== undefined);
+        const ix = keys.map((k) => index.get(k)).filter((x): x is number => x !== undefined);
         if (ix.length) days[d] = ix;
       }
       out.days = days;
@@ -109,7 +107,7 @@ export function useStatsSnapshot(all: boolean): FriendStatsData | null | undefin
       const week: Record<string, { from: string; to: string; name: string }[]> = {};
       for (let d = today; d <= addDays(today, 13); d = addDays(d, 1)) {
         const list2 = camu
-          ? projectedClassesOn(camu, d, LAST_TEACHING_DAY).map((p) => ({ from: p.from, to: p.to, name: p.name }))
+          ? projectedClassesOn(camu, d, term.end, term.start).map((p) => ({ from: p.from, to: p.to, name: p.name }))
           : (slots ?? [])
               .filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d))
               .sort((a, b) => a.start.localeCompare(b.start))

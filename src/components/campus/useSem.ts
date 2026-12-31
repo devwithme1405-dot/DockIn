@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { subjectOf, holidayOn, lastPublishedDate, type AttendanceData } from "@/lib/college";
+import { holidayOn, subjectIdOf, subjectOf, type AttendanceData } from "@/lib/college";
 import { dayClosure } from "@/lib/calendar";
 import { addDays, nowHM, toDateStr, weekdayOf } from "@/lib/dates";
 import { appliesOn, saveProfile } from "@/lib/repo";
 import { useEvents, useSlots } from "@/lib/hooks";
 import { DockIn, isNativeApp, type CamuState, type CamuSubject } from "@/lib/native";
 import type { Profile } from "@/lib/types";
-import { classesLeft, keepSemester, nextTerm, packMark, phaseOf, prevTerm, termName, termsBefore, type PastSemester, type Phase, type Term } from "@/lib/campus/semester";
+import { classesLeft, keepSemester, nextTerm, packMark, phaseOf, prevTerm, termName, termsBefore, termsNow, type PastSemester, type Phase, type Term } from "@/lib/campus/semester";
 
 export interface Sem {
   /** The semester today is in. */
@@ -51,24 +51,30 @@ export function useSem(on: boolean, profile: Profile | undefined, data: Attendan
   return useMemo(() => {
     if (!on || !profile || !data) return null;
     const ends = profile.semEnds;
-    const published = camu ? lastPublishedDate(camu) : "";
+    const terms = termsNow(today, camu?.periods, ends);
     let last: string | null = null;
     if (camu) {
       for (const s of data.sessions) if ((s.status === "present" || s.status === "absent") && (!last || s.date > last)) last = s.date;
       // Totals but no class list yet: the timetable says roughly when.
-      if (!last && data.overall.total > 0) last = published && published < today ? published : today;
+      if (!last && data.overall.total > 0) {
+        const counted = (camu.subjects ?? []).filter((s) => s.total > 0);
+        const posted = (camu.periods ?? []).filter((p) => p.date >= terms.now.start && p.date <= today);
+        const old = posted.length > 0 && !posted.some((p) => subjectOf(p, counted));
+        // None of this semester's classes are in those totals: they are last semester's.
+        last = old ? addDays(terms.now.start, -1) : today > terms.now.end ? terms.now.end : today;
+      }
     } else last = today; // marked by hand: always the one being kept
-    const at = phaseOf(today, last, published, ends);
+    const at = phaseOf(today, last, terms.now, ends);
     const of = at.data;
     const who = { year: profile.year, roll: profile.roll };
-    // Teaching is over and the figures are in: they are put away, and the next
+    // Teaching is over: its figures, if there are any, are put away, and the next
     // semester is the one on screen, at zero.
-    const rolled = camu && last && at.phase === "over" && data.overall.total > 0;
-    const now = rolled ? nextTerm(at.now, ends) : at.now;
+    const rolled = !!camu && at.phase === "over";
+    const now = rolled ? terms.next : at.now;
     const phase: Phase = rolled ? "fresh" : at.phase;
     const name = termName(now, who, today);
-    const stale = of.key !== now.key;
-    const nx = nextTerm(now, ends);
+    const stale = !!last && of.key !== now.key;
+    const nx = rolled ? nextTerm(now, ends) : terms.next;
     const finished: PastSemester | null =
       camu && last && data.overall.total > 0 && stale
         ? {
@@ -92,10 +98,7 @@ export function useSem(on: boolean, profile: Profile | undefined, data: Attendan
         : classesLeft({
             camu,
             manual: (slots ?? []).length ? (d) => (slots ?? []).filter((s) => s.weekday === weekdayOf(d) && appliesOn(s, d)).map((s) => s.subjectId) : undefined,
-            subjectId: (p) => {
-              const s = camu ? subjectOf(p, camu.subjects ?? []) : undefined;
-              return s ? `camu:${s.id}` : null;
-            },
+            subjectId: (p) => subjectIdOf(p, camu?.subjects ?? []),
             closed: (d) => !!dayClosure(events ?? [], d) || (!!camu && !!holidayOn(camu, d)),
             from: today,
             hm: `${hour}:00`,
