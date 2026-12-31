@@ -333,21 +333,21 @@ export function* buildWorld(): Generator<void, World> {
     }
     shadow(a, b, c, d, floors * H);
   };
-  /** The closed boundary round a building site: green and red sheets. */
-  const fence = (list: [number, number][]) => {
+  /** Sheets round a building site, green and red unless said otherwise; `open` stops at the last corner. */
+  const fence = (list: [number, number][], { open = false, two = [0x27b062, 0xf2453b], rim = 0xffffff, h = 3.8 } = {}) => {
     let i = 0;
-    for (let n = 0; n < list.length; n++) {
+    for (let n = 0; n < list.length - (open ? 1 : 0); n++) {
       const [a, b] = [list[n], list[(n + 1) % list.length]].map(([x, y]): P2 => [X(x), Z(y)]);
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const [ux, uz] = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
       const step = l / Math.max(1, Math.round(l / 7));
       for (let d = 0; d < l - 0.1; d += step) {
         const at = (t: number, k: number, y: number) => [a[0] + ux * t - uz * k, y, a[1] + uz * t + ux * k];
-        const c = i++ % 2 ? 0xf2453b : 0x27b062;
-        const [e, h] = [d + step, 3.8];
+        const c = two[i++ % 2];
+        const e = d + step;
         s.quad(at(d, 0.15, 0), at(e, 0.15, 0), at(e, 0.15, h), at(d, 0.15, h), [-uz, 0, ux], c);
         s.quad(at(e, -0.15, 0), at(d, -0.15, 0), at(d, -0.15, h), at(e, -0.15, h), [uz, 0, -ux], c);
-        s.quad(at(d, 0.22, h), at(e, 0.22, h), at(e, -0.22, h), at(d, -0.22, h), [0, 1, 0], 0xffffff);
+        s.quad(at(d, 0.22, h), at(e, 0.22, h), at(e, -0.22, h), at(d, -0.22, h), [0, 1, 0], rim);
       }
       sh.flat([a, b, [b[0] + 3 * SX, b[1] + 3 * SZ], [a[0] + 3 * SX, a[1] + 3 * SZ]], 0);
     }
@@ -559,7 +559,7 @@ g.rect(292, -455, 585, 455, C.town);
   yield;
   {
     const dirt = 0xe3c597;
-    g.flat(pts([468, 34], [600, 20], [742, 2], [740, 147], [468, 147]), dirt);
+    g.flat(pts([468, 34], [600, 20], [742, 2], [740, 151], [468, 151]), dirt);
     area(482, 112, 726, 128, 0xd2b184);
     for (const y of [116, 124]) g.line([[X(484), Z(y)], [X(724), Z(y)]], 0.9, 0xbf9c6e);
     g.flat(pts([508, 48], [560, 48], [560, 92], [508, 92]), 0xb98f62);
@@ -588,7 +588,11 @@ g.rect(292, -455, 585, 455, C.town);
     s.box(X(536) - 2.2, Z(100) - 1.6, X(536) + 2.2, Z(100) + 1.6, 0, 0.9, 0x39434f);
     s.box(X(536) - 0.3, Z(100) - 6, X(536) + 0.3, Z(100) - 1, 2.6, 3.3, 0xffb81f);
     s.box(X(536) - 0.7, Z(100) - 6.8, X(536) + 0.7, Z(100) - 5.6, 0.7, 3, 0x7d8894);
-    boards(468, 36, 740, 146);
+    fence([[468, 151], [468, 36], [740, 36], [740, 151]], { open: true });
+    // Along the road the sheets are all green, and they run on right round Melting Pot, open only where its path goes in.
+    const green = { open: true, two: [0x1fa056, 0x2bb567], rim: 0xc9f0d6, h: 3 };
+    fence([[740, 151], [447, 151], [447, 34], [408, 34], [408, 126], [415.5, 126]], green);
+    fence([[426.5, 126], [447, 126]], green);
   }
   area(311, 78, 337, 111, C.sand);
   yield;
@@ -643,18 +647,31 @@ g.rect(292, -455, 585, 455, C.town);
   shadow(X(421) - 0.5, Z(162) - 0.5, X(421) + 0.5, Z(162) + 0.5, 8);
 
   yield;
-  // The boundary wall, and the gates.
+  // The boundary, all the way round: a cream wall on a dark foot, tiles along its top, a
+  // pillar every few steps, and a clipped hedge on the campus side.
   const wallLine = (list: P2[]) => {
     for (let i = 0; i < list.length - 1; i++) {
       const [a, b] = [list[i], list[i + 1]];
       const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
-      const t = 0.35;
       const q = (p: P2, k: number, y: number) => [p[0] + n[0] * k, y, p[1] + n[1] * k];
-      s.quad(q(a, t, 0), q(b, t, 0), q(b, t, 2.3), q(a, t, 2.3), [n[0], 0, n[1]], 0xf2dfc4);
-      s.quad(q(b, -t, 0), q(a, -t, 0), q(a, -t, 2.3), q(b, -t, 2.3), [-n[0], 0, -n[1]], 0xf2dfc4);
-      s.quad(q(a, t + 0.15, 2.3), q(b, t + 0.15, 2.3), q(b, -t - 0.15, 2.3), q(a, -t - 0.15, 2.3), [0, 1, 0], 0xd9704b);
-      sh.flat([a, b, [b[0] + 2.3 * SX, b[1] + 2.3 * SZ], [a[0] + 2.3 * SX, a[1] + 2.3 * SZ]], 0);
+      /** A long bar beside the line, from k0 to k1 across and y0 to y1 up. */
+      const bar = (k0: number, k1: number, y0: number, y1: number, c: number, top = c) => {
+        s.quad(q(a, k1, y0), q(b, k1, y0), q(b, k1, y1), q(a, k1, y1), [n[0], 0, n[1]], c);
+        s.quad(q(b, k0, y0), q(a, k0, y0), q(a, k0, y1), q(b, k0, y1), [-n[0], 0, -n[1]], c);
+        s.quad(q(a, k1, y1), q(b, k1, y1), q(b, k0, y1), q(a, k0, y1), [0, 1, 0], top);
+      };
+      bar(-0.75, 0.75, 0, 0.7, 0xb98a6a);
+      bar(-0.5, 0.5, 0.7, 3, 0xfff0d8);
+      bar(-0.95, 0.95, 3, 3.4, 0xc95f3c, 0xe07a4f);
+      // The lines are drawn the same way round, so the campus is always on this side.
+      bar(-3, -1.1, 0, 1.3, 0x3f9a4b, 0x55b45c);
+      const many = Math.max(1, Math.round(l / 17));
+      for (let j = i ? 1 : 0; j <= many; j++) {
+        const [x, z] = [a[0] + ((b[0] - a[0]) * j) / many, a[1] + ((b[1] - a[1]) * j) / many];
+        s.box(x - 1.3, z - 1.3, x + 1.3, z + 1.3, 0, 4.4, 0xfff0d8, 0xffffff);
+      }
+      sh.flat([a, b, [b[0] + 3.4 * SX, b[1] + 3.4 * SZ], [a[0] + 3.4 * SX, a[1] + 3.4 * SZ]], 0);
     }
   };
   wallLine(pts([31, -34], [28.5, 152]));

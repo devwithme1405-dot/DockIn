@@ -651,7 +651,9 @@ async function campusMap(page, tag, places) {
     await page.evaluate(() => [...document.querySelectorAll(".cm-card")].find((e) => e.offsetParent).click());
     await map.waitFor();
     const seen = await page.evaluate(() => Math.round(performance.now() - window.__t0));
-    await map.getByText("Opening the campus").waitFor({ state: "detached", timeout: 30000 });
+    // The clouds are there from the start: the half-made map is never seen.
+    if (!(await page.locator(".cm-open").count())) throw new Error("the map opens without its cover");
+    await page.locator(".cm-open").waitFor({ state: "detached", timeout: 30000 });
     const { t, long } = await page.evaluate(() => ({ t: Math.round(performance.now() - window.__t0), long: window.__long }));
     await page.waitForTimeout(1500);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
@@ -665,7 +667,7 @@ async function campusMap(page, tag, places) {
     await map.waitFor();
     await map.getByText("4 friends on campus").waitFor();
     await map.getByText(/You are hidden/).waitFor();
-    await map.getByText("Opening the campus").waitFor({ state: "detached", timeout: 15000 });
+    await page.locator(".cm-open").waitFor({ state: "detached", timeout: 15000 });
     await page.locator(".cm-face.on").first().waitFor();
     await page.waitForTimeout(3500);
     await page.screenshot({ path: `${SHOTS}/${tag}-map.png` });
@@ -688,7 +690,7 @@ async function campusMap(page, tag, places) {
       if (at !== path || !on.includes(name)) throw new Error(`from ${path} it came back to ${at}, ${on}`);
     }
     await page.getByRole("button", { name: /^Campus map/ }).filter({ visible: true }).first().click();
-    await map.getByText("Opening the campus").waitFor({ state: "detached", timeout: 15000 });
+    await page.locator(".cm-open").waitFor({ state: "detached", timeout: 15000 });
     await page.locator(".cm-face.live").first().waitFor();
     await page.waitForTimeout(800);
   }, page);
@@ -1058,7 +1060,7 @@ if (!ONLY || ONLY.includes("gate")) {
     await go(n.page, "/circle?map=1");
     const map = n.page.getByRole("dialog", { name: "Campus map" });
     await map.getByText("Sharing starts soon").waitFor();
-    await map.getByText("Opening the campus").waitFor({ state: "detached", timeout: 15000 });
+    await n.page.locator(".cm-open").waitFor({ state: "detached", timeout: 15000 });
     if (await map.getByRole("button", { name: "Turn on" }).count()) throw new Error("offers to share");
     await map.getByLabel("Search the campus", { exact: true }).fill("library");
     await map.locator(".cm-hits").getByRole("button", { name: "Library", exact: true }).click();

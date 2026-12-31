@@ -423,7 +423,7 @@ html.lite :is(.cp-id, .cp-bot-eyes) { animation: none !important; }
 }
 
 /* ---------- the campus map ---------- */
-.cm-root { position: fixed; inset: 0; z-index: 46; overflow: hidden; background: #dfeee6; color: var(--text); --h: 200px; user-select: none; -webkit-user-select: none; animation: fade-in 160ms ease-out; }
+.cm-root { position: fixed; inset: 0; z-index: 46; overflow: hidden; background: #dfeee6; color: var(--text); --h: 200px; user-select: none; -webkit-user-select: none; animation: fade-in 1ms 210ms backwards; }
 .cm-night { background: #12203f; }
 .cm-world { position: absolute; inset: 0; touch-action: none; }
 .cm-world canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -446,6 +446,32 @@ html.lite :is(.cp-id, .cp-bot-eyes) { animation: none !important; }
 .cm-face em { padding: 0 9px 0 5px; font-style: normal; font-weight: 800; font-size: 13px; }
 .cm-face.me { background: #ff7a33; }
 .cm-face.live::before { content: ""; position: absolute; right: 1px; top: 1px; z-index: 2; width: 12px; height: 12px; border: 2px solid #fff; border-radius: 50%; background: #1fa463; }
+.cm-world > * { visibility: hidden; }
+.cm-drawn .cm-world > * { visibility: visible; }
+/* Opening: clouds close over the page and part over the campus. Only transforms and opacity, for budget phones. */
+.cm-open { position: fixed; inset: 0; z-index: 47; overflow: hidden; --sky: #bfe2f3; --puff: #fff; --puff-low: #dcedf6; --said: #23475c; animation: fade-in 200ms ease-out; }
+.cm-open-night { --sky: #16264a; --puff: #33487a; --puff-low: #263a69; --said: #e2eaff; }
+.cm-open > svg { position: absolute; max-width: 620px; will-change: transform; transition: transform 950ms cubic-bezier(0.4, 0, 0.3, 1), opacity 300ms 480ms ease-in; animation: cm-close 480ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+/* The sky is a layer of its own, so it leaves on the same clock as the clouds. */
+.cm-sky { position: absolute; inset: 0; background: var(--sky); will-change: opacity; transition: opacity 420ms ease-out; }
+.cm-part .cm-sky { opacity: 0; }
+.cm-puff { fill: var(--puff); }
+.cm-puff-low { fill: var(--puff-low); }
+.cm-part { pointer-events: none; }
+.cm-part.cm-open > svg { transform: translate3d(calc(var(--out) * 115vw), 0, 0) scale(1.35); opacity: 0; }
+.cm-land { position: absolute; inset: 50% 0 auto; display: grid; justify-items: center; transform: translateY(-62%); transition: opacity 180ms ease-in, transform 260ms ease-in; }
+.cm-land svg { transform-origin: 50% 100%; animation: cm-drop 460ms 120ms cubic-bezier(0.3, 0.9, 0.4, 1.25) backwards, cm-hop 1100ms 900ms ease-in-out infinite; }
+.cm-land i { width: 30px; height: 8px; margin-top: 1px; border-radius: 50%; background: rgb(20 50 70 / 0.22); }
+.cm-land p { margin-top: 14px; font-size: 17px; font-weight: 750; color: var(--said); }
+.cm-part .cm-land { opacity: 0; transform: translateY(-50%) scale(0.86); }
+.cm-open .cm-btn { position: absolute; left: 12px; top: calc(var(--sat) + 10px); }
+@keyframes cm-close { from { transform: translate3d(calc(var(--out) * 90vw), 0, 0); } }
+@keyframes cm-drop { from { transform: translateY(-46vh); } }
+@keyframes cm-hop { 0%, 100% { transform: none; } 45% { transform: translateY(-13px) scaleY(1.04); } }
+@media (prefers-reduced-motion: reduce) {
+  .cm-open > svg, .cm-land svg { animation: none; }
+  .cm-part.cm-open > svg { transform: none; }
+}
 .cm-wait { position: absolute; inset: 38% 40px auto; text-align: center; font-weight: 700; color: #33524a; }
 .cm-night .cm-wait { color: #cfe0ff; }
 .cm-btn { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 50%; background: var(--sheetbg, #fff); color: var(--text); box-shadow: 0 2px 8px rgb(0 0 0 / 0.2); }

@@ -35,7 +35,7 @@ export interface MapOptions {
   touch?: HTMLElement;
   /** Carts, cars and people keep moving. Off for reduced motion. */
   alive?: boolean;
-  /** The campus is on screen. */
+  /** The campus is on screen: its first picture is drawn. */
   onReady?: () => void;
   /** The phone cannot draw it. */
   onFail?: () => void;
@@ -193,8 +193,11 @@ export class CampusMap {
       this.live = true;
       this.last = 0;
       this.touched = this.since = performance.now();
+      this.resize();
+      this.draw();
       this.wake();
-      this.opt.onReady?.();
+      // One frame later the picture has really reached the screen.
+      requestAnimationFrame(() => requestAnimationFrame(() => !this.dead && this.opt.onReady?.()));
     } catch {
       if (!this.dead && !this.gl.isContextLost()) {
         this.ok = false;
@@ -444,6 +447,11 @@ export class CampusMap {
     this.fence();
     this.wake();
   }
+  /** Come down to the campus as it is first shown. */
+  arrive() {
+    this.since = performance.now();
+    this.home();
+  }
   /** Look the way the whole campus fits this screen. */
   home(right = 0) {
     const tall = this.height > this.width;
@@ -489,8 +497,12 @@ export class CampusMap {
     this.width = Math.max(1, this.canvas.clientWidth);
     this.height = Math.max(1, this.canvas.clientHeight);
     const [w, h] = [Math.round(this.width * this.dpr), Math.round(this.height * this.dpr)];
-    if (this.canvas.width !== w) this.canvas.width = w;
-    if (this.canvas.height !== h) this.canvas.height = h;
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+      // A canvas that changes size goes blank. Draw at once, or the screen blinks.
+      if (this.live && !this.hidden) this.draw();
+    }
     this.wake();
   }
 

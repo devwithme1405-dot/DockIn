@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect } from "react";
+import { type ComponentProps, useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { useCampus } from "@/lib/campus/flag";
 import { pullSnaps, useSnapUi } from "@/lib/campus/snaps";
 import { FRIENDS } from "@/lib/features";
 import { directThread, useChatMe } from "@/lib/chat";
 import { openMap, useMapOpen } from "@/lib/campus/map/open";
+import { useBackClose } from "@/lib/backClose";
 import { useFriends } from "@/lib/hooks";
 import { goTab, TAB_SHOWN } from "@/lib/tabs";
+import { MapOpening } from "./MapOpening";
 import { Snow, useSeason } from "./Season";
 
 const CampusMap = dynamic(
@@ -16,6 +18,19 @@ const CampusMap = dynamic(
   { ssr: false },
 );
 const SnapLayer = dynamic(() => import("./Snaps"), { ssr: false });
+
+/** The map and the clouds over it, which are there from the tap on, also while the map itself is still being fetched. */
+function MapScreen(props: Omit<ComponentProps<typeof CampusMap>, "shown" | "onDrawn">) {
+  useBackClose(true, props.onClose);
+  const [drawn, setDrawn] = useState(false);
+  const [shown, setShown] = useState(false);
+  return (
+    <>
+      <CampusMap {...props} shown={shown} onDrawn={useCallback(() => setDrawn(true), [])} />
+      <MapOpening drawn={drawn} onPart={useCallback(() => setShown(true), [])} onClose={props.onClose} />
+    </>
+  );
+}
 
 /** What lies over every campus screen: the snow at New Year, the snap camera and viewer. Nothing at all in the everyday look. */
 export function CampusLayer({ onTab }: { onTab: boolean }) {
@@ -55,7 +70,7 @@ function Layer({ onTab }: { onTab: boolean }) {
   return (
     <>
       {map && me && FRIENDS && (
-        <CampusMap
+        <MapScreen
           friends={(friends ?? []).filter((f) => f.status === "accepted")}
           me={me}
           onClose={() => openMap(false)}

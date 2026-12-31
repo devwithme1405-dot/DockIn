@@ -5,7 +5,6 @@ import { ArrowLeft, LocateFixed, Maximize, MessageCircle, Moon, Search, Sun, X }
 import { useLiveQuery } from "dexie-react-hooks";
 import { Avatar, cx, useToast } from "@/components/ui";
 import { gradientOf, parseAvatar } from "@/lib/avatars";
-import { useBackClose } from "@/lib/backClose";
 import { classesOn, useCollege } from "@/lib/college";
 import { toDateStr } from "@/lib/dates";
 import { classesFor } from "@/lib/freeNow";
@@ -72,8 +71,16 @@ function Head({ p, size }: { p: Person; size: number }) {
  * The campus, and the friends who chose to be seen on it. Nothing is shared
  * until the person switches it on here; then it is a place's name, for two hours.
  */
-export function CampusMap({ friends, me, onClose, onChat }: { friends: Friend[]; me: string; onClose: () => void; onChat: (id: string) => void }) {
-  useBackClose(true, onClose);
+export function CampusMap({ friends, me, shown, onDrawn, onClose, onChat }: {
+  friends: Friend[];
+  me: string;
+  /** Nothing covers it any more: time for the camera to come down. */
+  shown: boolean;
+  /** The campus is on the screen, or never will be. */
+  onDrawn: () => void;
+  onClose: () => void;
+  onChat: (id: string) => void;
+}) {
   const toast = useToast();
   const minute = useMinute();
   const map = useMap();
@@ -92,6 +99,7 @@ export function CampusMap({ friends, me, onClose, onChat }: { friends: Friend[];
   const [only, setOnly] = useState<Kind | null>(null);
   const [q, setQ] = useState("");
   const [night, setNight] = useState(() => skyAt(new Date().getHours() * 60 + new Date().getMinutes()).night);
+  const dark = useRef(night);
   const [busy, setBusy] = useState(false);
   const [live, setLive] = useState(false);
   const [dot, setDot] = useState<[number, number] | null>(null);
@@ -144,7 +152,7 @@ export function CampusMap({ friends, me, onClose, onChat }: { friends: Friend[];
   useEffect(() => {
     let gone = false;
     let m: Engine | null = null;
-    // After the first paint, so opening the map is a tap and not a wait.
+    // Once the clouds have closed: the heavy part never makes them stutter.
     const id = window.setTimeout(() => {
       if (gone || !canvas.current || !world.current || !layer.current) return;
       const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -168,13 +176,14 @@ export function CampusMap({ friends, me, onClose, onChat }: { friends: Friend[];
         });
         if (!m.ok) return setReady("no");
         engine.current = m;
-        m.set({ x: -60, z: 100, dist: 1300, pitch: 1.2, yaw: -0.35 });
-        m.home();
+        // High above, in the light of this hour, until the clouds part.
+        m.set({ x: -60, z: 100, dist: 1500, pitch: 1.4, yaw: -0.6 });
+        m.setNight(dark.current, true);
         void document.fonts?.ready.then(() => pin.remeasure());
       } catch {
         setReady("no");
       }
-    }, 60);
+    }, 240);
     return () => {
       gone = true;
       window.clearTimeout(id);
@@ -200,8 +209,15 @@ export function CampusMap({ friends, me, onClose, onChat }: { friends: Friend[];
     engine.current?.wake();
   }, [everyone, ready, dot, exact]);
   useEffect(() => {
-    if (ready === "yes") engine.current?.setNight(night);
-  }, [night, ready]);
+    if (ready) onDrawn();
+  }, [ready, onDrawn]);
+  useEffect(() => {
+    if (shown) engine.current?.arrive();
+  }, [shown]);
+  useEffect(() => {
+    dark.current = night;
+    engine.current?.setNight(night);
+  }, [night]);
   useEffect(() => {
     pins.current?.filter(only);
     engine.current?.wake();
@@ -340,12 +356,11 @@ export function CampusMap({ friends, me, onClose, onChat }: { friends: Friend[];
   }
 
   return (
-    <div className={cx("cm-root", night && "cm-night")} role="dialog" aria-label="Campus map">
+    <div className={cx("cm-root", night && "cm-night", ready === "yes" && "cm-drawn")} role="dialog" aria-label="Campus map">
       <div ref={world} className="cm-world">
         <canvas ref={canvas} aria-label="3D map of the campus. Drag to move, pinch to zoom, twist to turn." />
         <div ref={layer} className="cm-pins" />
       </div>
-      {ready === "" && <p className="cm-wait">Opening the campus</p>}
       {ready === "no" && <p className="cm-wait">This phone cannot draw the 3D map. The list below still works.</p>}
 
       <div className="cm-top">
