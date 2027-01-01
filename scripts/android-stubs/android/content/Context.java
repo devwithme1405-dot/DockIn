@@ -23,4 +23,6 @@ public class Context {
   public ComponentName startService(Intent i) { return null; }
   public void sendBroadcast(Intent i) {}
   public java.io.File getExternalFilesDir(String type) { return null; }
+  public android.content.res.Resources.Theme getTheme() { return null; }
+  public android.graphics.drawable.Drawable getDrawable(int id) { return null; }
 }

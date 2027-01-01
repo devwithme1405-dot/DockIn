@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn by scripts/admin-icon.mjs. Change it there. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="412dp" android:height="288dp" android:viewportWidth="412" android:viewportHeight="288">
+            <group android:scaleX="2.4" android:scaleY="2.4" android:translateX="76.4" android:translateY="10.8">
+                <group android:name="spark0" android:pivotX="21" android:pivotY="45" android:scaleX="0" android:scaleY="0"><path android:pathData="M18.8,45 A2.2,2.2 0 1 1 23.2,45 A2.2,2.2 0 1 1 18.8,45 Z" android:fillColor="#FFCB45" /></group>
+                <group android:name="spark1" android:pivotX="88" android:pivotY="40" android:scaleX="0" android:scaleY="0"><path android:pathData="M86,40 A2,2 0 1 1 90,40 A2,2 0 1 1 86,40 Z" android:fillColor="#FF8A47" /></group>
+                <group android:name="spark2" android:pivotX="87" android:pivotY="66" android:scaleX="0" android:scaleY="0"><path android:pathData="M84.6,66 A2.4,2.4 0 1 1 89.4,66 A2.4,2.4 0 1 1 84.6,66 Z" android:fillColor="#FFF3DF" /></group>
+                <group android:name="spark3" android:pivotX="22" android:pivotY="69" android:scaleX="0" android:scaleY="0"><path android:pathData="M20.1,69 A1.9,1.9 0 1 1 23.9,69 A1.9,1.9 0 1 1 20.1,69 Z" android:fillColor="#FF8A47" /></group>
+                <group android:name="spark4" android:pivotX="34" android:pivotY="20" android:scaleX="0" android:scaleY="0"><path android:pathData="M32.2,20 A1.8,1.8 0 1 1 35.8,20 A1.8,1.8 0 1 1 32.2,20 Z" android:fillColor="#FFF3DF" /></group>
+                <group android:name="spark5" android:pivotX="75" android:pivotY="19" android:scaleX="0" android:scaleY="0"><path android:pathData="M72.8,19 A2.2,2.2 0 1 1 77.2,19 A2.2,2.2 0 1 1 72.8,19 Z" android:fillColor="#FFCB45" /></group>
+                <group android:name="shield" android:pivotX="54" android:pivotY="56">
+                    <group android:name="left" android:pivotX="54" android:pivotY="56" android:translateX="-90"><path android:pathData="M54,29.8 C53.2,29.8 52.6,30.2 52,30.6 C46.5,34.6 39,36.4 32.6,36.7 C31.7,36.75 31,37.4 31,38.3 L31,56.4 C31,70.4 40.2,80.6 52.6,86 C53.1,86.25 53.5,86.4 54,86.4 Z" android:fillColor="#A83A08" /><path android:pathData="M54,26.4 C53.2,26.4 52.6,26.8 52,27.2 C46.5,31.2 39,33 32.6,33.3 C31.7,33.35 31,34 31,34.9 L31,53 C31,67 40.2,77.2 52.6,82.6 C53.1,82.85 53.5,83 54,83 Z" android:fillColor="#FF8A47" /></group>
+                    <group android:name="right" android:pivotX="54" android:pivotY="56" android:translateX="90"><path android:pathData="M54,29.8 C54.8,29.8 55.4,30.2 56,30.6 C61.5,34.6 69,36.4 75.4,36.7 C76.3,36.75 77,37.4 77,38.3 L77,56.4 C77,70.4 67.8,80.6 55.4,86 C54.9,86.25 54.5,86.4 54,86.4 Z" android:fillColor="#A83A08" /><path android:pathData="M54,26.4 C54.8,26.4 55.4,26.8 56,27.2 C61.5,31.2 69,33 75.4,33.3 C76.3,33.35 77,34 77,34.9 L77,53 C77,67 67.8,77.2 55.4,82.6 C54.9,82.85 54.5,83 54,83 Z" android:fillColor="#F0641C" /></group>
+                    <group android:name="letter" android:pivotX="54.6" android:pivotY="52.5" android:scaleX="0" android:scaleY="0"><path android:pathData="M44.73,41.89 L54.8,41.89 C62.12,41.89 68.06,47.83 68.06,55.15 C68.06,62.47 62.12,68.41 54.8,68.41 L44.73,68.41 C42.78,68.41 41.15,66.77 41.15,64.82 L41.15,45.48 C41.15,43.53 42.78,41.89 44.73,41.89 Z" android:fillColor="#C9480C" /><path android:pathData="M44.73,39.24 L54.8,39.24 C62.12,39.24 68.06,45.18 68.06,52.5 C68.06,59.82 62.12,65.76 54.8,65.76 L44.73,65.76 C42.78,65.76 41.15,64.12 41.15,62.17 L41.15,42.83 C41.15,40.88 42.78,39.24 44.73,39.24 Z" android:fillColor="#FFF3DF" /><group android:name="key" android:pivotX="54.02" android:pivotY="52.89"><path android:pathData="M54.02,45.56 C56.43,45.56 58.31,47.43 58.31,49.77 C58.31,51.41 57.53,52.73 56.36,53.44 L57.6,58.9 C57.76,59.6 57.29,60.22 56.59,60.22 L51.44,60.22 C50.74,60.22 50.27,59.6 50.43,58.9 L51.68,53.44 C50.51,52.73 49.73,51.41 49.73,49.77 C49.73,47.43 51.6,45.56 54.02,45.56 Z" android:fillColor="#B23F0A" /></group></group>
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="left">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="translateX" android:startOffset="0" android:duration="430" android:valueFrom="-90" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:anim/accelerate_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="right">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="translateX" android:startOffset="0" android:duration="430" android:valueFrom="90" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:anim/accelerate_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="shield">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:startOffset="430" android:duration="70" android:valueFrom="1" android:valueTo="0.9" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="500" android:duration="260" android:valueFrom="0.9" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="430" android:duration="70" android:valueFrom="1" android:valueTo="1.06" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="500" android:duration="260" android:valueFrom="1.06" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="1180" android:duration="90" android:valueFrom="1" android:valueTo="1.07" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="1180" android:duration="90" android:valueFrom="1" android:valueTo="1.07" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="1270" android:duration="260" android:valueFrom="1.07" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="1270" android:duration="260" android:valueFrom="1.07" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="letter">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:startOffset="560" android:duration="340" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="560" android:duration="340" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="key">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="rotation" android:startOffset="980" android:duration="220" android:valueFrom="0" android:valueTo="90" android:valueType="floatType" android:interpolator="@android:anim/accelerate_decelerate_interpolator" />
+                <objectAnimator android:propertyName="rotation" android:startOffset="1400" android:duration="240" android:valueFrom="90" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:anim/accelerate_decelerate_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="spark0">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:startOffset="1180" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="1180" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="spark1">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:startOffset="1205" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="1205" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="spark2">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:startOffset="1230" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="1230" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="spark3">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:startOffset="1255" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="1255" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="spark4">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:startOffset="1280" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="1280" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="spark5">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:startOffset="1305" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="1305" android:duration="320" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

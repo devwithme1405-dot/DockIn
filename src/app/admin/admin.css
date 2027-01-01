@@ -231,9 +231,12 @@ textarea.ad-input { resize: none; line-height: 1.4; }
 .ad-live.on { background: #2aa56f; }
 .ad-live.on::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #2aa56f; animation: ad-ping 1.8s ease-out infinite; }
 @keyframes ad-ping { to { opacity: 0; transform: scale(2.6); } }
-@media (prefers-reduced-motion: reduce) { .ad *, .ad-drawer, .ad-dialog, .ad-palette, .ad-shade, .ad-bone, .ad-live::after { animation: none !important; transition: none !important; } }
+.ad-wait > img { max-width: none; animation: ad-wait 1.1s ease-in-out infinite alternate; }
+@keyframes ad-wait { to { transform: scale(0.94); opacity: 0.75; } }
+@media (prefers-reduced-motion: reduce) { .ad-wait > img, .ad *, .ad-drawer, .ad-dialog, .ad-palette, .ad-shade, .ad-bone, .ad-live::after { animation: none !important; transition: none !important; } }
 
 /* ---------- sign in ---------- */
+.ad-wait { display: grid; min-height: 100dvh; place-items: center; }
 html .ad-door { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100dvh; place-items: center; padding: 24px; }
 .ad-door > * { width: 100%; max-width: 380px; }
 

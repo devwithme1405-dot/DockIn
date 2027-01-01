@@ -47,7 +47,8 @@ internet), so a change to a screen reaches phones with a deploy; a new APK is ne
 Java changes. GitHub builds and signs it on every push that touches it (`apk-latest`). A commit message
 with `[preview]` also builds the test APK (`apk-v3-preview`).
 
-`android-admin/` is a small separate app that opens the admin pages.
+`android-admin/` is a small separate app that opens the admin pages. Its icon and its opening are drawn by
+`node scripts/admin-icon.mjs`.
 
 ## Next.js
 

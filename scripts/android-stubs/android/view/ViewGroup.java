@@ -14,4 +14,5 @@ public class ViewGroup extends View {
   public void addView(View v, LayoutParams p) {}
   public void removeView(View v) {}
   public void removeAllViews() {}
+  public void addView(View v, int index, LayoutParams p) {}
 }

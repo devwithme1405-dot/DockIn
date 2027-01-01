@@ -363,10 +363,13 @@ for (const phone of [false, true]) {
   await step("inside the app: theme, export and Back reach the phone", async () => {
     await a.page.addInitScript(() => {
       window.asked = [];
-      window.DockInAdmin = { theme: (d) => void window.asked.push(["theme", d]), save: (n, t) => (window.asked.push(["save", n, t.length]), true) };
+      window.DockInAdmin = { ready: () => void window.asked.push(["ready", !!document.querySelector(".ad")]), theme: (d) => void window.asked.push(["theme", d]), save: (n, t) => (window.asked.push(["save", n, t.length]), true) };
     });
     await a.page.reload({ waitUntil: "domcontentloaded" });
     await a.settle();
+    await a.page.waitForFunction(() => window.asked.some((x) => x[0] === "ready"));
+    const ready = (await a.page.evaluate(() => window.asked)).filter((x) => x[0] === "ready");
+    if (JSON.stringify(ready) !== '[["ready",true]]') throw new Error(JSON.stringify(ready));
     await a.page.getByRole("button", { name: "More", exact: true }).click();
     await a.page.getByRole("dialog").getByText(/Dark|Light/).first().click();
     await a.page.goBack();

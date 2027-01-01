@@ -3,10 +3,13 @@
     <!-- Base is the dark one in values-night: a web view asks its theme whether the phone is in dark mode. -->
     <style name="Base" parent="@android:style/Theme.Material.Light.NoActionBar" />
 
-    <style name="Admin" parent="Base">
-        <item name="android:windowBackground">@color/page</item>
+    <style name="Frame" parent="Base">
+        <item name="android:windowBackground">@color/ink</item>
         <item name="android:colorAccent">@color/accent</item>
-        <item name="android:statusBarColor">@color/page</item>
-        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
+
+    <style name="Admin" parent="Frame" />
 </resources>

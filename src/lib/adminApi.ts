@@ -460,10 +460,11 @@ export const stillBanned = (until: string | null | undefined) => !until || Date.
 /** Change from `prev` to `now` in percent, or null when there is nothing to compare with. */
 export const change = (now: number, prev: number): number | null => (prev > 0 ? Math.round(((now - prev) / prev) * 100) : null);
 
-/** The DockIn Admin Android app around the page: it saves files and colours its bars, which a page inside an app cannot. */
+/** The DockIn Admin Android app around the page: it saves files, colours its bars and plays an opening until the page is there, which a page inside an app cannot. */
 interface Shell {
   save?: (name: string, text: string) => void;
   theme?: (dark: boolean) => void;
+  ready?: () => void;
 }
 export const shell = (): Shell | undefined => (typeof window === "undefined" ? undefined : (window as unknown as { DockInAdmin?: Shell }).DockInAdmin);
 

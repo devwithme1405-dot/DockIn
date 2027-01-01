@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode 
 import { ArrowLeft, LogOut, Menu, Moon, Search, ShieldX, Sun } from "lucide-react";
 import { adminRole, overview2, shell } from "@/lib/adminApi";
 import { signInWithUsername, signOutCloud, useAuth } from "@/lib/auth";
-import { Mark } from "../campus/Mark";
+import { AdminMark } from "./AdminMark";
 import { ToastProvider, cx } from "../ui";
 import { Control } from "./Control";
 import { forget, useAuto, useData } from "./data";
@@ -15,7 +15,7 @@ import { Live } from "./Live";
 import { ALL, NAV, THUMB, type NavItem } from "./nav";
 import { Notify } from "./Notify";
 import { Palette } from "./Palette";
-import { Bones, Drawer, Failed } from "./parts";
+import { Drawer, Failed } from "./parts";
 import { go, useRoute } from "./route";
 import { Safety } from "./Safety";
 import { StudentPanel } from "./StudentPanel";
@@ -76,7 +76,12 @@ function Gate() {
   const { session, loading } = useAuth();
   const id = session?.user.id ?? null;
   const role = useData(`role ${id}`, async () => (id ? { is: (await adminRole()) ?? null } : { is: null }));
-  if (loading) return null;
+  const shown = !loading && (!id || !!role.data || !!role.error);
+  // The Android app plays its opening over the page until this.
+  useEffect(() => {
+    if (shown) shell()?.ready?.();
+  }, [shown]);
+  if (loading) return <Wait />;
   if (!id) return <SignIn />;
   if (role.error && !role.data)
     return (
@@ -86,12 +91,7 @@ function Gate() {
         </section>
       </Door>
     );
-  if (!role.data)
-    return (
-      <div className="ad-door">
-        <Bones heights={[220]} />
-      </div>
-    );
+  if (!role.data) return <Wait />;
   if (!role.data.is)
     return (
       <Door>
@@ -108,6 +108,12 @@ function Gate() {
   return <Shell owner={role.data.is === "owner"} name={session?.user.email?.split("@")[0] ?? ""} />;
 }
 
+const Wait = () => (
+  <div className="ad-wait" role="status" aria-label="Opening DockIn Admin">
+    <AdminMark size={84} />
+  </div>
+);
+
 const Door = ({ children }: { children: ReactNode }) => (
   <main className="ad ad-door">
     <div>{children}</div>
@@ -121,7 +127,7 @@ function SignIn() {
   const [busy, setBusy] = useState(false);
   return (
     <Door>
-      <Mark size={56} />
+      <AdminMark size={60} />
       <h1 className="mt-5 text-[30px] leading-tight font-bold">DockIn Admin</h1>
       <p className="mt-1 text-muted">Sign in with your DockIn account. It opens only for the team.</p>
       <form
@@ -209,7 +215,7 @@ function Shell({ owner, name }: { owner: boolean; name: string }) {
     <div className="ad">
       <aside className="ad-side">
         <div className="ad-brand">
-          <Mark size={32} /> DockIn <small>Admin</small>
+          <AdminMark size={34} /> DockIn <small>Admin</small>
         </div>
         <button type="button" className="ad-find" onClick={() => setFinding(true)}>
           <Search size={17} /> Search <kbd>Ctrl K</kbd>

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The dashboard's own page colour (bg in src/app/admin/admin.css), so opening it is one surface. -->
-    <color name="page">#F5F6F3</color>
+    <!-- Behind the opening and, before it, Android's own launch screen: one plain colour until the shield closes. -->
+    <color name="ink">#14181B</color>
     <color name="accent">#008A7A</color>
-    <bool name="light_bars">true</bool>
 </resources>

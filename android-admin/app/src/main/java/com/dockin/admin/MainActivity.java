@@ -7,6 +7,9 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.drawable.Animatable2;
+import android.graphics.drawable.AnimatedVectorDrawable;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,6 +26,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 import java.io.File;
@@ -34,8 +38,9 @@ import java.nio.charset.StandardCharsets;
 /**
  * DockIn Admin: dock-in.vercel.app/admin in an app of its own. The dashboard
  * is the website, so it is never older than the website. What the app adds:
- * it keeps you signed in, its bars follow the dashboard's light or dark, an
- * export lands in Downloads, and no internet is a page with a retry.
+ * it keeps you signed in, plays its opening when it is really opened, its bars
+ * follow the dashboard's light or dark, an export lands in Downloads, and no
+ * internet is a page with a retry.
  */
 public class MainActivity extends Activity {
 
@@ -46,9 +51,15 @@ public class MainActivity extends Activity {
     private static final String DARK = "#0e1012";
     /** Longer than this in the background, and the dashboard is loaded anew: it may be a newer one. */
     private static final long STALE_MS = 6 * 60 * 60 * 1000L;
+    /** The opening never lasts longer than this, whatever the page does. */
+    private static final long OPENING_MS = 9000;
 
     private FrameLayout root;
     private WebView web;
+    /** The opening, over the page. Gone once it has been played and the page is there. */
+    private ImageView cover;
+    private boolean played;
+    private boolean ready;
     private long leftAt;
 
     @Override
@@ -63,6 +74,8 @@ public class MainActivity extends Activity {
         });
         setContentView(root);
         openWeb(saved);
+        // Only when it is opened, not when Android brings back what was open before.
+        if (saved == null) playOpening();
         paint(isDark());
         if (Build.VERSION.SDK_INT >= 33) Back33.listen(this);
     }
@@ -75,8 +88,55 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " DockInAdmin/2");
         web.addJavascriptInterface(new Shell(), "DockInAdmin");
         web.setWebViewClient(new Client());
-        root.addView(web, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        root.addView(web, 0, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         if (saved == null || web.restoreState(saved) == null) web.loadUrl(HOME);
+    }
+
+    // ------------------------------------------------------------------ the opening
+
+    /** The shield closes, the key turns (res/drawable/opening.xml), and the dashboard is behind it. */
+    private void playOpening() {
+        AnimatedVectorDrawable film = (AnimatedVectorDrawable) getDrawable(R.drawable.opening);
+        cover = new ImageView(this);
+        cover.setBackgroundColor(getColorOf(R.color.ink));
+        cover.setScaleType(ImageView.ScaleType.CENTER);
+        cover.setClickable(true);
+        cover.setImageDrawable(film);
+        root.addView(cover, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        film.registerAnimationCallback(new Animatable2.AnimationCallback() {
+            @Override
+            public void onAnimationEnd(Drawable d) {
+                // Its last picture stays a moment, or it looks cut off.
+                root.postDelayed(() -> {
+                    played = true;
+                    open();
+                }, 200);
+            }
+        });
+        // A moment for Android's own launch screen, which is the same plain colour, to be gone.
+        cover.postDelayed(film::start, 150);
+        cover.postDelayed(() -> {
+            played = ready = true;
+            open();
+        }, OPENING_MS);
+    }
+
+    private void pageReady() {
+        ready = true;
+        open();
+    }
+
+    /** Lifts the opening: after its last frame, and not before there is a page to see. */
+    private void open() {
+        if (cover == null || !played || !ready) return;
+        ImageView gone = cover;
+        cover = null;
+        paint(isDark());
+        gone.animate().alpha(0f).scaleX(1.12f).scaleY(1.12f).setDuration(260).withEndAction(() -> root.removeView(gone)).start();
+    }
+
+    private int getColorOf(int id) {
+        return getResources().getColor(id, getTheme());
     }
 
     // ------------------------------------------------------------------ light and dark
@@ -93,8 +153,13 @@ public class MainActivity extends Activity {
 
     private void paint(boolean dark) {
         int page = Color.parseColor(dark ? DARK : LIGHT);
-        root.setBackgroundColor(page);
         web.setBackgroundColor(page);
+        // While the opening plays, everything around it is its colour.
+        if (cover != null) {
+            dark = true;
+            page = getColorOf(R.color.ink);
+        }
+        root.setBackgroundColor(page);
         int flags = 0;
         if (!dark) {
             flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
@@ -114,6 +179,12 @@ public class MainActivity extends Activity {
         public void theme(boolean dark) {
             prefs().edit().putBoolean("dark", dark).apply();
             runOnUiThread(() -> paint(dark));
+        }
+
+        /** The dashboard, or its sign-in, is on the screen. */
+        @JavascriptInterface
+        public void ready() {
+            runOnUiThread(MainActivity.this::pageReady);
         }
 
         /** Keeps an export. True when the file is there. */
@@ -177,6 +248,7 @@ public class MainActivity extends Activity {
         public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
             if (!request.isForMainFrame()) return;
             view.loadDataWithBaseURL("https://" + HOST + "/", offline(isDark()), "text/html", "utf-8", null);
+            pageReady();
         }
 
         /** Android took the page's memory back: open it again instead of closing the app. */
@@ -240,6 +312,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        cover = null;
         web.destroy();
         super.onDestroy();
     }

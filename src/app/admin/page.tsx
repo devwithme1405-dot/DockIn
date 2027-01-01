@@ -4,6 +4,7 @@ import "./admin.css";
 
 export const metadata: Metadata = {
   title: "DockIn Admin",
+  icons: { icon: "/admin-icon.svg", apple: "/admin-icon.png" },
   robots: { index: false, follow: false },
 };
 

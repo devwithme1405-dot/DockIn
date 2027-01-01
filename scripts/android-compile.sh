@@ -51,6 +51,10 @@ done
 for name in $(grep -ohE '@xml/widget_[a-z_]+_info' "$here/../android/app/src/main/AndroidManifest.xml" | sed 's/@xml\///' | sort -u); do
   [ -f "$res/xml/$name.xml" ] || { echo "android: no $name.xml" >&2; missing=1; }
 done
+for name in $(grep -rohE '@(drawable|color|style)/[A-Za-z_]+|R\.(drawable|color)\.[a-z_]+' "$here/../android-admin/app/src/main" --include=*.xml --include=*.java | sed -E 's/^(@|R\.)//; s/[.]/\//' | sort -u); do
+  kind="${name%%/*}"; of="$here/../android-admin/app/src/main/res"
+  ls "$of"/drawable*/"${name#*/}".xml >/dev/null 2>&1 || grep -rqE "<$kind name=\"${name#*/}\"" "$of"/values* || { echo "android-admin: no $name" >&2; missing=1; }
+done
 [ "$missing" -eq 0 ] || exit 1
 
 # The plugin is only reachable if MainActivity registers it.
