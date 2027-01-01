@@ -1,8 +1,12 @@
 package com.dockin.student;
 
+import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.webkit.ServiceWorkerClient;
 import android.webkit.ServiceWorkerController;
 import android.webkit.WebResourceRequest;
@@ -47,6 +51,25 @@ public class MainActivity extends BridgeActivity {
      */
     private boolean contentReady = false;
 
+    /**
+     * How long the opening takes, with the moment Android needs to begin it. Longer than the
+     * animation in splash_icon_animated.xml (tests/opening.test.ts compares the two).
+     */
+    static final long OPENING_MS = 1450;
+
+    /**
+     * How long the launch screen stays at least, so that the opening is seen to its end. Only when
+     * DockIn is really being opened, from its icon. Brought back from the background (`saved` is
+     * what Android kept of it, when it had to close it meanwhile), from a notification or a link, or
+     * where there is no animation (before Android 12, or switched off), it shows the moment it is ready.
+     */
+    private long openingTakes(Bundle saved) {
+        Intent i = getIntent();
+        if (saved != null || Build.VERSION.SDK_INT < 31 || i == null || i.hasExtra(EXTRA_OPEN) || !i.hasCategory(Intent.CATEGORY_LAUNCHER)) return 0;
+        float scale = Settings.Global.getFloat(getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        return (long) (OPENING_MS * Math.max(0f, Math.min(1.5f, scale)));
+    }
+
     /** Called from the web (via DockInPlugin) when the first screen is up. */
     void markContentReady() {
         runOnUiThread(() -> contentReady = true);
@@ -81,7 +104,8 @@ public class MainActivity extends BridgeActivity {
         // forever: a slow network still gives up and shows the app after a few
         // seconds rather than staring at the cap.
         SplashScreen splash = SplashScreen.installSplashScreen(this);
-        splash.setKeepOnScreenCondition(() -> !contentReady);
+        final long openingEnds = SystemClock.uptimeMillis() + openingTakes(savedInstanceState);
+        splash.setKeepOnScreenCondition(() -> !contentReady || SystemClock.uptimeMillis() < openingEnds);
         new Handler(Looper.getMainLooper()).postDelayed(this::markContentReady, 6000);
 
         super.onCreate(savedInstanceState);

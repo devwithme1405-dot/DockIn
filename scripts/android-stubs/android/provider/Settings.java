@@ -14,6 +14,10 @@ public final class Settings {
   public static final String ACTION_MANAGE_UNKNOWN_APP_SOURCES = "k";
   public static final String ACTION_SECURITY_SETTINGS = "l";
   public static boolean canDrawOverlays(android.content.Context c) { return false; }
+  public static final class Global {
+    public static final String ANIMATOR_DURATION_SCALE = "animator_duration_scale";
+    public static float getFloat(ContentResolver cr, String name, float def) { return def; }
+  }
   public static final class Secure {
     public static String getString(ContentResolver cr, String name) { return null; }
   }

@@ -43,82 +43,82 @@
     <target android:name="letter">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:propertyName="scaleX" android:startOffset="0" android:duration="300" android:valueFrom="0.4" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
-                <objectAnimator android:propertyName="scaleY" android:startOffset="0" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
-                <objectAnimator android:propertyName="scaleY" android:startOffset="560" android:duration="70" android:valueFrom="1" android:valueTo="0.88" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
-                <objectAnimator android:propertyName="scaleY" android:startOffset="630" android:duration="260" android:valueFrom="0.88" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
-                <objectAnimator android:propertyName="scaleX" android:startOffset="560" android:duration="70" android:valueFrom="1" android:valueTo="1.05" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
-                <objectAnimator android:propertyName="scaleX" android:startOffset="630" android:duration="260" android:valueFrom="1.05" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="0" android:duration="345" android:valueFrom="0.4" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="0" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="644" android:duration="80" android:valueFrom="1" android:valueTo="0.88" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="724" android:duration="299" android:valueFrom="0.88" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="644" android:duration="80" android:valueFrom="1" android:valueTo="1.05" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="724" android:duration="299" android:valueFrom="1.05" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="cap">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:propertyName="translateY" android:startOffset="220" android:duration="340" android:valueFrom="-92" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:anim/accelerate_interpolator" />
-                <objectAnimator android:propertyName="translateY" android:startOffset="560" android:duration="70" android:valueFrom="0" android:valueTo="4.2" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
-                <objectAnimator android:propertyName="translateY" android:startOffset="630" android:duration="150" android:valueFrom="4.2" android:valueTo="-5" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
-                <objectAnimator android:propertyName="translateY" android:startOffset="780" android:duration="150" android:valueFrom="-5" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:anim/accelerate_interpolator" />
-                <objectAnimator android:propertyName="rotation" android:startOffset="220" android:duration="340" android:valueFrom="-34" android:valueTo="-4" android:valueType="floatType" android:interpolator="@android:anim/accelerate_interpolator" />
-                <objectAnimator android:propertyName="rotation" android:startOffset="560" android:duration="200" android:valueFrom="-4" android:valueTo="-13" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
-                <objectAnimator android:propertyName="rotation" android:startOffset="760" android:duration="220" android:valueFrom="-13" android:valueTo="-9" android:valueType="floatType" android:interpolator="@android:anim/accelerate_decelerate_interpolator" />
+                <objectAnimator android:propertyName="translateY" android:startOffset="253" android:duration="391" android:valueFrom="-92" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:anim/accelerate_interpolator" />
+                <objectAnimator android:propertyName="translateY" android:startOffset="644" android:duration="80" android:valueFrom="0" android:valueTo="4.2" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
+                <objectAnimator android:propertyName="translateY" android:startOffset="724" android:duration="172" android:valueFrom="4.2" android:valueTo="-5" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
+                <objectAnimator android:propertyName="translateY" android:startOffset="897" android:duration="172" android:valueFrom="-5" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:anim/accelerate_interpolator" />
+                <objectAnimator android:propertyName="rotation" android:startOffset="253" android:duration="391" android:valueFrom="-34" android:valueTo="-4" android:valueType="floatType" android:interpolator="@android:anim/accelerate_interpolator" />
+                <objectAnimator android:propertyName="rotation" android:startOffset="644" android:duration="230" android:valueFrom="-4" android:valueTo="-13" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
+                <objectAnimator android:propertyName="rotation" android:startOffset="874" android:duration="253" android:valueFrom="-13" android:valueTo="-9" android:valueType="floatType" android:interpolator="@android:anim/accelerate_decelerate_interpolator" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="tassel">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:propertyName="rotation" android:startOffset="560" android:duration="170" android:valueFrom="0" android:valueTo="-22" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
-                <objectAnimator android:propertyName="rotation" android:startOffset="730" android:duration="240" android:valueFrom="-22" android:valueTo="9" android:valueType="floatType" android:interpolator="@android:anim/accelerate_decelerate_interpolator" />
-                <objectAnimator android:propertyName="rotation" android:startOffset="970" android:duration="200" android:valueFrom="9" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:anim/accelerate_decelerate_interpolator" />
+                <objectAnimator android:propertyName="rotation" android:startOffset="644" android:duration="195" android:valueFrom="0" android:valueTo="-22" android:valueType="floatType" android:interpolator="@android:anim/decelerate_interpolator" />
+                <objectAnimator android:propertyName="rotation" android:startOffset="839" android:duration="276" android:valueFrom="-22" android:valueTo="9" android:valueType="floatType" android:interpolator="@android:anim/accelerate_decelerate_interpolator" />
+                <objectAnimator android:propertyName="rotation" android:startOffset="1116" android:duration="230" android:valueFrom="9" android:valueTo="0" android:valueType="floatType" android:interpolator="@android:anim/accelerate_decelerate_interpolator" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="bit0">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:propertyName="scaleX" android:startOffset="580" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
-                <objectAnimator android:propertyName="scaleY" android:startOffset="580" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="667" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="667" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="bit1">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:propertyName="scaleX" android:startOffset="605" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
-                <objectAnimator android:propertyName="scaleY" android:startOffset="605" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="696" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="696" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="bit2">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:propertyName="scaleX" android:startOffset="630" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
-                <objectAnimator android:propertyName="scaleY" android:startOffset="630" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="724" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="724" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="bit3">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:propertyName="scaleX" android:startOffset="655" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
-                <objectAnimator android:propertyName="scaleY" android:startOffset="655" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="753" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="753" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="bit4">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:propertyName="scaleX" android:startOffset="680" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
-                <objectAnimator android:propertyName="scaleY" android:startOffset="680" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="782" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="782" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
             </set>
         </aapt:attr>
     </target>
     <target android:name="bit5">
         <aapt:attr name="android:animation">
             <set>
-                <objectAnimator android:propertyName="scaleX" android:startOffset="705" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
-                <objectAnimator android:propertyName="scaleY" android:startOffset="705" android:duration="300" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleX" android:startOffset="811" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
+                <objectAnimator android:propertyName="scaleY" android:startOffset="811" android:duration="345" android:valueFrom="0" android:valueTo="1" android:valueType="floatType" android:interpolator="@android:anim/overshoot_interpolator" />
             </set>
         </aapt:attr>
     </target>

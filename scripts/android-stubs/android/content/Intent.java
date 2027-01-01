@@ -11,7 +11,9 @@ public class Intent {
   public Intent putExtra(String k, String v) { return this; }
   public Intent putExtra(String k, boolean v) { return this; }
   public Intent putExtra(String k, int v) { return this; }
+  public static final String CATEGORY_LAUNCHER = "android.intent.category.LAUNCHER";
   public boolean hasExtra(String k) { return false; }
+  public boolean hasCategory(String c) { return false; }
   public Intent putStringArrayListExtra(String k, java.util.ArrayList<String> v) { return this; }
   public Intent setAction(String a) { return this; }
   public Intent setType(String t) { return this; }
