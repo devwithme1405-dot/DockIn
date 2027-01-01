@@ -590,8 +590,8 @@ final class CampusWidgets {
         if (at < 0) {
             boolean closed = meals != null && meals.length() > 0;
             say(v, R.id.w_hsub, "Mess", warm);
-            say(v, R.id.w_name, closed ? "Closed for today" : "Menu not loaded", l.ink);
-            say(v, R.id.w_items, closed ? "Breakfast is next" : "Open Mess in DockIn once", l.muted);
+            say(v, R.id.w_name, closed ? "Time over" : "Menu not loaded", l.ink);
+            say(v, R.id.w_items, closed ? "Tomorrow's menu comes at 12 AM" : "Open Mess in DockIn once", l.muted);
             say(v, R.id.w_next, "", l.muted);
             return v;
         }

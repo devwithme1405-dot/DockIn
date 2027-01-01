@@ -1,4 +1,5 @@
-import type { CamuMeal } from "./native";
+import { toDateStr } from "./dates";
+import type { CamuMeal, CamuState } from "./native";
 
 /** Reading Camu's mess menu: meal names, timings and dishes, as text it can be shown from. */
 
@@ -48,6 +49,14 @@ export function mealWindow(label: string): [number, number] | null {
   const start = toMin(m[1], m[2], m[3], m[6]);
   return [start, end > start ? end : end + 12 * 60];
 }
+
+/** The day the menu we hold is for. Older copies did not say; the last sync is as close as it gets. */
+export function menuDay(camu: CamuState | undefined): string {
+  return camu?.cafeteria?.day || (camu?.syncedAt ? toDateStr(new Date(camu.syncedAt)) : "");
+}
+
+/** What the mess says once the day's last meal is over. */
+export const TOMORROW = "Tomorrow's menu comes at 12 AM";
 
 export interface MealNow {
   name: string;

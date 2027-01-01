@@ -2,7 +2,7 @@
 
 import { Coffee, Cookie, type LucideIcon, Moon, Soup } from "lucide-react";
 import { cx } from "@/components/ui";
-import { dishName, foodLines, mealWindow, tidyTime } from "@/lib/meals";
+import { dishName, foodLines, mealWindow, tidyTime, TOMORROW } from "@/lib/meals";
 import type { CamuMeal } from "@/lib/native";
 
 /** Each meal has its own colour and mark. */
@@ -106,7 +106,7 @@ export function camuLine(meals: CamuMeal[], nowMin: number): string {
     const mm = String(next.w[0] % 60).padStart(2, "0");
     return `${next.m.meal || "Next meal"} at ${h % 12 || 12}:${mm} ${h < 12 ? "AM" : "PM"}`;
   }
-  return "Mess is shut for the night";
+  return `Time over. ${TOMORROW}`;
 }
 
 /** The hero's one line: what the mess is doing right now. */
@@ -119,5 +119,5 @@ export function mealLine(hm: string): string {
   if (hm < "18:30") return "Snack break";
   if (hm < "19:30") return "Dinner is next";
   if (hm < "22:30") return "Dinner time";
-  return "Mess is shut for the night";
+  return `Time over. ${TOMORROW}`;
 }

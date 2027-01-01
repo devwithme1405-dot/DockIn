@@ -48,8 +48,8 @@ public class MessWidget extends Widgets.Base {
         }
         if (at < 0) {
             v.setTextViewText(R.id.w_icon, "🌙");
-            v.setTextViewText(R.id.w_label, "Mess is closed");
-            v.setTextViewText(R.id.w_items, "That's it for today — see you at breakfast");
+            v.setTextViewText(R.id.w_label, "Time over");
+            v.setTextViewText(R.id.w_items, "Tomorrow's menu comes at 12 AM");
             Widgets.chip(v, R.id.w_chip, null, null);
             v.setViewVisibility(R.id.w_nextbox, View.GONE);
             return v;

@@ -218,7 +218,7 @@ export async function fetchWebCamu(was: CamuState | undefined, full: boolean): P
     const { menu, qr } = mess.value ?? { menu: null, qr: null };
     const fresh = mapCafeteria((menu ?? null) as Dict | null, (qr ?? null) as Dict | null);
     // The pass does not change: one bad moment must not take it off the phone at the counter.
-    camu.cafeteria = { ...before?.cafeteria, ...fresh, qr: fresh.qr || before?.cafeteria?.qr };
+    camu.cafeteria = { ...before?.cafeteria, ...fresh, ...(fresh.meals ? { day: toDateStr(new Date(now)) } : {}), qr: fresh.qr || before?.cafeteria?.qr };
   }
 
   const old = new Map((before?.subjects ?? []).map((s) => [s.id, s]));

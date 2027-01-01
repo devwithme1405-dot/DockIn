@@ -145,7 +145,7 @@ final class College {
             JSONObject had = camu.optJSONObject("cafeteria");
             // The pass does not change: one bad moment must not take it off the phone at the counter.
             if (had != null && mess.optString("qr", "").isEmpty()) mess.put("qr", had.optString("qr", ""));
-            if (had != null && !mess.has("meals") && had.has("meals")) mess.put("meals", had.opt("meals"));
+            if (had != null && !mess.has("meals") && had.has("meals")) mess.put("meals", had.opt("meals")).put("day", had.optString("day", ""));
             camu.put("cafeteria", mess);
             any = true;
         } catch (Camu.Expired e) {

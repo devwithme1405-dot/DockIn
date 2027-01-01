@@ -12,8 +12,8 @@ import { MenuSheet } from "@/components/mess/MenuSheet";
 import { QrSheet } from "@/components/mess/QrSheet";
 import { useCampus } from "@/lib/campus/flag";
 import { syncCollege, useCollege } from "@/lib/college";
-import { fmtTime, toDateStr } from "@/lib/dates";
-import { dishesOf, foodLines, mealWindow, tidyTime } from "@/lib/meals";
+import { fmtDay, fmtTime, toDateStr } from "@/lib/dates";
+import { dishesOf, foodLines, mealWindow, menuDay, tidyTime } from "@/lib/meals";
 import { currentMeal, dayHasFood, MEALS, menuForDay } from "@/lib/mess";
 import { passRequested, SHOW_PASS, takePassRequest } from "@/lib/messPass";
 import { isOffline } from "@/lib/net";
@@ -62,9 +62,14 @@ export default function CafeteriaPage() {
   // The clock, ticking each minute: this tab stays alive in the background, so
   // "Serving now" must follow the real time, not the moment it first opened.
   const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60000));
+  /** Counts each time this page comes up again, within one minute too. */
+  const [shown, setShown] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => setMinute(Math.floor(Date.now() / 60000)), 20000);
-    const wake = () => setMinute(Math.floor(Date.now() / 60000));
+    const wake = () => {
+      setMinute(Math.floor(Date.now() / 60000));
+      setShown((n) => n + 1);
+    };
     window.addEventListener(TAB_SHOWN, wake);
     document.addEventListener("visibilitychange", wake);
     return () => {
@@ -83,6 +88,9 @@ export default function CafeteriaPage() {
   const caf = state.camu?.connected ? state.camu.cafeteria : undefined;
   const camuMeals = caf?.meals ?? [];
   const fromCamu = camuMeals.length > 0;
+  // Past midnight the menu we hold is yesterday's: today's is asked for, and until it is here ours says whose it is.
+  const day = fromCamu ? menuDay(state.camu) : "";
+  const old = !!day && day < today;
 
   const manualMenu = profile?.messMenu;
   const todayManual = menuForDay(manualMenu, weekday);
@@ -106,6 +114,19 @@ export default function CafeteriaPage() {
         .finally(() => setPulling(false));
     }
   }, [state.camu?.connected, caf?.meals?.length]);
+
+  // A new day, a new menu. Asked for while the page is being looked at, and again every few minutes if it does not come.
+  const asked = useRef(0);
+  useEffect(() => {
+    if (!old || isOffline() || document.visibilityState !== "visible" || window.location.pathname !== "/cafeteria") return;
+    if (minute - asked.current < 4) return;
+    // Bones the first time only: later tries are quiet.
+    if (!asked.current) void Promise.resolve().then(() => setPulling(true));
+    asked.current = minute;
+    void Promise.resolve(syncCollege())
+      .catch(() => {})
+      .finally(() => setPulling(false));
+  }, [old, minute, shown]);
 
   // The pass — Camu's live one, else the pasted fallback — drawn once.
   const qrValue = (caf?.qr || profile?.messQr || "").trim();
@@ -193,7 +214,9 @@ export default function CafeteriaPage() {
         <CampusMess
           meals={meals}
           facility={fromCamu ? caf?.facility : undefined}
-          loading={!fromCamu && pulling}
+          loading={(!fromCamu || old) && pulling}
+          old={old ? fmtDay(day) : undefined}
+          linked={!!state.camu?.connected}
           hasQr={!!qrValue}
           svg={svg}
           ownQr={!caf?.qr}

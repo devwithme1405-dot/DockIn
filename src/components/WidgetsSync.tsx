@@ -11,6 +11,7 @@ import { addDays, fmtDay, toDateStr, weekdayOf } from "@/lib/dates";
 import { useCampus } from "@/lib/campus/flag";
 import { outlook, outlookLine, termsNow } from "@/lib/campus/semester";
 import { useSem } from "./campus/useSem";
+import { menuDay } from "@/lib/meals";
 import { MEALS, menuForDay } from "@/lib/mess";
 import { setWidgets } from "@/lib/native";
 import { useSnaps, waiting } from "@/lib/campus/snaps";
@@ -258,7 +259,8 @@ export function WidgetsSync() {
       classes,
       tasks: { pending: tasks.length, list: list.map((t) => ({ title: t.title, kind: t.kind, date: t.dueDate, time: t.dueTime })) },
       friends: friendsPart,
-      mess: { date: today, meals },
+      // Yesterday's menu, kept until the new one is read, is not handed over as today's.
+      mess: { date: caf.length ? menuDay(camu) || today : today, meals },
       // The pass opens full screen from its widget, offline too: the QR big, and whose it is.
       pass: pass && pass.value === qrValue ? pass.png : null,
       passName: profile?.name?.trim() ?? "",

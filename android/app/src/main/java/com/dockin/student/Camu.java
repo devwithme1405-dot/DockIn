@@ -226,6 +226,8 @@ final class Camu {
     static JSONObject cafeteria(Context c) throws IOException, Expired, JSONException {
         need(c);
         JSONObject out = new JSONObject();
+        // Asked before midnight, answered after: still the old day's menu, and asked again.
+        String day = Widgets.today();
 
         JSONObject menu = data(c, "/api/mess-management/get-student-menu-list", new JSONObject()).optJSONObject("data");
         if (menu != null) {
@@ -246,6 +248,7 @@ final class Camu {
                         .put("color", m.optString("mealClr", "")));
             }
             out.put("meals", meals);
+            out.put("day", day);
         }
 
         // The pass is a second call; if it misbehaves the menu is still worth showing.

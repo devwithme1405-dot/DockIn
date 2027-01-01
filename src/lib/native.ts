@@ -92,6 +92,8 @@ export interface CamuCafeteria {
   facility?: string;
   /** Camu's own "current date" for the menu, ISO. */
   date?: string;
+  /** The phone's day this menu was read on, yyyy-mm-dd: after midnight it is yesterday's. */
+  day?: string;
   meals?: CamuMeal[];
   /** The permanent cafeteria QR's payload, drawn on the phone as the pass. */
   qr?: string;

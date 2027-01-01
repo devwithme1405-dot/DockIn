@@ -308,7 +308,11 @@ async function open({ scene, width, theme, channel = "preview", fresh = false, n
       const m = {
         status: () => ({ notifications: "granted", battery: true, sdk: 34, maker: "Pretend", version: "3.0", build: 100, exact: true }),
         college: () => state,
-        syncCollege: () => state,
+        // After midnight MyCamu has the next day's menu (see messNight).
+        syncCollege: () => {
+          if (window.__menu) state.camu = { ...state.camu, syncedAt: Date.now(), cafeteria: { ...state.camu.cafeteria, ...window.__menu } };
+          return state;
+        },
         renewCamu: () => state,
         checkUpdate: () => ({ current: 100, latest: 100, ready: false, canInstall: true }),
         channel: () => ({ channel, speech: true }),
@@ -1243,6 +1247,49 @@ for (const theme of THEMES)
     }, f.page);
     await f.ctx.close();
   }
+
+/** The mess at night: dinner stays up after it is over, the day's other meals open, and 12 AM brings the next day's menu. */
+if (!WEB && (!ONLY || ONLY.includes("mess"))) {
+  const { ctx, page } = await open({ scene: "night", width: 390, theme: THEMES[0] });
+  const shot = (n) => page.screenshot({ path: `${SHOTS}/mess-${n}.png`, fullPage: true });
+  const tray = (name) => page.getByRole("region", { name, exact: true }).filter({ visible: true });
+  const later = async (at) => {
+    await page.clock.setFixedTime(new Date(at));
+    await go(page, "/");
+    await go(page, "/cafeteria");
+  };
+  await step("mess: after dinner it says so and stays on dinner", async () => {
+    await later("2026-11-17T22:20:00");
+    await see(page, "Time over");
+    await see(page, "Tomorrow's menu comes at 12 AM");
+    await tray("Dinner").getByText("Aloo Gobhi").waitFor();
+    if (await tray("Breakfast").count()) throw new Error("breakfast took dinner's place");
+    await shot("over");
+  }, page);
+  await step("mess: a meal of the day opens with all its plates, and closes", async () => {
+    const row = page.getByRole("button", { name: /^Breakfast/ }).filter({ visible: true });
+    await see(page, /Indori Poha, Boiled Egg/);
+    await row.click();
+    if ((await row.getAttribute("aria-expanded")) !== "true") throw new Error("did not open");
+    await page.getByRole("region", { name: "Other meals" }).getByText("Boiled Egg", { exact: true }).waitFor();
+    await shot("open");
+    await row.click();
+    await see(page, /Indori Poha, Boiled Egg/);
+  }, page);
+  await step("mess: past 12 AM an old menu is never called today's", async () => {
+    await later("2026-11-18T00:05:00");
+    await see(page, /Today.s menu is not here yet. This is the one from Tue, 17 Nov/);
+    await shot("old");
+  }, page);
+  await step("mess: the new day's menu comes by itself", async () => {
+    await page.evaluate(() => (window.__menu = { day: "2026-11-18", meals: [{ meal: "Breakfast", label: "Breakfast 07:30 AM - 09:30 AM", items: "Aloo Paratha\nCurd" }, { meal: "Dinner", label: "Dinner 08:00 PM - 10:00 PM", items: "Chole\nRice" }] }));
+    await later("2026-11-18T00:12:00");
+    await tray("Breakfast").getByText("Aloo Paratha").waitFor();
+    if (await page.getByText(/menu is not here yet/).filter({ visible: true }).count()) throw new Error("still says it is old");
+    await shot("new");
+  }, page);
+  await ctx.close();
+}
 
 /** The first days of a semester: every screen agrees on the day's classes and on which semester it is. */
 if (!ONLY || ONLY.includes("first"))
