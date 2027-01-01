@@ -1,6 +1,7 @@
 "use client";
 
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { clearDrafts } from "@/lib/chat/drafts";
 import { deadline, ensureMe, myId, setMe } from "@/lib/chat/me";
 import { flushOutbox } from "@/lib/chat/outbox";
 import { putMsgs, type Row, toMsg } from "@/lib/chat/store";
@@ -247,6 +248,7 @@ export function listenChat(): () => Promise<unknown> | void {
 }
 
 export async function clearChat(): Promise<void> {
+  clearDrafts();
   await Promise.all([db.messages.clear(), db.chatReads.clear(), db.chatPeople.clear(), db.pollVotes.clear(), db.msgReactions.clear(), db.seenBy.clear()]);
   try {
     localStorage.removeItem(SINCE_KEY);

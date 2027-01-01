@@ -67,6 +67,20 @@ export default function Privacy() {
           </ul>
         </Section>
 
+        <Section title="Chats, photos and voice messages">
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>
+              What you send in a chat is kept on DockIn&rsquo;s server and can be opened only by the people
+              in that chat. It is not end-to-end encrypted.
+            </li>
+            <li>
+              A photo is made smaller on your phone first, and where it was taken is removed from it.
+              The microphone is on only while you record a voice message.
+            </li>
+            <li>Delete for everyone removes the photo or recording from the server too.</li>
+          </ul>
+        </Section>
+
         <Section title="Snaps and stories">
           <ul className="list-disc space-y-1.5 pl-5">
             <li>

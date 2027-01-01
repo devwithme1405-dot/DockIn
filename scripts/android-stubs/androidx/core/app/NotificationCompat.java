@@ -15,7 +15,27 @@ public class NotificationCompat {
   }
   public static final String CATEGORY_MESSAGE = "msg";
   public static final int VISIBILITY_PRIVATE = 0;
+  public static class MessagingStyle extends Style {
+    public MessagingStyle(Person user) {}
+    public MessagingStyle setGroupConversation(boolean g) { return this; }
+    public MessagingStyle setConversationTitle(CharSequence t) { return this; }
+    public MessagingStyle addMessage(CharSequence t, long at, Person who) { return this; }
+  }
+  public static class Action {
+    public static final int SEMANTIC_ACTION_REPLY = 1, SEMANTIC_ACTION_MARK_AS_READ = 2;
+    public static class Builder {
+      public Builder(int icon, CharSequence title, PendingIntent i) {}
+      public Builder addRemoteInput(RemoteInput r) { return this; }
+      public Builder setAllowGeneratedReplies(boolean b) { return this; }
+      public Builder setSemanticAction(int a) { return this; }
+      public Builder setShowsUserInterface(boolean b) { return this; }
+      public Action build() { return null; }
+    }
+  }
   public static class Builder {
+    public Builder addAction(Action a) { return this; }
+    public Builder setSubText(CharSequence t) { return this; }
+    public Builder setShortcutId(String id) { return this; }
     public Builder(Context c, String channelId) {}
     public Builder setSmallIcon(int icon) { return this; }
     public Builder setColor(int argb) { return this; }

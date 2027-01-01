@@ -32,6 +32,8 @@ export interface ChatMessage {
   hidden?: boolean;
   /** Written here, not yet confirmed by the server (in the outbox: sent as soon as the line lets it). */
   pending?: boolean;
+  /** Its file is still only on this phone: the outbox sends that first. */
+  upload?: boolean;
   /** The server refused it (not a network problem): shown with "tap to retry". */
   failed?: boolean;
 }
@@ -69,6 +71,13 @@ export interface ChatFile {
   gz?: boolean;
   /** Sent as the answer to an LMS assignment (see lib/solution.ts). */
   solution?: ChatSolution;
+  /** A photo: its size in pixels, and a few blurred pixels to show before it is here. */
+  w?: number;
+  h?: number;
+  tiny?: string;
+  /** A voice message: how long, and how loud along the way (0 to 99). */
+  secs?: number;
+  wave?: number[];
 }
 
 /** A text message that also carries a button: "compare" opens Compare's sharing switches. */
@@ -76,8 +85,14 @@ type ChatInvite = {
   invite?: "compare";
   /** A photo that opens once (lib/campus/snaps.ts): this is its id, the words are for apps without snaps. */
   snap?: string;
+  /** Passed on from another chat. */
+  fwd?: boolean;
 };
 export type ChatData = ChatTask & Partial<ChatPoll> & Partial<ChatFile> & ChatInvite;
+
+/** A photo or a voice message is a document to older versions, and more than that here. */
+export const isPhoto = (m: Pick<ChatMessage, "kind" | "data">) => m.kind === "file" && !!m.data?.type?.startsWith("image/");
+export const isVoice = (m: Pick<ChatMessage, "kind" | "data">) => m.kind === "file" && !!m.data?.type?.startsWith("audio/");
 
 export interface PollVote {
   /** messageId:userId */

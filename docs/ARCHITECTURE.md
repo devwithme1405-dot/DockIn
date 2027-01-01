@@ -80,6 +80,20 @@ MyCamu can be slow, down, between semesters, or changed overnight. The same rule
 `scripts/android-camu-test.sh` and `tests/camuTrouble.test.ts` play every one of these against a pretend MyCamu. A new way
 of failing gets a new step there first.
 
+## Chats
+
+- **Staying at the newest message** is `useStick` (`src/components/chat`). It watches sizes, not messages: a picture
+  that loads, the keyboard, a longer box. Only your own scrolling up lets go; sending always comes back down.
+- **Photos and voice messages** are `kind: "file"`, so older versions show them as a document. They are made small on
+  the phone (`src/lib/chat/media.ts`), shown at once, and the outbox sends the file, then the message. Migration 0041
+  lets the server take them.
+- **Answering from a notification** works with DockIn closed, so nobody is signed in then. `/api/push` puts a signed
+  ticket for that one chat in the push; `/api/push/act` takes it back with the reply or the read mark, and checks again
+  that the person may write there. On Android: `Notes`, `NoteAction`, and `NoteJob` for when there is no network.
+- One place decides what a notification says and who gets it: `src/server/push/notes.ts`, for the app and for browsers.
+
+`scripts/talk-check.mjs` walks the new look's chat, `scripts/chat-check.mjs` the everyday one's.
+
 ## The web app on an iPhone
 
 iPhones have no DockIn app, so the web app does the same work another way:

@@ -11,9 +11,9 @@ import { getSupabase } from "@/lib/supabase";
 export async function sendMessage(
   thread: ThreadId,
   body: string,
-  opts: { task?: ChatTask; poll?: ChatPoll; file?: ChatFile; invite?: "compare"; snap?: string; replyTo?: string | null; silent?: boolean } = {},
+  opts: { task?: ChatTask; poll?: ChatPoll; file?: ChatFile; invite?: "compare"; snap?: string; fwd?: boolean; upload?: boolean; replyTo?: string | null; silent?: boolean } = {},
 ): Promise<void> {
-  const { task, poll, file, invite, snap, replyTo, silent } = opts;
+  const { task, poll, file, invite, snap, fwd, upload, replyTo, silent } = opts;
   if (!getSupabase() || !(await ensureMe()) || !myId) throw new Error("Sign in to chat.");
   const text = body.trim();
   if (!text && !task && !poll && !file) return;
@@ -26,10 +26,11 @@ export async function sendMessage(
     body: text.slice(0, 4000),
     kind: task ? "task" : poll ? "poll" : file ? "file" : "text",
     // An invite is still a text message (older apps just show the words).
-    data: (task ?? poll ?? file ?? (invite ? { invite } : snap ? { snap } : null)) as ChatData | null,
+    data: (task ?? poll ?? (file && fwd ? { ...file, fwd } : file) ?? (invite ? { invite } : snap ? { snap } : fwd ? { fwd } : null)) as ChatData | null,
     replyTo: replyTo ?? null,
     createdAt: Date.now(),
     pending: true,
+    ...(upload ? { upload: true } : {}),
     ...(silent ? { silent: true } : {}),
   } as ChatMessage);
   void flushOutbox();
@@ -82,6 +83,23 @@ async function flushOnce(): Promise<void> {
     const me = myId;
     const waiting = await db.messages.filter((m) => !!m.pending && !m.failed && m.author === me).sortBy("createdAt");
     for (const m of waiting) {
+      // A photo or a voice message: its file goes first, so nobody gets one they cannot open.
+      if (m.upload) {
+        const { uploadWaiting } = await import("@/lib/chat/files");
+        const went = await uploadWaiting(m.data as ChatFile);
+        if (went === null) {
+          // What was typed after it does not wait for it.
+          clearTimeout(flushTimer);
+          flushTimer = setTimeout(() => void flushOutbox(), BACKOFF[Math.min(backoff++, BACKOFF.length - 1)]);
+          continue;
+        }
+        if (went !== "sent") {
+          await db.messages.update(m.id, { pending: false, failed: true });
+          if (went === "setup") window.dispatchEvent(new CustomEvent("dockin:chat-trouble", { detail: "Photos and voice messages are not switched on on the server yet." }));
+          continue;
+        }
+        await db.messages.update(m.id, { upload: false });
+      }
       const { error } = await sb
         .from("messages")
         .upsert({ id: m.id, thread: m.thread, body: m.body, kind: m.kind, data: m.data ?? null, reply_to: m.replyTo ?? null }, { onConflict: "id", ignoreDuplicates: true })

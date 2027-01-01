@@ -69,7 +69,10 @@ public class DockInPlugin extends Plugin {
         UpdateJob.schedule(getContext());
         // Delivery receipts that couldn't go out when their pushes arrived.
         final Context c = getContext();
-        new Thread(() -> Notes.flushAcks(c), "dockin-acks").start();
+        new Thread(() -> {
+            Notes.flushAcks(c);
+            Notes.flushAnswers(c);
+        }, "dockin-acks").start();
     }
 
     /** Where an in-app update is (downloading, confirm, done, failed), for the open app. */
@@ -1239,11 +1242,11 @@ public class DockInPlugin extends Plugin {
         }
     }
 
-    /** What this build's push handling can do: 'data1' = shows chat pushes itself and sends ✓✓ receipts. */
+    /** What this build's push handling can do: 'data1' = shows chat pushes itself and sends ✓✓ receipts, 'act1' = can answer from them, 'mic1' = voice messages. */
     @PluginMethod
     public void pushCaps(PluginCall call) {
         JSObject o = new JSObject();
-        o.put("caps", "data1");
+        o.put("caps", "data1,act1,mic1");
         call.resolve(o);
     }
 
@@ -1253,6 +1256,13 @@ public class DockInPlugin extends Plugin {
         String thread = call.getString("thread");
         Notes.openChat = thread;
         if (thread != null) Notes.clear(getContext(), thread);
+        call.resolve();
+    }
+
+    /** Signed out: this account's chats leave the notification shade, and nothing can answer them any more. */
+    @PluginMethod
+    public void forgetChats(PluginCall call) {
+        Notes.forgetAll(getContext());
         call.resolve();
     }
 

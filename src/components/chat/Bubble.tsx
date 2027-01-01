@@ -1,17 +1,20 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, CheckCheck, Clock, CornerUpLeft, RotateCw, Star, Trash2 } from "lucide-react";
+import { Check, CheckCheck, Clock, CornerUpLeft, Forward, RotateCw, Star, Trash2 } from "lucide-react";
 import { SolutionCard } from "@/components/solution/SolutionCard";
 import { SnapBubble } from "@/components/campus/SnapBubble";
 import { CompareInvite } from "@/components/chat/CompareInvite";
 import { FileCard } from "@/components/chat/FileCard";
+import { PhotoNote } from "@/components/chat/PhotoNote";
 import { PollCard } from "@/components/chat/Poll";
+import { RichText } from "@/components/chat/RichText";
 import { TaskCard } from "@/components/chat/TaskCard";
+import { VoiceNote } from "@/components/chat/VoiceNote";
 import { clock, gist } from "@/components/chat/words";
 import { Avatar, cx } from "@/components/ui";
 import { isCampus } from "@/lib/campus/flag";
-import type { ChatFile, ChatMessage, ChatPerson } from "@/lib/chat";
+import { type ChatFile, type ChatMessage, type ChatPerson, isPhoto, isVoice } from "@/lib/chat";
 
 /** Each person in a group gets their own name colour, like WhatsApp. */
 const NAME_COLORS = ["#c2561c", "#2b8a7e", "#c03d5a", "#3d6fb0", "#8a6d12", "#5f8a2b", "#b0462f", "#1f7a9a"];
@@ -44,6 +47,7 @@ export function Bubble({
   starred,
   flash,
   myName,
+  find,
   onJump,
   onHold,
   onReply,
@@ -74,6 +78,8 @@ export function Bubble({
   starred: boolean;
   flash: boolean;
   myName: string;
+  /** What is being searched for, lit up in the words. */
+  find: string;
   onJump: (id: string) => void;
   onHold: () => void;
   onReply: () => void;
@@ -83,14 +89,18 @@ export function Bubble({
   const hold = useRef<number | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const lastTap = useRef(0);
+  /** This touch was a hold or a swipe: the tap that ends it opens nothing. */
+  const used = useRef(false);
   const [dx, setDx] = useState(0);
 
   // Swipe right to reply (WhatsApp); hold for the menu; double-tap to ❤️ (Instagram).
   const handlers = {
     onPointerDown: (e: React.PointerEvent) => {
       start.current = { x: e.clientX, y: e.clientY };
+      used.current = false;
       hold.current = window.setTimeout(() => {
         start.current = null;
+        used.current = true;
         setDx(0);
         onHold();
       }, 450);
@@ -105,16 +115,17 @@ export function Bubble({
         setDx(0);
         return;
       }
+      if (x > 8) used.current = true;
       if (x > 0) setDx(Math.min(x, 80));
     },
-    onPointerUp: () => {
+    onPointerUp: (e: React.PointerEvent) => {
       window.clearTimeout(hold.current ?? 0);
       if (dx > 56) {
         navigator.vibrate?.(12);
         onReply();
       } else if (dx < 6 && start.current) {
         const now = Date.now();
-        if (now - lastTap.current < 300 && !m.deleted) {
+        if (now - lastTap.current < 300 && !m.deleted && !(e.target as Element).closest("button, a")) {
           navigator.vibrate?.(10);
           onLike();
           lastTap.current = 0;
@@ -130,16 +141,29 @@ export function Bubble({
     },
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault();
-      onHold();
+      // On a phone this comes with the hold, which has already opened it.
+      if (!used.current) onHold();
+      used.current = true;
+      window.clearTimeout(hold.current ?? 0);
+    },
+    onClickCapture: (e: React.MouseEvent) => {
+      if (!used.current) return;
+      used.current = false;
+      e.preventDefault();
+      e.stopPropagation();
     },
   };
 
   const card = !m.deleted && (m.kind === "poll" || m.kind === "task");
   const jumbo = !m.deleted && m.kind === "text" && !quoted && isJumbo(m.body);
-  const tail = first && !jumbo;
+  const campus = isCampus();
+  const tail = first && !jumbo && !campus;
+  const photo = !m.deleted && isPhoto(m) && !!m.data?.path;
+  const voice = !m.deleted && isVoice(m) && !!m.data?.path;
   // Plain text: the time sits at the end of the last line, inside the bubble.
-  const snap = !m.deleted && m.data?.snap && isCampus() ? m.data.snap : null;
-  const inline = !jumbo && !snap && (m.deleted || (m.kind === "text" && !m.data?.invite));
+  const snap = !m.deleted && m.data?.snap && campus ? m.data.snap : null;
+  const inline = !jumbo && !snap && (m.deleted || (m.kind === "text" && !m.data?.invite) || (photo && !!m.body));
+  const over = photo && !m.body;
   const [more, setMore] = useState(false);
   const long = m.kind === "text" && m.body.length > 700;
   const mentionsMe = !mine && !!myName && new RegExp(`@${escapeRe(myName.split(" ")[0])}\\b`, "i").test(m.body);
@@ -189,12 +213,14 @@ export function Bubble({
       >
         <div
           {...handlers}
+          data-box=""
           className={cx(
-            "px-3 py-1.5 leading-snug [overflow-wrap:anywhere] select-none",
+            photo ? "cv-has-photo p-[3px]" : "px-3 py-1.5",
+            "leading-snug [overflow-wrap:anywhere] select-none",
             // WhatsApp-style: the first of a run has a tail at its top corner.
             mine
-              ? cx("bubble-out", "rounded-[var(--r)]", tail ? "bubble-tail rounded-tr-none" : "rounded-tr-[6px]", !last && "rounded-br-[6px]")
-              : cx("bubble-in", "rounded-[var(--r)]", tail ? "bubble-tail rounded-tl-none" : "rounded-tl-[6px]", !last && "rounded-bl-[6px]"),
+              ? cx("bubble-out", "rounded-[var(--r)]", tail ? "bubble-tail rounded-tr-none" : !(campus && first) && "rounded-tr-[6px]", !last && "rounded-br-[6px]")
+              : cx("bubble-in", "rounded-[var(--r)]", tail ? "bubble-tail rounded-tl-none" : !(campus && first) && "rounded-tl-[6px]", !last && "rounded-bl-[6px]"),
             "relative",
             jumbo && "!bg-transparent !shadow-none !px-1",
             mentionsMe && "ring-2 ring-[var(--chat-accent)]/60",
@@ -204,24 +230,28 @@ export function Bubble({
             m.deleted && "italic opacity-70",
           )}
         >
+          {m.data?.fwd && !m.deleted && (
+            <p className="mb-0.5 flex items-center gap-1 text-[12.5px] text-muted italic">
+              <Forward size={13} aria-hidden /> Forwarded
+            </p>
+          )}
           {showName && (
-            <p className="mb-0.5 text-[12.5px] font-extrabold" style={{ color: nameColor(m.author) }}>
+            <p className={cx("mb-0.5 text-[12.5px] font-extrabold", photo && "px-2 pt-0.5")} style={{ color: nameColor(m.author) }}>
               {name}
             </p>
           )}
           {quoted && !m.deleted && (
             <button
               type="button"
-              onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 onJump(quoted.id);
               }}
               className="mb-1 flex w-full gap-2 overflow-hidden rounded-lg bg-black/[0.05] py-1 pr-2.5 text-left"
             >
-              <span className="w-[3px] shrink-0 rounded-full" style={{ background: nameColor(quoted.author) }} />
+              <span className="w-[3px] shrink-0 rounded-full" style={{ background: campus && mine ? "currentColor" : nameColor(quoted.author) }} />
               <span className="min-w-0">
-                <span className="block text-[12.5px] font-extrabold" style={{ color: nameColor(quoted.author) }}>
+                <span className="block text-[12.5px] font-extrabold" style={{ color: campus && mine ? undefined : nameColor(quoted.author) }}>
                   {quotedName(quoted.author)}
                 </span>
                 <span className="block truncate text-[13px] text-muted">{gist(quoted)}</span>
@@ -240,6 +270,20 @@ export function Bubble({
             <PollCard m={m} people={people} />
           ) : m.kind === "file" && m.data?.path && (m.data as ChatFile).solution?.title ? (
             <SolutionCard f={m.data as ChatFile} mine={mine} from={name} sentAt={m.createdAt} />
+          ) : photo ? (
+            <>
+              <PhotoNote f={m.data as ChatFile} sending={!!m.pending} from={mine ? "You" : name} />
+              {m.body && (
+                <span className="block px-2 pt-1.5 pb-0.5 whitespace-pre-wrap">
+                  <RichText text={m.body} find={find} />
+                  <span className="invisible ml-2 inline-flex items-center gap-1 text-[11px] leading-none" aria-hidden>
+                    {meta}
+                  </span>
+                </span>
+              )}
+            </>
+          ) : voice ? (
+            <VoiceNote id={m.id} f={m.data as ChatFile} />
           ) : m.kind === "file" && m.data?.path ? (
             <FileCard f={m.data as ChatFile} />
           ) : m.kind === "task" && m.data ? (
@@ -252,7 +296,7 @@ export function Bubble({
             <span className="block text-[44px] leading-tight">{m.body.trim()}</span>
           ) : (
             <span className="whitespace-pre-wrap">
-              <RichText text={long && !more ? `${m.body.slice(0, 600).trimEnd()}…` : m.body} />
+              <RichText text={long && !more ? `${m.body.slice(0, 600).trimEnd()}…` : m.body} find={find} />
               {long && (
                 <button
                   type="button"
@@ -274,7 +318,7 @@ export function Bubble({
           {inline ? (
             <span className="absolute right-2.5 bottom-1 flex items-center gap-1 text-[11px] leading-none text-muted">{meta}</span>
           ) : (
-            <span className={cx("-mb-0.5 mt-0.5 flex items-center justify-end gap-1 text-[11px] text-muted", jumbo && "chat-chip rounded-full px-2 py-0.5")}>{meta}</span>
+            <span className={cx("flex items-center justify-end gap-1 text-[11px]", over ? "cv-over" : "-mb-0.5 mt-0.5 text-muted", voice && "!-mt-[17px]", jumbo && "chat-chip rounded-full px-2 py-0.5")}>{meta}</span>
           )}
         </div>
         {counts.size > 0 && (
@@ -312,34 +356,4 @@ function isJumbo(text: string): boolean {
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-/** Links you can tap and @mentions in colour; everything else as typed. */
-function RichText({ text }: { text: string }) {
-  const parts = text.split(/(https?:\/\/[^\s]+|www\.[^\s]+|@[\p{L}]+)/u);
-  return (
-    <>
-      {parts.map((p, i) => {
-        if (!p) return null;
-        if (/^(https?:\/\/|www\.)/.test(p)) {
-          const url = p.startsWith("www.") ? `https://${p}` : p;
-          return (
-            <a
-              key={i}
-              href={url}
-              target="_blank"
-              rel="noreferrer noopener"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => e.stopPropagation()}
-              className="chat-accent break-all underline underline-offset-2"
-            >
-              {p}
-            </a>
-          );
-        }
-        if (p.startsWith("@")) return <b key={i} className="chat-accent font-bold">{p}</b>;
-        return <span key={i}>{p}</span>;
-      })}
-    </>
-  );
 }

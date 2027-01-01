@@ -1,6 +1,6 @@
 "use client";
 
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { EDIT_WINDOW } from "@/components/chat/limits";
 import { Bone } from "@/components/Skeleton";
 import { Bubble } from "@/components/chat/Bubble";
@@ -12,7 +12,9 @@ import type { ChatLook } from "@/lib/chatLookTypes";
 interface MessageListProps {
   byId: Map<string, ChatMessage>;
   deliveredAll: (m: ChatMessage) => boolean;
-  end: RefObject<HTMLDivElement | null>;
+  inner: RefObject<HTMLDivElement | null>;
+  /** Out of sight, but its place is kept. */
+  hidden?: boolean;
   field: RefObject<HTMLTextAreaElement | null>;
   find: string;
   flash: string | null;
@@ -27,6 +29,8 @@ interface MessageListProps {
   people: Map<string, ChatPerson>;
   reactions: Map<string, { emoji: string; userId: string; }[]>;
   rows: ({ day: string; } | { unread: true; } | { msg: ChatMessage; first: boolean; last: boolean; })[];
+  /** What an empty chat shows instead of a line of words. */
+  sayHi?: ReactNode;
   scroller: RefObject<HTMLDivElement | null>;
   seenAll: (m: ChatMessage) => boolean;
   setCanEdit: Dispatch<SetStateAction<boolean>>;
@@ -39,9 +43,15 @@ interface MessageListProps {
   view: "chat" | "files" | "tasks" | "polls";
 }
 
-export function MessageList({ byId, deliveredAll, end, field, find, flash, isGroup, jumpTo, lastMine, look, me, msgs, onScroll, openedAt, people, reactions, rows, scroller, seenAll, setCanEdit, setHolding, setReplyTo, starSet, status, title, typing, view }: MessageListProps) {
+export function MessageList({ byId, deliveredAll, inner, hidden, field, find, flash, isGroup, jumpTo, lastMine, look, me, msgs, onScroll, openedAt, people, reactions, rows, scroller, sayHi, seenAll, setCanEdit, setHolding, setReplyTo, starSet, status, title, typing, view }: MessageListProps) {
+  // Each day is a part of its own, so its name can stay at the top while you go through it.
+  const days: { day: string; rows: Exclude<(typeof rows)[number], { day: string }>[] }[] = [];
+  for (const r of rows)
+    if ("day" in r) days.push({ day: r.day, rows: [] });
+    else days.at(-1)?.rows.push(r);
   return (
-    <div ref={scroller} onScroll={onScroll} className="flex-1 overflow-y-auto overscroll-contain px-3.5 pt-2 pb-3">
+    <div ref={scroller} onScroll={onScroll} hidden={hidden} className="cv-scroll flex-1 overflow-y-auto overscroll-contain px-3.5">
+      <div ref={inner} className={cx("pt-2 pb-3", isCampus() && "ct-list")}>
       {msgs === undefined && (
         <div className="space-y-3 pt-3" role="status" aria-label="Loading messages">
           {[["w-1/2", false], ["w-2/3", true], ["w-2/5", false], ["w-1/2", true], ["w-3/5", false]].map(([w, mine], i) => (
@@ -51,20 +61,21 @@ export function MessageList({ byId, deliveredAll, end, field, find, flash, isGro
           ))}
         </div>
       )}
-      {msgs && rows.length === 0 && (
+      {msgs && rows.length === 0 && (sayHi ?? (
         <div className="mx-auto mt-10 max-w-[17rem] text-center">
           <p className="chat-chip inline-block rounded-2xl px-4 py-3 text-[13.5px] leading-snug">
             {find ? "No messages match." : view !== "chat" ? `No ${view} here yet. Send one with the + button.` : isGroup ? `This is the start of the group. Say hi${isCampus() ? "" : " 👋"}` : `This is the start of your chat with ${title}. Say hi${isCampus() ? "" : " 👋"}`}
           </p>
         </div>
-      )}
-      {rows.map((r, i) =>
-        "day" in r ? (
-          <p key={`d-${r.day}-${i}`} className="my-3 text-center">
-            <span className="chat-chip rounded-full px-3 py-1 text-[12px] font-bold">{r.day}</span>
+      ))}
+      {days.map((d, n) => (
+        <section key={`${d.day}-${n}`}>
+          <p className="cv-day my-3 text-center">
+            <span className="chat-chip rounded-full px-3 py-1 text-[12px] font-bold">{d.day}</span>
           </p>
-        ) : "unread" in r ? (
-          <p key="unread" className="my-3 text-center">
+          {d.rows.map((r) =>
+        "unread" in r ? (
+          <p key="unread" id="chat-unread" className="my-3 text-center">
             <span className="chat-chip chat-accent rounded-full px-3 py-1 text-[12px] font-extrabold">Unread messages</span>
           </p>
         ) : (
@@ -92,6 +103,7 @@ export function MessageList({ byId, deliveredAll, end, field, find, flash, isGro
             starred={starSet.has(r.msg.id)}
             flash={flash === r.msg.id}
             myName={me ? (people.get(me)?.name ?? "") : ""}
+            find={find}
             onJump={jumpTo}
             onHold={() => {
               if (r.msg.pending) return;
@@ -108,6 +120,8 @@ export function MessageList({ byId, deliveredAll, end, field, find, flash, isGro
           />
         ),
       )}
+        </section>
+      ))}
       {typing.length > 0 && view === "chat" && (
         <div className="typing-in mt-[var(--gap-first)] flex items-center gap-2" aria-live="polite">
           <span className="bubble-in bubble-tail relative flex h-9 items-center gap-[5px] rounded-[var(--r)] rounded-tl-none px-4" aria-label={status}>
@@ -117,7 +131,7 @@ export function MessageList({ byId, deliveredAll, end, field, find, flash, isGro
           </span>
         </div>
       )}
-      <div ref={end} />
+      </div>
     </div>
   );
 }

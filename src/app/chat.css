@@ -1,0 +1,163 @@
+/* ===========================================================================
+   Chats. cv-* is in both looks: photos, voice messages, the marks in a text.
+   ct-* is the new look's chat (components/campus/chat).
+   =========================================================================== */
+
+/* New ones go in above while you read: the chat puts your place back itself (useStick, ChatView). */
+.cv-scroll { overflow-anchor: none; }
+.cv-link { text-decoration-thickness: 1px; }
+.bubble-out .cv-link, .bubble-out b.chat-accent { color: inherit; }
+.cv-code { padding: 1px 5px; border-radius: 6px; background: color-mix(in srgb, currentColor 12%, transparent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
+.cv-lit { border-radius: 3px; background: #ffd54a; color: #15171c; }
+
+/* ---------- photos ---------- */
+.cv-photo { position: relative; display: block; overflow: hidden; max-width: 100%; border-radius: calc(var(--r) - 4px); background: color-mix(in srgb, currentColor 10%, transparent) center / cover no-repeat; }
+.cv-photo img { width: 100%; height: 100%; object-fit: cover; animation: fade-in 160ms ease-out; }
+.cv-wait { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.7)); }
+/* No words under it: the time stands on the photo. */
+.cv-over { position: absolute; right: 11px; bottom: 10px; height: 20px; padding: 0 8px; border-radius: 10px; background: rgb(12 16 18 / 0.5); color: #fff; }
+.cv-over .tick-read { color: #8fdcff !important; }
+
+.cv-full { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: #0b0d0f; color: #fff; animation: fade-in 150ms ease-out; }
+.cv-full header { position: relative; z-index: 2; display: flex; align-items: center; gap: 4px; padding: calc(var(--sat, 0px) + 6px) 8px 6px; background: linear-gradient(rgb(11 13 15 / 0.75), transparent); }
+.cv-full header b { flex: 1; min-width: 0; overflow: hidden; font-size: 17px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.cv-full header button { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; }
+.cv-full header button:active { background: rgb(255 255 255 / 0.14); }
+.cv-stage { position: absolute; inset: 0; display: grid; place-items: center; touch-action: none; }
+.cv-stage img { max-width: 100%; max-height: 100%; will-change: transform; user-select: none; -webkit-user-drag: none; }
+
+/* ---------- voice ---------- */
+.cv-note { display: flex; align-items: center; gap: 10px; width: 236px; max-width: 100%; padding: 5px 0 1px; }
+.cv-play { display: grid; place-items: center; flex: none; width: 42px; height: 42px; margin-bottom: 4px; border-radius: 50%; background: var(--chat-accent); color: var(--in-bg); }
+.bubble-out .cv-play { background: var(--out-text); color: var(--out-bg); }
+.cv-play:active { transform: scale(0.94); }
+.cv-wave { display: flex; align-items: center; justify-content: space-between; gap: 1px; width: 100%; height: 30px; }
+.cv-wave i { flex: 1; max-width: 3px; min-width: 1.5px; border-radius: 2px; background: currentColor; opacity: 0.32; }
+.cv-wave i.on { opacity: 1; }
+.bubble-in .cv-wave i.on { background: var(--chat-accent); }
+.cv-time { display: flex; align-items: center; gap: 3px; height: 15px; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.cv-speed { flex: none; min-width: 40px; height: 27px; margin-bottom: 14px; border-radius: 14px; background: color-mix(in srgb, currentColor 14%, transparent); font-size: 13px; font-weight: 700; }
+
+/* ===========================================================================
+   The new look
+   =========================================================================== */
+
+/* ---------- the top ---------- */
+.ct-head { position: relative; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; padding: max(6px, var(--sat)) 4px 6px; background: var(--chat-head); box-shadow: 0 1px 0 var(--line); color: var(--text); }
+.ct-key { display: grid; place-items: center; flex: none; width: 44px; height: 46px; border-radius: 50%; }
+.ct-key:active { background: color-mix(in srgb, currentColor 9%, transparent); }
+.ct-key:disabled { opacity: 0.3; }
+.ct-here { position: absolute; right: -1px; bottom: -1px; width: 14px; height: 14px; border: 3px solid var(--chat-head); border-radius: 50%; background: #1fa463; }
+.ct-find { flex: 1; min-width: 0; height: 46px; background: none; outline: none; font-size: 17px; }
+.ct-find::placeholder { color: var(--muted); }
+.ct-part { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 4px 8px 2px 14px; font-size: 15px; }
+.ct-part button { display: flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border-radius: 17px; background: var(--surface-2); font-size: 13.5px; font-weight: 650; }
+
+.ct-clear { position: fixed; inset: 0; z-index: 1; }
+.ct-menu { position: absolute; z-index: 2; width: 236px; padding: 6px; border-radius: 20px; background: var(--chat-head); color: var(--text); box-shadow: 0 0 0 1px var(--line), 0 14px 40px -8px rgb(0 0 0 / 0.35); }
+.ct-menu > button { display: flex; align-items: center; gap: 13px; width: 100%; height: 46px; padding: 0 12px; border-radius: 14px; font-size: 16px; font-weight: 550; text-align: left; }
+.ct-menu > button:active, .ct-menu > button:focus-visible { background: color-mix(in srgb, currentColor 8%, transparent); }
+.ct-menu > button > svg { flex: none; }
+.ct-menu > .bad { color: var(--danger); }
+.ct-menu hr { margin: 5px 10px; border: 0; border-top: 1px solid var(--line); }
+.ct-menu p { padding: 7px 12px 5px; border-top: 1px solid var(--line); margin-top: 5px; color: var(--muted); font-size: 13.5px; line-height: 1.35; }
+.ct-menu-top { top: calc(max(6px, var(--sat)) + 48px); right: 8px; width: 268px; transform-origin: 92% 0; animation: ct-grow 150ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+@keyframes ct-grow { from { opacity: 0; transform: scale(0.9); } }
+
+/* ---------- what was said ---------- */
+/* A short chat sits at the bottom, next to where you write. */
+.ct-list { display: flex; flex-direction: column; justify-content: flex-end; min-height: 100%; }
+/* The day stays in sight while you go through it. */
+.ct-list .cv-day { position: sticky; top: 8px; z-index: 5; pointer-events: none; }
+html[data-ui="campus"] .ct-list .chat-chip { font-weight: 650; box-shadow: 0 1px 2px rgb(20 40 30 / 0.1); }
+html[data-ui="campus"] .ct-list :is(.bubble-in, .bubble-out) { box-shadow: 0 1px 1px rgb(20 40 30 / 0.07); }
+html[data-ui="campus"] .ct-list .bubble-out.cv-has-photo { box-shadow: none; }
+
+.ct-hello { display: flex; flex-direction: column; align-items: center; margin: auto; padding: 20px; text-align: center; }
+.ct-hello b { margin-top: 14px; font-size: 22px; font-weight: 750; letter-spacing: -0.02em; }
+.ct-hello p { margin-top: 2px; color: var(--muted); font-size: 15px; }
+.ct-hello > span:last-child { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
+.ct-hello button { height: 42px; padding: 0 17px; border-radius: 21px; background: var(--chat-chip); color: var(--chat-accent); font-size: 15px; font-weight: 650; box-shadow: 0 1px 2px rgb(20 40 30 / 0.12); }
+.ct-hello button:active { transform: scale(0.96); }
+
+/* ---------- where you write ---------- */
+.ct-foot { position: relative; z-index: 10; padding: 6px 8px calc(max(8px, var(--sab)) + 2px); }
+.ct-box { flex: 1; min-width: 0; overflow: hidden; border-radius: 25px; background: var(--chat-input); box-shadow: 0 1px 2px rgb(20 40 30 / 0.16); }
+.ct-box textarea { flex: 1; min-width: 0; min-height: 50px; max-height: 132px; padding: 13px 4px 13px 0; background: none; outline: none; resize: none; font-size: 17px; line-height: 24px; }
+.ct-box textarea::placeholder { color: var(--muted); }
+.ct-in { display: grid; place-items: center; flex: none; width: 48px; height: 50px; border-radius: 50%; }
+.ct-in:active { transform: scale(0.9); }
+.ct-send { display: grid; place-items: center; flex: none; width: 50px; height: 50px; border-radius: 50%; background: var(--chat-accent); color: #fff; transition: transform 90ms; }
+[data-theme="dark"] .ct-send { color: #0e1416; }
+.ct-send:active { transform: scale(0.9); }
+.ct-send:disabled { opacity: 0.45; }
+.ct-quote { display: flex; align-items: center; gap: 6px; margin: 6px 6px 0; padding: 7px 4px 7px 12px; border-radius: 18px 18px 8px 8px; background: color-mix(in srgb, var(--chat-accent) 11%, transparent); animation: ct-up 140ms ease-out; }
+@keyframes ct-up { from { opacity: 0; transform: translateY(10px); } }
+.ct-quote > span { overflow: hidden; }
+.ct-quote b, .ct-quote > span > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-quote b { color: var(--chat-accent); font-size: 14px; font-weight: 700; }
+.ct-quote > span > span { color: var(--muted); font-size: 14px; }
+.ct-quote button { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; color: var(--muted); }
+.ct-mentions { overflow: hidden; margin-bottom: 6px; padding: 5px; border-radius: 22px; background: var(--chat-input); box-shadow: 0 2px 14px -4px rgb(0 0 0 / 0.25); }
+.ct-mentions button { display: flex; align-items: center; gap: 11px; width: 100%; padding: 7px 10px; border-radius: 16px; font-size: 16px; font-weight: 600; text-align: left; }
+.ct-mentions button:active { background: var(--surface-2); }
+
+.ct-rec { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; height: 50px; padding: 0 16px; border-radius: 25px; background: var(--chat-input); box-shadow: 0 1px 2px rgb(20 40 30 / 0.16); }
+.ct-red { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); animation: ct-blink 1s steps(2, jump-none) infinite; }
+@keyframes ct-blink { to { opacity: 0.2; } }
+.ct-bars { display: flex; align-items: center; justify-content: flex-end; gap: 2px; flex: 1; min-width: 0; height: 28px; overflow: hidden; }
+.ct-bars i { flex: none; width: 3px; height: 100%; border-radius: 2px; background: var(--chat-accent); }
+
+.ct-tray { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 8px; padding-bottom: 8px; }
+.ct-tray button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 0; font-size: 15px; font-weight: 600; }
+.ct-tray span { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; }
+.ct-tray button:active span { transform: scale(0.93); }
+
+/* ---------- photos, before they go ---------- */
+.ct-look { display: grid; place-items: center; flex: 1; min-height: 0; padding: 4px 0; }
+.ct-look img { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; }
+.ct-strip { display: flex; justify-content: safe center; gap: 8px; overflow-x: auto; padding: 12px 14px 4px; scrollbar-width: none; }
+.ct-strip li { position: relative; flex: none; }
+.ct-strip li > button:first-child { display: block; width: 54px; height: 54px; overflow: hidden; border-radius: 14px; opacity: 0.55; }
+.ct-strip li > button.on { opacity: 1; box-shadow: 0 0 0 2.5px #fff; }
+.ct-strip img { width: 100%; height: 100%; object-fit: cover; }
+.ct-drop { position: absolute; top: -8px; right: -8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff; color: #15171c; }
+.ct-words { display: flex; align-items: center; gap: 8px; padding: 10px 10px calc(max(10px, var(--sab, 0px)) + 2px); }
+.ct-words input { flex: 1; min-width: 0; height: 50px; padding: 0 19px; border-radius: 25px; background: #24292d; color: #fff; outline: none; font-size: 17px; }
+.ct-words input::placeholder { color: #a9b0b5; }
+.ct-words .ct-send { background: #1a9181; color: #fff; }
+
+/* ---------- a message held down ---------- */
+.ct-focus { position: absolute; inset: 0; z-index: 60; visibility: hidden; }
+.ct-focus.on { visibility: visible; }
+.ct-shade { position: absolute; inset: 0; background: rgb(10 16 14 / 0.5); animation: fade-in 140ms ease-out; }
+.ct-spot { position: absolute; z-index: 1; overflow: hidden; border-radius: var(--r); transition: top 190ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+.ct-bar { position: absolute; z-index: 3; display: flex; align-items: center; gap: 1px; height: 54px; padding: 0 6px; border-radius: 27px; background: var(--chat-head); box-shadow: 0 10px 30px -8px rgb(0 0 0 / 0.4); transition: top 190ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+.ct-bar.mine { right: 12px; }
+.ct-bar.theirs { left: 12px; }
+.ct-bar button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-size: 27px; line-height: 1; }
+.ct-focus.on .ct-bar button { animation: ct-pop 260ms cubic-bezier(0.2, 1.2, 0.4, 1.2) backwards; }
+@keyframes ct-pop { from { opacity: 0; transform: translateY(12px) scale(0.5); } }
+.ct-bar button:active { transform: scale(1.25); }
+.ct-bar button[aria-pressed="true"] { background: color-mix(in srgb, var(--chat-accent) 22%, transparent); }
+.ct-bar .ct-more { width: 38px; height: 38px; margin: 0 2px; background: var(--surface-2); color: var(--muted); }
+.ct-focus .ct-menu { transition: top 190ms cubic-bezier(0.2, 0.9, 0.3, 1); }
+.ct-all { display: grid; grid-template-columns: repeat(5, 1fr); overflow-y: auto; max-height: 190px; }
+.ct-all button { display: grid; place-items: center; height: 46px; border-radius: 14px; font-size: 26px; }
+.ct-all button:active { background: var(--surface-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-menu-top, .ct-quote, .ct-shade, .ct-focus.on .ct-bar button, .ct-red, .cv-full, .cv-photo img { animation: none; }
+  .ct-spot, .ct-bar, .ct-focus .ct-menu { transition: none; }
+}
+html.lite .ct-focus.on .ct-bar button { animation: none; }
+
+/* ---------- files and photos ---------- */
+.ct-media { flex: 1; overflow-y: auto; padding: 4px 14px 24px; background: var(--chat-head); --in-bg: var(--chat-head); }
+.ct-media h3 { padding: 16px 2px 9px; font-size: 16px; font-weight: 700; }
+.ct-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 4px; }
+.ct-wall .cv-photo { width: 100% !important; height: auto !important; aspect-ratio: 1; border-radius: 10px; }
+.ct-media li { padding: 9px 0; border-top: 1px solid var(--line); }
+.ct-media li:first-child { border-top: 0; }
+.ct-media li small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; }
+.ct-media > p { padding: 60px 24px; color: var(--muted); font-size: 16px; text-align: center; }

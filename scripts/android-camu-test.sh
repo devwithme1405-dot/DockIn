@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The real MyCamu sync, on the JVM, against a pretend MyCamu that fails in every way it can.
+# The real MyCamu sync, and answering chats from a notification, on the JVM against pretend servers that fail in every way they can.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 out="$(mktemp -d)"
@@ -11,4 +11,4 @@ rest="$( (cd "$here/android-stubs" && find . -name '*.java' | sort) | comm -23 -
 app="$( (cd "$here/../android/app/src/main/java" && find . -name '*.java' | sort) | comm -23 - <(echo "$mine") | sed "s#^\.#$here/../android/app/src/main/java#")"
 # shellcheck disable=SC2086
 javac -nowarn -d "$out" $(echo "$mine" | sed "s#^\.#$fakes#") $rest $app 2>&1 | grep -v 'deprecated API\|Recompile with\|Picked up' || true
-java -cp "$out" com.dockin.student.CamuTroubleTest 2>&1 | grep -v 'Picked up'
+for t in NotesTest CamuTroubleTest; do java -cp "$out" com.dockin.student.$t 2>&1 | grep -v 'Picked up'; done

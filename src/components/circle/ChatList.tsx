@@ -1,12 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Bell, BellOff, Check, ChevronDown, ListChecks, Mail, MailOpen, MessageCircle, PenSquare, Pin, PinOff, Trash2, UserPlus, X } from "lucide-react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { Bell, BellOff, Check, ChevronDown, ListChecks, Mail, MailOpen, MessageCircle, Pin, PinOff, Trash2, UserPlus, X } from "lucide-react";
 import { Bone } from "@/components/Skeleton";
-import { CampusChatRow, type ChatRowData, SayHi } from "@/components/campus/ChatRow";
+import { CampusChatRow, ChatParts, type ChatRowData, SayHi } from "@/components/campus/ChatRow";
+import { gist, listTime } from "@/components/chat/words";
 import { Avatar, Button, cx, EmptyState, Sheet, useToast } from "@/components/ui";
 import { isCampus, useCampus } from "@/lib/campus/flag";
-import { clearThreadForMe, directThread, groupThread, markRead, markUnread, otherIn, setThreadPref, type ThreadId } from "@/lib/chat";
+import { clearThreadForMe, directThread, groupThread, markRead, markUnread, otherIn, setThreadPref, type ThreadId, useDrafts } from "@/lib/chat";
+import { db } from "@/lib/db";
 import type { Friend } from "@/lib/types";
 
 const sayHi = () => (isCampus() ? "Say hi" : "Say hi 👋");
@@ -33,6 +36,8 @@ export function ChatList({
   onOpen,
   onAdd,
   onNew,
+  onGroups,
+  startUnread = false,
 }: {
   loading: boolean;
   find: string;
@@ -44,14 +49,20 @@ export function ChatList({
   onOpen: (t: ThreadId) => void;
   onAdd: () => void;
   onNew: () => void;
+  /** The groups and the work shared in them. */
+  onGroups: () => void;
+  startUnread?: boolean;
 }) {
-  const [onlyUnread, setOnlyUnread] = useState(false);
+  const [onlyUnread, setOnlyUnread] = useState(startUnread);
   const [pinOpen, setPinOpen] = useState(true);
   const [picked, setPicked] = useState<Set<ThreadId>>(() => new Set());
   const [confirmDel, setConfirmDel] = useState(false);
   const press = useRef<{ timer: number; fired: boolean; x: number; y: number } | null>(null);
   const toast = useToast();
   const campus = useCampus();
+  const drafts = useDrafts();
+  // How far the others have read and received: the ticks of my last message.
+  const marks = useLiveQuery(() => (campus ? db.seenBy.toArray() : []), [campus]);
   if (!me) return null;
   if (loading)
     return (
@@ -80,15 +91,7 @@ export function ChatList({
         const avatar = g ? (g.photo ?? undefined) : people.get(fid ?? "")?.avatar;
         const who = t.last.author === me ? "You: " : g ? `${people.get(t.last.author)?.name?.split(" ")[0] ?? "Someone"}: ` : "";
         const d = t.last.data;
-        const text = t.last.deleted
-          ? "Message deleted"
-          : t.last.kind === "task"
-            ? `📌 ${d?.title ?? "Task"}`
-            : t.last.kind === "poll"
-              ? `📊 ${d?.question ?? "Poll"}`
-              : t.last.kind === "file"
-                ? `📄 ${d?.name ?? "Document"}`
-                : t.last.body;
+        const text = campus || t.last.kind === "text" || t.last.deleted ? gist(t.last) : t.last.kind === "task" ? `📌 ${d?.title ?? "Task"}` : t.last.kind === "poll" ? `📊 ${d?.question ?? "Poll"}` : `📄 ${gist(t.last)}`;
         const empty = !t.last.id;
         return {
           thread: t.thread,
@@ -96,7 +99,7 @@ export function ChatList({
           avatar,
           emoji: g ? (g.emoji ?? "👥") : null,
           preview: empty ? (g ? "Start the group chat" : sayHi()) : who + text,
-          when: empty ? "" : ago(t.last.createdAt),
+          when: empty ? "" : campus ? listTime(t.last.createdAt) : ago(t.last.createdAt),
           unread: t.unread,
           pinned: t.pinned,
           muted: t.muted,
@@ -181,10 +184,23 @@ export function ChatList({
   }
 
   /** A row, as the campus list wants it. */
+  const ticks = (r: (typeof rows)[number]): ChatRowData["ticks"] => {
+    const m = r.last;
+    if (!m || m.author !== me || m.deleted || m.data?.snap) return null;
+    if (m.failed) return "failed";
+    if (m.pending) return "waiting";
+    const g = r.thread.startsWith("g:") ? groupBy.get(r.thread.slice(2)) : null;
+    const others = g ? Math.max(1, g.members - 1) : 1;
+    const theirs = (marks ?? []).filter((x) => x.thread === r.thread);
+    if (theirs.filter((x) => x.readAt >= m.createdAt).length >= others) return "read";
+    return theirs.filter((x) => Math.max(x.readAt, x.deliveredAt ?? 0) >= m.createdAt).length >= others ? "delivered" : "sent";
+  };
   const talk = (r: (typeof rows)[number]): ChatRowData => ({
     ...r,
+    draft: drafts[r.thread],
+    ticks: ticks(r),
     friend: r.thread.startsWith("g:") ? null : otherIn(r.thread, me),
-    by: !r.last ? null : r.last.author === me ? "You" : r.emoji !== null ? (people.get(r.last.author)?.name?.split(" ")[0] ?? "Someone") : null,
+    by: !r.last || r.last.author === me ? null : r.emoji !== null ? (people.get(r.last.author)?.name?.split(" ")[0] ?? "Someone") : null,
   });
   const row = (r: (typeof rows)[number], i: number) => (
     <li key={r.thread} className="anim-pop px-4" style={{ "--d": `${Math.min(i, 8) * 40}ms` } as React.CSSProperties}>
@@ -308,17 +324,7 @@ export function ChatList({
       </Sheet>
       {campus ? (
         <>
-          <div className="mt-4 flex items-center gap-2 px-5">
-            <h2 className="flex-1 text-[21px] font-bold tracking-[-0.025em]">Chats</h2>
-            {(unreadTotal > 0 || onlyUnread) && (
-              <button type="button" aria-pressed={onlyUnread} onClick={() => setOnlyUnread((v) => !v)} className={cx("h-9 rounded-full px-3.5 text-[14px] font-bold", onlyUnread ? "bg-ink text-on-ink" : "bg-accent-soft text-accent")}>
-                {unreadTotal} unread
-              </button>
-            )}
-            <button type="button" onClick={onNew} aria-label="New chat" className="grid size-10 place-items-center rounded-full bg-surface-2 active:scale-95">
-              <PenSquare size={19} />
-            </button>
-          </div>
+          <ChatParts on={onlyUnread ? "unread" : "all"} unread={rows.filter((r) => r.unread > 0 && !r.muted).length} onPick={(p) => (p === "groups" ? onGroups() : setOnlyUnread(p === "unread"))} onNew={onNew} />
           <ul className="mt-1.5">
             {[...pinned, ...rest]
               .map(talk)

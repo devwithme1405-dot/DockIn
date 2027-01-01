@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- DockIn 3: talk to the assistant (the phone's own speech-to-text). Asked for the first time the mic is tapped. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Capacitor asks for both before a web page may use the microphone (voice messages). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- In-app updates: DockIn downloads its new APK and hands it to the installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -212,6 +214,15 @@
         <!-- Looks for a new DockIn every few hours and says so in a notification. -->
         <service
             android:name=".UpdateJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
+
+        <!-- Reply and Mark as read on a chat notification; the job sends what had no network. -->
+        <receiver
+            android:name=".NoteAction"
+            android:exported="false" />
+        <service
+            android:name=".NoteJob"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
 

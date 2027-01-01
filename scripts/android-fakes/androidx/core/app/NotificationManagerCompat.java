@@ -13,7 +13,10 @@ public final class NotificationManagerCompat {
   public void notify(int id, Notification n) {}
   public void createNotificationChannel(NotificationChannelCompat channel) {}
   public void cancel(int id) {}
-  public void notify(String tag, int id, Notification n) {}
-  public void cancel(String tag, int id) {}
+  /** What is in the shade now, and how often something was drawn. */
+  public static final Set<String> up = java.util.concurrent.ConcurrentHashMap.newKeySet();
+  public static volatile int drawn = 0;
+  public void notify(String tag, int id, Notification n) { up.add(tag); drawn++; }
+  public void cancel(String tag, int id) { up.remove(tag); }
   public static final int IMPORTANCE_MIN = 1;
 }

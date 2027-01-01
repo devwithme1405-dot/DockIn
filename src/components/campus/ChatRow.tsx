@@ -1,9 +1,10 @@
 "use client";
 
 import type { PointerEvent } from "react";
-import { BellOff, Camera, Check, FileText, ListTodo, Pin, Users, Vote } from "lucide-react";
+import { BellOff, Camera, Check, CheckCheck, CircleAlert, Clock, FileText, Image as Picture, ListTodo, Mic, PenSquare, Pin, Users, Vote } from "lucide-react";
+import { gist } from "@/components/chat/words";
 import { Avatar, cx } from "@/components/ui";
-import type { ChatMessage } from "@/lib/chat";
+import { type ChatMessage, isPhoto, isVoice } from "@/lib/chat/types";
 import { Streak } from "./Streak";
 import { snapUi, useSnaps, waiting, type Snap } from "@/lib/campus/snaps";
 
@@ -20,8 +21,12 @@ export interface ChatRowData {
   /** The friend, in a chat between two. */
   friend: string | null;
   last: ChatMessage | null;
-  /** "You" or a first name, where it matters who wrote it. */
+  /** A first name, in a group. */
   by: string | null;
+  /** Typed and not sent yet. */
+  draft?: string;
+  /** How far my last message got. */
+  ticks?: "waiting" | "failed" | "sent" | "delivered" | "read" | null;
 }
 
 const ICONS = { task: ListTodo, poll: Vote, file: FileText } as const;
@@ -31,14 +36,46 @@ function Preview({ r }: { r: ChatRowData }) {
   const m = r.last;
   if (!m) return <>{r.emoji ? "Start the group chat" : "Say hi"}</>;
   if (m.deleted) return <i>Message deleted</i>;
-  const Icon = m.data?.snap ? Camera : m.kind === "text" ? null : ICONS[m.kind];
-  const text = m.data?.snap ? "Snap" : m.kind === "task" ? (m.data?.title ?? "Task") : m.kind === "poll" ? (m.data?.question ?? "Poll") : m.kind === "file" ? (m.data?.name ?? "Document") : m.body;
+  const Icon = m.data?.snap ? Camera : isPhoto(m) ? Picture : isVoice(m) ? Mic : m.kind === "text" ? null : ICONS[m.kind];
   return (
     <>
       {r.by && `${r.by}: `}
       {Icon && <Icon size={15} className="mr-1 -mt-0.5 inline" aria-hidden />}
-      {text}
+      {gist(m)}
     </>
+  );
+}
+
+const TICKS = { waiting: Clock, failed: CircleAlert, sent: Check, delivered: CheckCheck, read: CheckCheck } as const;
+const TICK_SAYS = { waiting: "Waiting to send", failed: "Not sent", sent: "Sent", delivered: "Delivered", read: "Read" } as const;
+function Ticks({ t }: { t: NonNullable<ChatRowData["ticks"]> }) {
+  const Icon = TICKS[t];
+  return <Icon size={t === "waiting" ? 14 : 17} strokeWidth={2.2} role="img" aria-label={TICK_SAYS[t]} className={cx("mr-1 -mt-0.5 inline shrink-0", t === "read" ? "text-[#1e9bd7]" : t === "failed" ? "text-danger" : "")} />;
+}
+
+/** What the list shows: everything, only unread, or groups and the work shared in them. */
+export function ChatParts({ on, unread, onPick, onNew }: { on: "all" | "unread" | "groups"; unread: number; onPick: (p: "all" | "unread" | "groups") => void; onNew?: () => void }) {
+  return (
+    <div className="cp-parts">
+      <div role="tablist" aria-label="Chats">
+        {(
+          [
+            ["all", "All chats"],
+            ["unread", unread ? `Unread ${unread > 99 ? "99+" : unread}` : "Unread"],
+            ["groups", "Groups"],
+          ] as const
+        ).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={on === id} onClick={() => onPick(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {onNew && (
+        <button type="button" onClick={onNew} aria-label="New chat" className="cp-new">
+          <PenSquare size={19} strokeWidth={2.2} />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -99,7 +136,7 @@ export function CampusChatRow({
             <span className={cx("ml-auto shrink-0 pl-2 text-[13px] tnum", loud ? "font-bold text-accent" : "text-muted")}>{r.when}</span>
           </span>
           <span className="mt-0.5 flex items-center gap-2">
-            <span className={cx("min-w-0 flex-1 truncate text-[15px]", loud ? "font-semibold text-text" : "text-muted")}>{mine.length ? <b className="text-accent">{mine.length > 1 ? `${mine.length} new snaps` : "New snap"}</b> : going ? <b className="text-accent">{going.stuck ? "Snap waits for the network" : "Sending your snap"}</b> : <Preview r={r} />}</span>
+            <span className={cx("min-w-0 flex-1 truncate text-[15px]", loud ? "font-semibold text-text" : "text-muted")}>{mine.length ? <b className="text-accent">{mine.length > 1 ? `${mine.length} new snaps` : "New snap"}</b> : going ? <b className="text-accent">{going.stuck ? "Snap waits for the network" : "Sending your snap"}</b> : r.draft && !r.unread ? <><b className="text-accent">Draft: </b>{r.draft}</> : <>{r.ticks && <Ticks t={r.ticks} />}<Preview r={r} /></>}</span>
             {r.unread > 0 && !mine.length && <span className={cx("cp-count", r.muted && "cp-count-off")}>{r.unread > 99 ? "99+" : r.unread}</span>}
           </span>
         </span>

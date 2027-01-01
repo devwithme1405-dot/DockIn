@@ -238,6 +238,8 @@ interface DockInPlugin {
   pushCaps(): Promise<{ caps?: string }>;
   /** The chat on screen (null: none) — not notified, and its notification cleared. */
   setOpenChat(options: { thread: string | null }): Promise<void>;
+  /** Signed out: no chat notification of this account stays, nor a way to answer one. Missing on older builds. */
+  forgetChats(): Promise<void>;
   /** The numbers home-screen widgets show (JSON text); the phone redraws them. */
   setWidgets(options: { data: string }): Promise<void>;
   /** "preview" on the DockIn 3 test APK; missing on builds before it. */
@@ -385,7 +387,22 @@ export function setWidgets(data: unknown): void {
 }
 
 /** Tells the phone which chat is on screen, so it isn't notified about it (null: none). */
+/**
+ * Whether the installed app can do something newer builds learned ("act1": answer
+ * from a notification, "mic1": voice messages). A browser can whatever it can.
+ */
+let caps: Promise<string> | null = null;
+export async function hasCap(what: string): Promise<boolean> {
+  if (!isNativeApp()) return true;
+  caps ??= DockIn.pushCaps().then((c) => c.caps ?? "", () => "");
+  return (await caps).split(",").includes(what);
+}
+
 export function setOpenChat(thread: string | null): void {
-  if (!isNativeApp()) return;
+  if (!isNativeApp()) {
+    // In a browser: what was said in this chat leaves the notifications.
+    if (thread && "serviceWorker" in navigator) void navigator.serviceWorker.getRegistration().then(async (r) => (await r?.getNotifications({ tag: thread }))?.forEach((n) => n.close())).catch(() => {});
+    return;
+  }
   DockIn.setOpenChat({ thread }).catch(() => {});
 }

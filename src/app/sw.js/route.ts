@@ -195,20 +195,37 @@ self.addEventListener("push", (event) => {
   const path = typeof d.path === "string" && d.path.charAt(0) === "/" ? d.path : "/";
   const url = d.id ? path + (path.indexOf("?") >= 0 ? "&" : "?") + "n=" + d.id : path;
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: d.body || "",
-      tag: d.tag || undefined,
-      renotify: !!d.tag,
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
-      data: { url: url },
-    }),
+    (async () => {
+      // The chat is open right here: no need to say it twice. Safari takes the
+      // permission away from apps that stay silent, so there it is always shown.
+      if (d.act && !/iPhone|iPad|Version\\/[0-9.]+ .*Safari/.test(self.navigator.userAgent)) {
+        const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+        for (const c of all) if (c.focused && new URL(c.url).searchParams.get("chat") === d.act.thread) return;
+      }
+      await self.registration.showNotification(title, {
+        body: d.body || "",
+        tag: d.tag || undefined,
+        renotify: !!d.tag,
+        icon: d.pic || "/icon-192.png",
+        badge: "/icon-192.png",
+        actions: d.act ? [{ action: "read", title: "Mark as read" }, { action: "open", title: "Reply" }] : [],
+        data: { url: url, act: d.act },
+      });
+    })(),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || "/";
+  const told = event.notification.data || {};
+  const url = told.url || "/";
+  // Marked read without opening DockIn: the ticket that came with the message says whose chat it is.
+  if (event.action === "read" && told.act) {
+    const body = JSON.stringify(Object.assign({ do: "read" }, told.act));
+    const say = () => fetch("/api/push/act", { method: "POST", headers: { "content-type": "application/json" }, body: body });
+    event.waitUntil(say().catch(() => new Promise((r) => setTimeout(r, 4000)).then(say)).catch(() => {}));
+    return;
+  }
   event.waitUntil(
     (async () => {
       const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });

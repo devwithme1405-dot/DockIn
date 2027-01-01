@@ -5,6 +5,7 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "./globals.css";
 import "./campus.css";
 import "./campus-desktop.css";
+import "./chat.css";
 import { startImages } from "@/lib/startImages";
 import { AppShell } from "@/components/AppShell";
 

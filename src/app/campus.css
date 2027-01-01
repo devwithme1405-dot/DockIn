@@ -679,3 +679,9 @@ html[data-season="newyear"] .sn-cap::before {
 /* ---------- attendance ---------- */
 .cp-ringfill { animation: cp-ringfill 0.8s cubic-bezier(0.2, 0.8, 0.3, 1); }
 @keyframes cp-ringfill { from { stroke-dashoffset: var(--round); } }
+.cp-parts { display: flex; align-items: center; gap: 8px; margin: 18px 20px 4px; }
+.cp-parts > div { display: flex; flex: 1; gap: 7px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.cp-parts [role="tab"] { flex: none; height: 38px; padding: 0 15px; border-radius: 19px; background: var(--surface-2); font-size: 15px; font-weight: 650; }
+.cp-parts [aria-selected="true"] { background: var(--ink); color: var(--on-ink); }
+.cp-new { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.cp-new:active { transform: scale(0.94); }

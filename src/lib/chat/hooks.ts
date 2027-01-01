@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { myId } from "@/lib/chat/me";
 import type { ChatMessage, ChatPerson, PollVote, ThreadId } from "@/lib/chat/types";
@@ -90,7 +91,13 @@ export function useThreads(): ThreadSummary[] | undefined {
 /** Total unread messages, for the Friends tab badge. */
 export function useUnreadChats(): number {
   const threads = useThreads();
-  return (threads ?? []).reduce((n, t) => n + (t.muted ? 0 : t.unread), 0);
+  const unread = (threads ?? []).reduce((n, t) => n + (t.muted ? 0 : t.unread), 0);
+  // The number on the app's icon, where a website may set one (an iPhone's home screen, a laptop).
+  useEffect(() => {
+    if (!threads || !("setAppBadge" in navigator)) return;
+    void (unread ? navigator.setAppBadge(unread) : navigator.clearAppBadge()).catch(() => {});
+  }, [threads, unread]);
+  return unread;
 }
 
 export function usePeople(): Map<string, ChatPerson> {

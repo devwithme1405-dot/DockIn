@@ -273,6 +273,7 @@ export async function forgetPushToken(): Promise<void> {
   } catch {
     /* nothing stored */
   }
+  if (isNativeApp()) void DockIn.forgetChats().catch(() => {});
   const sb = getSupabase();
   if (sb && token) await sb.from("push_tokens").delete().eq("token", token);
   started = false;

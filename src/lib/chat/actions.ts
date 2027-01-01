@@ -3,7 +3,7 @@
 import { fileFor } from "@/lib/chat/files";
 import { ensureMe, myId } from "@/lib/chat/me";
 import { sendMessage } from "@/lib/chat/outbox";
-import type { ChatFile, ChatMessage, ChatPoll, ChatTask, ThreadId } from "@/lib/chat/types";
+import { type ChatFile, type ChatMessage, type ChatPoll, type ChatTask, isPhoto, isVoice, type ThreadId } from "@/lib/chat/types";
 import { db } from "@/lib/db";
 import { getSupabase } from "@/lib/supabase";
 import type { Task } from "@/lib/types";
@@ -75,6 +75,7 @@ export async function forwardMessage(m: ChatMessage, to: ThreadId): Promise<void
     task: m.kind === "task" ? d : undefined,
     poll: m.kind === "poll" ? (d as ChatPoll) : undefined,
     file: m.kind === "file" && d ? await fileFor(to, d as ChatFile) : undefined,
+    fwd: true,
   });
 }
 
@@ -82,7 +83,10 @@ export async function forwardMessage(m: ChatMessage, to: ThreadId): Promise<void
 export async function unsendMessage(id: string): Promise<void> {
   const sb = getSupabase();
   if (!sb) return;
+  const m = await db.messages.get(id);
   await db.messages.update(id, { deleted: true, body: "", data: null });
+  // A photo or a voice message goes from the server as well, not only from the chat.
+  if (m && (isPhoto(m) || isVoice(m))) void sb.storage.from("chat-files").remove([m.data!.path!]);
   await sb.from("messages").update({ deleted_at: new Date().toISOString() }).eq("id", id);
 }
 

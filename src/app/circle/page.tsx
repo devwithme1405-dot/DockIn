@@ -12,6 +12,7 @@ import { PageHeader, useScrolled } from "@/components/PageHeader";
 import { QrScanner, type Scanned } from "@/components/QrScanner";
 import { ListSkeleton } from "@/components/Skeleton";
 import { MapCard } from "@/components/campus/MapCard";
+import { ChatParts } from "@/components/campus/ChatRow";
 import { PeopleActions, PeopleHead } from "@/components/campus/People";
 import { ChatList } from "@/components/circle/ChatList";
 import { FriendSheet } from "@/components/circle/FriendSheet";
@@ -87,6 +88,7 @@ function Circle() {
   const [scanning, setScanning] = useState(false);
   const [searching, setSearching] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [startUnread, setStartUnread] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [newGroupOpen, setNewGroupOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
@@ -515,6 +517,12 @@ function Circle() {
       </div>
       )}
 
+      {campus && tab === "groups" && <ChatParts on="groups" unread={unreadChats} onPick={(p) => {
+            if (p === "groups") return;
+            setStartUnread(p === "unread");
+            setTab("chats");
+          }} />}
+      {!campus && (
       <nav className="glass-bar sticky top-[calc(max(0.5rem,var(--sat))+2.85rem)] z-20 mt-2 border-b-0 px-4 py-2" aria-label="Friends sections">
         <div className="glass-pill flex gap-1 rounded-2xl p-1">
           {TABS.map(([id, label]) => {
@@ -543,6 +551,7 @@ function Circle() {
           })}
         </div>
       </nav>
+      )}
 
       {requests.length > 0 && tab === "chats" && (
         <button
@@ -578,6 +587,8 @@ function Circle() {
           onOpen={openChat}
           onAdd={() => setSheet("me")}
           onNew={() => setComposing(true)}
+          onGroups={() => setTab("groups")}
+          startUnread={startUnread}
         />
       )}
 

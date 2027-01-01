@@ -9,7 +9,7 @@ import { mimeOf } from "@/lib/files";
 import { getSupabase } from "@/lib/supabase";
 
 /** The storage folder of a chat: "g:…" → "g_…". Only its members can open what is in it. */
-const threadFolder = (thread: ThreadId) => thread.replace(/:/g, "_");
+export const threadFolder = (thread: ThreadId) => thread.replace(/:/g, "_");
 
 /**
  * A document only opens for the members of the chat whose folder it is in. So
@@ -94,6 +94,23 @@ export async function uploadChatFile(thread: ThreadId, file: File): Promise<Chat
   }
   void db.fileCache.put({ path, blob: file, at: Date.now() }).catch(() => {});
   return { name: clean, size: file.size, type: contentType, path, ...(small ? { gz: true } : {}) };
+}
+
+/**
+ * Sends a photo or a voice message that is waiting on this phone. "refused" when
+ * the server says no, null when the line did: try again later. Sent twice by a
+ * lost answer is still one file.
+ */
+export async function uploadWaiting(f: ChatFile): Promise<"sent" | "refused" | "setup" | null> {
+  const sb = getSupabase();
+  const hit = await db.fileCache.get(f.path).catch(() => undefined);
+  if (!sb) return null;
+  if (!hit) return "refused";
+  const gaveUp = new Promise<{ error: { message: string } }>((ok) => setTimeout(() => ok({ error: { message: "timeout" } }), 60_000));
+  const { error } = await Promise.race([sb.storage.from("chat-files").upload(f.path, hit.blob, { contentType: f.type, upsert: false }), gaveUp]);
+  if (!error || /exists|duplicate/i.test(error.message)) return "sent";
+  if (/mime type/i.test(error.message)) return "setup";
+  return networkish(error.message) ? null : "refused";
 }
 
 /** Keeps the newest ~120 MB of documents on the phone. */
