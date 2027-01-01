@@ -30,6 +30,7 @@ Without cloud keys it runs on this phone or laptop only. For the rest, copy `.en
 | `npm run db:check` | the migrations run, and a student cannot read or change what is not theirs (needs a local Postgres) |
 | `npm run android:check` | the Android code compiles and its MyCamu forms match |
 | `node scripts/iphone-check.mjs` | the web app as an iPhone sees it: opening, refreshing, passes, a new account (needs `npm start`) |
+| `node scripts/admin-check.mjs` | every page and button of DockIn Admin, on a laptop and a phone (needs `npm start`) |
 | `npm run build` | it builds for production |
 | `node scripts/campus-check.mjs` | every screen in a real browser on a pretend phone (needs `npm start`); `WEB=android`, `WEB=iphone` or `WEB=desktop` for the website |
 

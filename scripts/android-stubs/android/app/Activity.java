@@ -20,4 +20,7 @@ public class Activity extends Context {
   protected void onDestroy() {}
   protected void onSaveInstanceState(android.os.Bundle out) {}
   public android.content.res.Resources getResources() { return null; }
+  protected void onStart() {}
+  protected void onStop() {}
+  public android.window.OnBackInvokedDispatcher getOnBackInvokedDispatcher() { return null; }
 }

@@ -9,6 +9,7 @@ import { useChatMe } from "@/lib/chat";
 import { FRIENDS } from "@/lib/features";
 import { useFriends } from "@/lib/hooks";
 import { goTab } from "@/lib/tabs";
+import { useFlags } from "@/lib/telemetry";
 import type { Task } from "@/lib/types";
 import { Pic3D } from "./View";
 
@@ -18,6 +19,7 @@ export function Shortcuts({ tasks, today, passReady, onPass }: { tasks: Task[]; 
   const friends = useFriends();
   const snaps = useSnaps();
   const { rows } = useMap();
+  const { map } = useFlags();
   useEffect(() => {
     if (me && FRIENDS) void pullMap(me, 300_000);
   }, [me]);
@@ -32,7 +34,7 @@ export function Shortcuts({ tasks, today, passReady, onPass }: { tasks: Task[]; 
   const can = FRIENDS && !!me && snaps.problem !== "setup";
   return (
     <div className="cd-short grid grid-cols-2 gap-2.5 px-5">
-      {FRIENDS && (
+      {FRIENDS && map && (
         <button type="button" className="cp-tile cp-tile-map row-span-2" onClick={() => openMap()}>
           {here.length > 0 && (
             <span className="flex -space-x-2.5 self-start" aria-hidden>

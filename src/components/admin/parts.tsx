@@ -2,197 +2,131 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDownRight, ArrowUpRight, Loader2, Minus, RefreshCw, TriangleAlert, X } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { useBackClose } from "@/lib/backClose";
+import { change } from "@/lib/adminApi";
 import { cx } from "../ui";
+import { useTick } from "./data";
 
-/** Load something, with refresh, loading and error states (and no stale overwrite). */
-export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [at, setAt] = useState<number | null>(null);
-  const ticket = useRef(0);
-  const f = useRef(fn);
-  useEffect(() => {
-    f.current = fn;
-  });
-  const reload = useCallback(async () => {
-    const t = ++ticket.current;
-    setLoading(true);
-    try {
-      const d = await f.current();
-      if (t !== ticket.current) return;
-      setData(d);
-      setError(null);
-      setAt(Date.now());
-    } catch (e) {
-      if (t !== ticket.current) return;
-      setError((e as Error).message || "Couldn't load");
-    } finally {
-      if (t === ticket.current) setLoading(false);
-    }
-  }, []);
-  useEffect(() => {
-    const t = setTimeout(() => void reload(), 0);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
-  return { data, error, loading, reload, setData, at };
-}
+/** Thousands the Indian way: 1,23,456. */
+export const fmt = (n: number | null | undefined) => (n === null || n === undefined ? "–" : n.toLocaleString("en-IN"));
+export const many = (n: number, one: string, more = `${one}s`) => `${fmt(n)} ${n === 1 ? one : more}`;
+export type Tone = "good" | "warn" | "bad" | "accent";
 
-/**
- * Runs `reload` every `ms` while the tab is visible, and right away when it
- * becomes visible again — so a dashboard left open is always current, and a
- * phone in a pocket isn't polling for nothing.
- */
-export function useAuto(reload: () => unknown, ms: number, on = true) {
-  const r = useRef(reload);
-  useEffect(() => {
-    r.current = reload;
-  });
-  useEffect(() => {
-    if (!on) return;
-    const tick = () => document.visibilityState === "visible" && void r.current();
-    const i = window.setInterval(tick, ms);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      window.clearInterval(i);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [ms, on]);
-}
+// ------------------------------------------------------------------ panels
 
-/** Re-renders every `ms` so "2 min ago" labels stay true. */
-export function useTick(ms = 30_000) {
-  const [, set] = useState(0);
-  useEffect(() => {
-    const i = window.setInterval(() => set((n) => n + 1), ms);
-    return () => window.clearInterval(i);
-  }, [ms]);
-}
-
-export function Card({ title, sub, action, children, className, pad = true }: { title?: ReactNode; sub?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
+export function Panel({ title, sub, action, children, className, flush }: { title?: ReactNode; sub?: ReactNode; action?: ReactNode; children?: ReactNode; className?: string; flush?: boolean }) {
   return (
-    <section className={cx("adm-card overflow-hidden rounded-2xl border border-line bg-card", className)}>
-      {(title || action) && (
-        <header className="flex items-start justify-between gap-3 px-5 pt-4 pb-1">
-          <div className="min-w-0">
-            {title && <h3 className="text-[15px] font-bold tracking-[-0.01em]">{title}</h3>}
-            {sub && <p className="mt-0.5 text-[12.5px] text-muted">{sub}</p>}
+    <section className={cx("ad-panel", className)} aria-label={typeof title === "string" ? title : undefined}>
+      {title && (
+        <header className="ad-phead">
+          <div>
+            <h2>{title}</h2>
+            {sub && <p>{sub}</p>}
           </div>
           {action}
         </header>
       )}
-      <div className={pad ? "px-5 pt-3 pb-5" : ""}>{children}</div>
+      {flush ? <div className={cx(title ? "pt-2.5" : "")}>{children}</div> : <div className="ad-pbody">{children}</div>}
     </section>
   );
 }
 
-/** A percent change chip: green up, red down (or the other way round with `invert`). */
-export function Delta({ pct, invert = false, suffix = "" }: { pct: number | null; invert?: boolean; suffix?: string }) {
-  if (pct === null) return <span className="text-[12px] font-semibold text-muted">no earlier data</span>;
+/** One line of a list. With `onClick` the whole line is the button. */
+export function Row({ icon, tone, title, sub, right, onClick, label }: { icon?: ReactNode; tone?: Tone; title: ReactNode; sub?: ReactNode; right?: ReactNode; onClick?: () => void; label?: string }) {
+  const inside = (
+    <>
+      {icon && <span className={cx("ad-chipicon", tone)}>{icon}</span>}
+      <span className="grow">
+        <b className="block">{title}</b>
+        {sub && <small>{sub}</small>}
+      </span>
+      {right}
+    </>
+  );
+  return onClick ? (
+    <button type="button" className="ad-row" onClick={onClick} aria-label={label}>
+      {inside}
+    </button>
+  ) : (
+    <div className="ad-row">{inside}</div>
+  );
+}
+
+// ------------------------------------------------------------------ numbers
+
+/** How much a number moved ("7% since yesterday"): up is good, unless it counts something bad. */
+export function Delta({ now, was, bad, than }: { now: number; was: number; bad?: boolean; than: string }) {
+  const pct = change(now, was);
+  if (pct === null) return <>{now ? `none ${than}` : `none ${than} either`}</>;
+  if (pct === 0) return <>no change {than}</>;
   const up = pct > 0;
-  const flat = pct === 0;
-  const good = flat ? null : invert ? !up : up;
-  const Icon = flat ? Minus : up ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className={cx("inline-flex items-center gap-0.5 text-[12px] font-bold tabular-nums", good === null ? "text-muted" : good ? "text-safe" : "text-danger")}>
-      <Icon size={13} strokeWidth={2.6} />
-      {Math.abs(pct)}%{suffix}
-    </span>
+    <>
+      <span className={cx("inline-flex items-center gap-0.5 align-[-0.15em]", up !== !!bad ? "ad-up" : "ad-down")}>
+        {up ? <ArrowUpRight size={15} strokeWidth={2.6} /> : <ArrowDownRight size={15} strokeWidth={2.6} />}
+        {Math.abs(pct)}%
+      </span>{" "}
+      {than}
+    </>
   );
 }
 
-export function Kpi({
-  label,
-  value,
-  hint,
-  tone,
-  icon,
-  spark,
-  onClick,
-}: {
-  label: string;
-  value: ReactNode;
-  hint?: ReactNode;
-  tone?: "good" | "warn" | "bad";
-  icon?: ReactNode;
-  spark?: ReactNode;
-  onClick?: () => void;
-}) {
-  const Tag = onClick ? "button" : "div";
+export function Metric({ label, value, note, spark, onClick, tone }: { label: string; value: ReactNode; note?: ReactNode; spark?: ReactNode; onClick?: () => void; tone?: Tone }) {
+  const inside = (
+    <>
+      <span>{label}</span>
+      <strong style={tone ? { color: `var(--${tone === "good" ? "safe" : tone === "bad" ? "danger" : tone})` } : undefined}>{value}</strong>
+      {note && <em>{note}</em>}
+      {spark}
+    </>
+  );
+  return onClick ? (
+    <button type="button" className="ad-metric" onClick={onClick}>
+      {inside}
+    </button>
+  ) : (
+    <div className="ad-metric">{inside}</div>
+  );
+}
+
+export const Metrics = ({ children, n = 4 }: { children: ReactNode; n?: number }) => (
+  <section className="ad-panel ad-metrics" style={{ ["--n" as string]: n }}>
+    {children}
+  </section>
+);
+
+/** A share of a whole, with the numbers said in full. */
+export function Meter({ label, n, of, bad, note }: { label: ReactNode; n: number; of: number; bad?: boolean; note?: ReactNode }) {
+  const pct = of > 0 ? Math.round((n / of) * 100) : 0;
   return (
-    <Tag
-      {...(onClick ? { type: "button" as const, onClick } : {})}
-      className={cx("adm-card flex min-w-0 flex-col rounded-2xl border border-line bg-card px-4 pt-3.5 pb-3 text-left", onClick && "transition hover:border-[var(--accent)]/40 active:translate-y-px")}
-    >
-      <div className="flex items-center gap-2 text-[12.5px] font-semibold text-muted">
-        {icon && <span className="text-accent">{icon}</span>}
-        <span className="truncate">{label}</span>
+    <div className="ad-meter">
+      <span>{label}</span>
+      <b>
+        {of > 0 ? `${pct}%` : "–"} <small>{note ?? `${fmt(n)} of ${fmt(of)}`}</small>
+      </b>
+      <div className="ad-bar">
+        <i className={bad ? "bad" : undefined} style={{ width: `${Math.min(100, pct)}%` }} />
       </div>
-      <p className="font-display mt-1 text-[28px] leading-none font-extrabold tracking-[-0.03em] tabular-nums">{value}</p>
-      {hint && (
-        <div className={cx("mt-1.5 truncate text-[12px] font-semibold", tone === "good" ? "text-safe" : tone === "warn" ? "text-warn" : tone === "bad" ? "text-danger" : "text-muted")}>{hint}</div>
-      )}
-      {spark && <div className="mt-2">{spark}</div>}
-    </Tag>
-  );
-}
-
-export function Badge({ children, tone = "plain", title }: { children: ReactNode; tone?: "plain" | "good" | "warn" | "bad" | "accent"; title?: string }) {
-  return (
-    <span
-      title={title}
-      className={cx(
-        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-bold whitespace-nowrap",
-        tone === "good" && "bg-safe-soft text-safe",
-        tone === "warn" && "bg-warn-soft text-warn",
-        tone === "bad" && "bg-danger-soft text-danger",
-        tone === "accent" && "bg-accent-soft text-accent",
-        tone === "plain" && "bg-surface-2 text-muted",
-      )}
-    >
-      {children}
-    </span>
-  );
-}
-
-/** The pulsing green "live" dot. */
-export function LiveDot({ on = true, className }: { on?: boolean; className?: string }) {
-  return (
-    <span className={cx("relative inline-flex size-2.5", className)} aria-hidden>
-      {on && <span className="absolute inline-flex size-full animate-ping rounded-full bg-safe opacity-60" />}
-      <span className={cx("relative inline-flex size-2.5 rounded-full", on ? "bg-safe" : "bg-line")} />
-    </span>
-  );
-}
-
-/** A number big enough to read across the room, with a caption. */
-export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "good" | "warn" | "bad" }) {
-  return (
-    <div className="min-w-0 rounded-xl border border-line bg-surface px-3 py-2.5">
-      <p className="truncate text-[11.5px] font-semibold text-muted">{label}</p>
-      <p className={cx("truncate text-[17px] font-extrabold tabular-nums", tone === "good" && "text-safe", tone === "warn" && "text-warn", tone === "bad" && "text-danger")}>{value}</p>
-      {sub && <p className="truncate text-[11px] text-muted">{sub}</p>}
     </div>
   );
 }
 
-export function Loading({ label = "Loading…" }: { label?: string }) {
-  return (
-    <div className="flex items-center justify-center gap-2 py-10 text-[13.5px] text-muted">
-      <Loader2 size={18} className="animate-spin" /> {label}
-    </div>
-  );
-}
+export const Tag = ({ children, tone, title }: { children: ReactNode; tone?: Tone; title?: string }) => (
+  <span className={cx("ad-tag", tone)} title={title}>
+    {children}
+  </span>
+);
 
-/** Grey placeholder blocks while the first numbers load. */
-export function Skeleton({ rows = 3, className }: { rows?: number; className?: string }) {
+export const LiveDot = ({ on = true }: { on?: boolean }) => <span className={cx("ad-live", on && "on")} aria-hidden />;
+
+// ------------------------------------------------------------------ waiting, nothing, trouble
+
+export function Bones({ heights = [96, 260, 180] }: { heights?: number[] }) {
   return (
-    <div className={cx("space-y-3", className)} aria-hidden>
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="h-24 animate-pulse rounded-2xl bg-surface-2" />
+    <div className="ad-stack" role="status" aria-label="Loading">
+      {heights.map((h, i) => (
+        <div key={i} className="ad-bone" style={{ height: h }} />
       ))}
     </div>
   );
@@ -200,152 +134,175 @@ export function Skeleton({ rows = 3, className }: { rows?: number; className?: s
 
 export function Failed({ error, retry }: { error: string; retry: () => void }) {
   return (
-    <div className="flex flex-col items-center gap-3 py-10 text-center">
-      <TriangleAlert className="text-danger" />
-      <p className="max-w-md text-[13.5px] text-muted">{error}</p>
-      <button type="button" onClick={retry} className="btn-paper inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[13px] font-bold">
-        <RefreshCw size={14} /> Try again
+    <div className="flex flex-col items-center gap-3 px-6 py-10 text-center" role="alert">
+      <span className="ad-chipicon bad">
+        <TriangleAlert size={19} />
+      </span>
+      <p className="max-w-sm text-muted">{error}</p>
+      <button type="button" onClick={retry} className="ad-btn small">
+        Try again
       </button>
     </div>
   );
 }
 
-export function Empty({ icon, title, sub }: { icon: ReactNode; title: string; sub?: string }) {
+export function Nothing({ icon, title, sub }: { icon: ReactNode; title: string; sub?: string }) {
   return (
-    <div className="flex flex-col items-center gap-2 py-10 text-center">
-      <span className="grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">{icon}</span>
-      <p className="text-[14.5px] font-bold">{title}</p>
-      {sub && <p className="max-w-xs text-[13px] text-muted">{sub}</p>}
+    <div className="flex flex-col items-center px-6 py-11 text-center">
+      <span className="ad-chipicon good mb-3">{icon}</span>
+      <p className="text-[16px] font-bold">{title}</p>
+      {sub && <p className="mt-0.5 max-w-xs text-[14.5px] text-muted">{sub}</p>}
     </div>
   );
 }
 
-export function RefreshButton({ loading, onClick }: { loading: boolean; onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} aria-label="Refresh" className="adm-icon-btn grid size-9 shrink-0 place-items-center rounded-xl border border-line bg-card text-muted">
-      <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-    </button>
+/** What a question shows while it has no answer: its bones, or what went wrong. */
+export function Waiting({ of, heights }: { of: { error: string | null; reload: () => unknown }; heights?: number[] }) {
+  return of.error ? (
+    <section className="ad-panel">
+      <Failed error={of.error} retry={() => void of.reload()} />
+    </section>
+  ) : (
+    <Bones heights={heights} />
   );
 }
 
-/** "Updated 12 s ago" with the live dot, for auto-refreshing screens. */
-export function Freshness({ at, loading, every }: { at: number | null; loading: boolean; every?: string }) {
+/** "Updated 12 s ago", and the button to ask again. */
+export function Fresh({ at, loading, reload, error }: { at: number | null; loading: boolean; reload: () => unknown; error?: string | null }) {
   useTick(5000);
-  // eslint-disable-next-line react-hooks/purity -- relative time, re-rendered by useTick
+  // eslint-disable-next-line react-hooks/purity -- a relative time, drawn again by useTick
   const s = at ? Math.round((Date.now() - at) / 1000) : null;
+  const said = error ? "Could not refresh" : s === null ? "Loading" : s < 8 ? "Updated just now" : s < 60 ? `Updated ${s} s ago` : `Updated ${Math.floor(s / 60)} min ago`;
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-muted">
-      <LiveDot on={!!at} />
-      {loading && !at ? "Loading…" : s === null ? "—" : s < 5 ? "Updated just now" : s < 60 ? `Updated ${s}s ago` : `Updated ${Math.floor(s / 60)} min ago`}
-      {every && <span className="hidden sm:inline">· refreshes every {every}</span>}
-    </span>
-  );
-}
-
-/** A segmented filter row (scrolls on a phone). */
-export function Pills<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: readonly (readonly [T, string] | readonly [T, string, number | undefined])[] }) {
-  return (
-    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-      {options.map((o) => {
-        const [k, label, n] = o as readonly [T, string, number | undefined];
-        return (
-          <button
-            key={k}
-            type="button"
-            onClick={() => onChange(k)}
-            className={cx(
-              "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold transition",
-              value === k ? "border-transparent bg-[var(--ink)] text-[var(--on-ink)]" : "border-line bg-card text-muted hover:text-[var(--text)]",
-            )}
-          >
-            {label}
-            {n !== undefined && n > 0 && <span className={cx("rounded-full px-1.5 text-[10.5px] tabular-nums", value === k ? "bg-white/20" : "bg-surface-2")}>{n}</span>}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** An on/off switch. */
-export function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      disabled={disabled}
-      onClick={() => onChange(!on)}
-      className={cx("relative h-7 w-12 shrink-0 rounded-full transition disabled:opacity-50", on ? "bg-safe" : "bg-surface-2 ring-1 ring-line")}
-    >
-      <span className={cx("absolute top-0.5 size-6 rounded-full bg-white shadow transition-[left]", on ? "left-[22px]" : "left-0.5")} />
+    <button type="button" onClick={() => void reload()} className="inline-flex items-center gap-1.5 rounded-lg hover:text-text" aria-label={`${said}. Refresh`}>
+      <RefreshCw size={14} className={loading ? "animate-spin" : undefined} /> {said}
     </button>
   );
 }
 
-/** A panel that slides in from the right (full screen on a phone). */
-export function Drawer({ open, onClose, title, children, wide = false }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; wide?: boolean }) {
-  useBackClose(open, onClose);
+// ------------------------------------------------------------------ controls
+
+type Options<T extends string> = readonly (readonly [T, string, (number | undefined)?])[];
+
+/** A few views of one thing. */
+export function Seg<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: Options<T>; label: string }) {
+  return (
+    <div className="ad-seg" role="tablist" aria-label={label}>
+      {options.map(([k, name, n]) => (
+        <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}>
+          {name}
+          {!!n && <span className="ad-dot">{n > 99 ? "99+" : n}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A filter with many choices; on a phone it slides. */
+export function Chips<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: Options<T>; label: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, []);
+  return (
+    <div ref={box} className="ad-chips" role="group" aria-label={label}>
+      {options.map(([k, name, n]) => (
+        <button key={k} type="button" className="ad-chip" aria-pressed={value === k} onClick={() => onChange(k)}>
+          {name}
+          {!!n && <b>{fmt(n)}</b>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} className="ad-switch" />;
+}
+
+// ------------------------------------------------------------------ on top
+
+const Top = ({ children }: { children: ReactNode }) => (typeof document === "undefined" ? null : createPortal(<div className="ad" style={{ display: "contents" }}>{children}</div>, document.body));
+
+function useEscape(open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [open, onClose]);
-  if (!open || typeof document === "undefined") return null;
-  return createPortal(
-    <div className="fixed inset-0 z-[70]" role="dialog" aria-label={typeof title === "string" ? title : "Details"}>
-      <div className="anim-fade absolute inset-0 bg-black/45" onClick={onClose} />
-      <aside className={cx("adm-drawer absolute inset-y-0 right-0 flex w-full flex-col bg-[var(--bg)] shadow-2xl", wide ? "max-w-[620px]" : "max-w-[480px]")}>
-        <header className="flex items-center gap-3 border-b border-line bg-card px-4 pt-[calc(var(--sat,0px)+0.75rem)] pb-3">
-          <button type="button" onClick={onClose} aria-label="Close" className="grid size-9 place-items-center rounded-xl text-muted hover:bg-surface">
-            <X size={20} />
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      close();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [open, close]);
+}
+/** The page behind stays where it is. */
+function useStill(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    const was = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => void (document.body.style.overflow = was);
+  }, [open]);
+}
+
+/** A panel from the right; the whole screen on a phone. */
+export function Drawer({ onClose, title, children, inAddress = false }: { onClose: () => void; title: string; children: ReactNode; /** It has an address of its own, so Back closes it already. */ inAddress?: boolean }) {
+  useBackClose(!inAddress, onClose);
+  useEscape(true, onClose);
+  useStill(true);
+  return (
+    <Top>
+      <div className="ad-shade" onClick={onClose} />
+      <aside className="ad-drawer" role="dialog" aria-label={title}>
+        <header className="ad-dhead">
+          <button type="button" onClick={onClose} aria-label="Close" className="ad-icon">
+            <X size={21} />
           </button>
-          <div className="font-display min-w-0 flex-1 truncate text-[17px] font-extrabold">{title}</div>
+          <h2>{title}</h2>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-[calc(1.5rem+var(--sab,0px))]">{children}</div>
+        <div className="ad-dbody">{children}</div>
       </aside>
-    </div>,
-    document.body,
+    </Top>
   );
 }
 
-/** Asks "are you sure?" before something that can't be undone. */
-export function useConfirm() {
-  const [ask, setAsk] = useState<{ title: string; body: string; yes: string; danger?: boolean; resolve: (v: boolean) => void } | null>(null);
-  const confirm = useCallback(
-    (title: string, body: string, yes = "Yes", danger = true) =>
-      new Promise<boolean>((resolve) => setAsk({ title, body, yes, danger, resolve })),
-    [],
+/** Something small to fill in or to agree to. */
+export function Dialog({ onClose, title, children }: { onClose: () => void; title: string; children: ReactNode }) {
+  useEscape(true, onClose);
+  useBackClose(true, onClose);
+  useStill(true);
+  return (
+    <Top>
+      <div className="ad-shade" style={{ zIndex: 90 }} onClick={onClose} />
+      <div className="ad-dialog" role="alertdialog" aria-label={title}>
+        <h2 className="text-[20px] leading-tight font-bold">{title}</h2>
+        {children}
+      </div>
+    </Top>
   );
-  const close = (v: boolean) => {
-    ask?.resolve(v);
+}
+
+/** Asks before something that cannot be taken back. */
+export function useConfirm() {
+  const [ask, setAsk] = useState<{ title: string; body: string; yes: string; danger: boolean; answer: (v: boolean) => void } | null>(null);
+  const confirm = useCallback((title: string, body: string, yes: string, danger = true) => new Promise<boolean>((answer) => setAsk({ title, body, yes, danger, answer })), []);
+  const end = (v: boolean) => {
+    ask?.answer(v);
     setAsk(null);
   };
-  const node =
-    ask && typeof document !== "undefined"
-      ? createPortal(
-          <div className="fixed inset-0 z-[90] flex items-center justify-center p-5" role="alertdialog" aria-label={ask.title}>
-            <div className="anim-fade absolute inset-0 bg-black/50" onClick={() => close(false)} />
-            <div className="adm-enter relative w-full max-w-sm rounded-3xl border border-line bg-card p-6 shadow-2xl">
-              <p className="font-display text-[19px] font-extrabold">{ask.title}</p>
-              <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">{ask.body}</p>
-              <div className="mt-5 grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => close(false)} className="btn-paper h-11 rounded-xl text-[14px] font-bold">
-                  Cancel
-                </button>
-                <button type="button" onClick={() => close(true)} className={cx("h-11 rounded-xl text-[14px] font-bold text-white", ask.danger ? "bg-danger" : "btn-leather")}>
-                  {ask.yes}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )
-      : null;
+  const node = ask && (
+    <Dialog title={ask.title} onClose={() => end(false)}>
+      <p className="mt-2 text-muted">{ask.body}</p>
+      <div className="mt-5 flex gap-2.5">
+        <button type="button" onClick={() => end(false)} className="ad-btn flex-1">
+          Cancel
+        </button>
+        <button type="button" autoFocus onClick={() => end(true)} className={cx("ad-btn flex-1", ask.danger ? "danger" : "main")}>
+          {ask.yes}
+        </button>
+      </div>
+    </Dialog>
+  );
   return { confirm, node };
 }
-
-/** Thousands with Indian grouping (1,23,456). */
-export const fmt = (n: number | null | undefined) => (n === null || n === undefined ? "—" : n.toLocaleString("en-IN"));

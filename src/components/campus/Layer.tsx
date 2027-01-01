@@ -10,6 +10,7 @@ import { openMap, useMapOpen } from "@/lib/campus/map/open";
 import { useBackClose } from "@/lib/backClose";
 import { useFriends } from "@/lib/hooks";
 import { goTab, TAB_SHOWN } from "@/lib/tabs";
+import { useFlags } from "@/lib/telemetry";
 import { MapOpening } from "./MapOpening";
 import { Snow, useSeason } from "./Season";
 
@@ -66,10 +67,11 @@ function Layer({ onTab }: { onTab: boolean }) {
     return () => void delete root.dataset.season;
   }, [season]);
   const map = useMapOpen();
+  const flags = useFlags();
   const friends = useFriends();
   return (
     <>
-      {map && me && FRIENDS && (
+      {map && flags.map && me && FRIENDS && (
         <MapScreen
           friends={(friends ?? []).filter((f) => f.status === "accepted")}
           me={me}

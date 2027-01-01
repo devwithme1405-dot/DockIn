@@ -113,7 +113,7 @@ export function Sidebar({ pathname }: { pathname: string }) {
         </ul>
         {FRIENDS && (
           <ul>
-            {act("Campus map", MapIcon, () => openMap(true), map)}
+            {flags.map && act("Campus map", MapIcon, () => openMap(true), map)}
             {me && snaps.problem !== "setup" && act("Snap", Camera, () => (fresh ? snapUi({ kind: "view", ids: waiting(snaps, me).map((s) => s.id) }) : snapUi({ kind: "camera" })), false, fresh)}
           </ul>
         )}

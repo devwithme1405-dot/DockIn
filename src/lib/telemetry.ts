@@ -155,10 +155,10 @@ export function takeBroadcastOpen(path: string): string {
 
 // ---------------------------------------------------------------- kill-switches
 
-type FlagName = "outpass" | "self_approval" | "lms_submit" | "voice";
+type FlagName = "outpass" | "self_approval" | "lms_submit" | "voice" | "map" | "snaps";
 export type Flags = Record<FlagName, boolean>;
 
-const ON: Flags = { outpass: true, self_approval: true, lms_submit: true, voice: true };
+const ON: Flags = { outpass: true, self_approval: true, lms_submit: true, voice: true, map: true, snaps: true };
 const FLAGS_KEY = "dockin-flags";
 const listeners = new Set<() => void>();
 let current: Flags = ON;

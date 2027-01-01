@@ -22,4 +22,5 @@ public class Context {
   public ComponentName startForegroundService(Intent i) { return null; }
   public ComponentName startService(Intent i) { return null; }
   public void sendBroadcast(Intent i) {}
+  public java.io.File getExternalFilesDir(String type) { return null; }
 }

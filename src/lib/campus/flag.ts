@@ -29,7 +29,7 @@ function get(key: string): string | null {
 }
 
 export function isCampus(): boolean {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined" || document.documentElement.hasAttribute("data-admin")) return false;
   // "in-app" is set before the first paint (app/layout.tsx), so the everyday app never shows a frame of this.
   return isNativeApp() || document.documentElement.classList.contains("in-app") ? get(CHANNEL) === "preview" : true;
 }

@@ -170,8 +170,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   // A long press is for our own actions (select, delete, react) — never the
   // phone's copy / share menu. Text fields keep theirs, for paste.
   useEffect(() => {
+    // DockIn Admin is read and copied from: names, enrollments, errors.
+    if (window.location.pathname === "/admin") return;
     const block = (e: Event) => {
-      const t = e.target as HTMLElement | null;
+      const t = e.target instanceof Element ? e.target : e.target instanceof Node ? e.target.parentElement : null;
       if (t?.closest("input, textarea, [contenteditable='true']")) return;
       e.preventDefault();
     };

@@ -68,7 +68,7 @@ export interface Overview2 {
   series: DayPoint[];
 }
 
-interface OnlineUser {
+export interface OnlineUser {
   user_id: string;
   last_seen: string;
   platform: string | null;
@@ -128,13 +128,35 @@ export interface Features {
   notifications: { sent: number; targeted: number; delivered: number; opened: number };
 }
 
+/** Chat, friends, snaps and the map, as counts only. */
+export interface Social {
+  days: number;
+  messages: number;
+  writers: number;
+  friendships: number;
+  groups: number;
+  snappers: number;
+  snaps_2d: number;
+  snaps_opened_2d: number;
+  stories: number;
+  streak_pairs: number;
+  map_on: number;
+  map_now: number;
+  web_push: number;
+  camu_links: number;
+  camu_ok_7d: number;
+  lms_links: number;
+  lms_ok_7d: number;
+  series: { d: string; n: number; people: number }[];
+}
+
 export type SignalId = "name_mismatch" | "link_attempt" | "unverified" | "username_mismatch" | "year_mismatch" | "reported" | "spam" | "banned_before" | "ghost";
 interface Signal {
   id: SignalId;
   w: number;
   text: string;
 }
-interface RiskRow {
+export interface RiskRow {
   id: string;
   username: string;
   name: string;
@@ -310,7 +332,7 @@ export type Audience =
   | { kind: "user"; userId: string }
   | { kind: "me" };
 
-export type FlagName = "outpass" | "self_approval" | "lms_submit" | "voice";
+export type FlagName = "outpass" | "self_approval" | "lms_submit" | "voice" | "map" | "snaps";
 export type Flags = Record<FlagName, boolean>;
 
 // ------------------------------------------------------------------ calls
@@ -321,13 +343,15 @@ function sb() {
   return s;
 }
 
+/** The migration a function came with, for when it has not been run. */
+const FILE_OF: Record<string, string> = { admin_social: "0040_admin_plus.sql", admin_identity: "0030_identity.sql" };
 const MISSING = /could not find the function|function .* does not exist|schema cache/i;
 
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb().rpc(fn, args);
   if (error) {
     if (error.message === "not allowed") throw new Error("Not an admin");
-    if (MISSING.test(error.message)) throw new Error("The database is missing the new admin update — run migration 0031_admin_pro.sql in Supabase.");
+    if (MISSING.test(error.message)) throw new Error(`The database does not have this yet. Run ${FILE_OF[fn] ?? "0031_admin_pro.sql"} in the Supabase SQL editor once.`);
     throw new Error(error.message);
   }
   return data as T;
@@ -338,6 +362,7 @@ export const overview2 = () => rpc<Overview2>("admin_overview2");
 export const live = (limit = 120) => rpc<Live>("admin_live", { p_limit: limit });
 export const growth = (days = 30) => rpc<Growth>("admin_growth", { p_days: days });
 export const features = (days = 30) => rpc<Features>("admin_features", { p_days: days });
+export const social = (days = 30) => rpc<Social>("admin_social", { p_days: days });
 export const risk = (min = 1, limit = 200) => rpc<Risk>("admin_risk", { p_min: min, p_limit: limit });
 export const students = (q: string, filter: string, sort: string, limit = 50, offset = 0) =>
   rpc<Students>("admin_users2", { p_q: q, p_filter: filter, p_sort: sort, p_limit: limit, p_offset: offset });
@@ -346,7 +371,8 @@ export const exportStudents = () => rpc<Record<string, unknown>[]>("admin_export
 export const health2 = () => rpc<Health2>("admin_health2");
 export const broadcasts2 = (limit = 50) => rpc<Broadcast2[]>("admin_broadcasts2", { p_limit: limit });
 export const segments = () => rpc<Segments>("admin_segments");
-export const setFlags = (value: Flags) => rpc<void>("admin_set_flags", { p_value: value });
+/** Gives back what the database kept: it drops a switch it does not know yet. */
+export const setFlags = (value: Flags) => rpc<Partial<Flags>>("admin_set_flags", { p_value: value });
 export const forceSignOut = (userId: string) => rpc<number>("admin_force_signout", { p_user: userId });
 export const resetIdentity = (userId: string) => rpc<void>("admin_reset_identity", { p_user: userId });
 
@@ -373,7 +399,7 @@ async function config<T>(key: string): Promise<T | null> {
 export const announcement = () => config<{ id?: string; text?: string; tone?: string; link?: string }>("announcement");
 export async function flags(): Promise<Flags> {
   const v = (await config<Partial<Flags>>("flags")) ?? {};
-  return { outpass: v.outpass !== false, self_approval: v.self_approval !== false, lms_submit: v.lms_submit !== false, voice: v.voice !== false };
+  return { outpass: v.outpass !== false, self_approval: v.self_approval !== false, lms_submit: v.lms_submit !== false, voice: v.voice !== false, map: v.map !== false, snaps: v.snaps !== false };
 }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
@@ -420,6 +446,9 @@ export function ago(iso: string | null | undefined): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
+/** "4 Jan", in India. */
+export const dayOf = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00+05:30` : iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+
 /** A clock time in India, e.g. "4:05 pm". */
 export const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
@@ -430,6 +459,31 @@ export const within = (iso: string | null | undefined, mins: number) => !!iso &&
 export const stillBanned = (until: string | null | undefined) => !until || Date.parse(until) > Date.now();
 /** Change from `prev` to `now` in percent, or null when there is nothing to compare with. */
 export const change = (now: number, prev: number): number | null => (prev > 0 ? Math.round(((now - prev) / prev) * 100) : null);
+
+/** The DockIn Admin Android app around the page: it saves files and colours its bars, which a page inside an app cannot. */
+interface Shell {
+  save?: (name: string, text: string) => void;
+  theme?: (dark: boolean) => void;
+}
+export const shell = (): Shell | undefined => (typeof window === "undefined" ? undefined : (window as unknown as { DockInAdmin?: Shell }).DockInAdmin);
+
+/** Copies text, also where the clipboard API is refused (an app's own web view). */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = text;
+    t.style.position = "fixed";
+    t.style.opacity = "0";
+    document.body.append(t);
+    t.select();
+    const ok = document.execCommand("copy");
+    t.remove();
+    return ok;
+  }
+}
 
 /** A student list (or any rows) as a CSV file download. */
 export function downloadCsv(name: string, rows: Record<string, unknown>[]) {
@@ -442,6 +496,8 @@ export function downloadCsv(name: string, rows: Record<string, unknown>[]) {
     return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   const text = [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\n");
+  const app = shell();
+  if (app?.save) return app.save(name, "\uFEFF" + text);
   const url = URL.createObjectURL(new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
@@ -454,53 +510,53 @@ export function downloadCsv(name: string, rows: Record<string, unknown>[]) {
 
 /** What a signal means, in a word or two (for chips and filters). */
 export const SIGNAL_LABEL: Record<SignalId, string> = {
-  name_mismatch: "Name ≠ MyCamu",
-  link_attempt: "Used someone else's ID",
-  unverified: "Not verified",
-  username_mismatch: "Username ≠ enrollment",
-  year_mismatch: "Wrong year",
+  name_mismatch: "Another name on MyCamu",
+  link_attempt: "Tried someone else's MyCamu",
+  unverified: "Not confirmed",
+  username_mismatch: "Username is not the enrollment",
+  year_mismatch: "Year does not fit",
   reported: "Reported",
-  spam: "Spamming",
+  spam: "Writes very fast",
   banned_before: "Suspended before",
-  ghost: "Never opened",
+  ghost: "Never opened DockIn",
 };
 
 /** Readable names for the product events the app records. */
 const EVENT_LABEL: Record<string, string> = {
   "outpass.made": "Outpass made",
   "outpass.sent": "Outpass sent to MyCamu",
-  "outpass.approve": "Self-approval",
+  "outpass.approve": "Outpass approved with the parents' login",
   "outpass.cancel": "Outpass cancelled",
   "outpass.voice": "Outpass by voice",
-  "outpass.mail": "Warden mail",
-  "lms.submit": "LMS hand-in",
-  "camu.connect": "MyCamu connect",
+  "outpass.mail": "Mail to the warden",
+  "lms.submit": "Assignment handed in",
+  "camu.connect": "MyCamu connected",
   "notif.open": "Notification opened",
 };
 export const eventLabel = (n: string) => EVENT_LABEL[n] ?? n;
 
 /** Describes an audience in plain words. */
 export function audienceLabel(a: Audience | null | undefined): string {
-  if (!a) return "—";
+  if (!a) return "Nobody";
   switch (a.kind) {
     case "all":
       return "Everyone";
     case "android":
       return "Android app";
     case "active":
-      return `Active in ${a.days}d`;
+      return `Active in the last ${a.days === 1 ? "day" : `${a.days} days`}`;
     case "inactive":
-      return `Away ${a.days}d+`;
+      return `Away ${a.days} days or more`;
     case "no_camu":
-      return "No MyCamu";
+      return "No MyCamu yet";
     case "version_below":
       return `Below v${a.version}`;
     case "outdated":
-      return "Old app version";
+      return "Old app";
     case "preview":
       return "Preview testers";
     case "unverified":
-      return "Not verified";
+      return "Not confirmed";
     case "branch":
       return a.value;
     case "year":
@@ -510,6 +566,6 @@ export function audienceLabel(a: Audience | null | undefined): string {
     case "user":
       return "One student";
     case "me":
-      return "Just me";
+      return "Only me";
   }
 }

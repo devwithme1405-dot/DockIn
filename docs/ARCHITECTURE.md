@@ -50,6 +50,11 @@ differs. The map and snaps are part of the new look. Browser checks written for 
 
 ### On a laptop
 
+DockIn Admin (`/admin`) has a look of its own: `src/app/admin/admin.css` and `src/components/admin`, and nothing of the
+students' looks reaches it (`html[data-admin]`, set in the head script). The page is the address (`#students/risky`,
+`route.ts`), so Back always works. Its numbers come from `admin_*` functions in the database, which ask again who is
+calling. `node scripts/admin-check.mjs` walks every page and button, and `android-admin/` is the same page as an app.
+
 From 1024px the new look has a side menu, a top bar with search, and pages in columns (`src/app/campus-desktop.css`,
 `src/components/desktop`, `useWide()` for what CSS alone cannot do). The pages are the phone's own, laid out again:
 there is no second copy of a screen. Sheets become dialogs, a chat opens beside the list, snaps use the laptop's

@@ -12,6 +12,7 @@ import { FRIENDS } from "@/lib/features";
 import { useFriends, useTasks } from "@/lib/hooks";
 import { leaveLayers } from "@/lib/backClose";
 import { goTab } from "@/lib/tabs";
+import { flagsNow } from "@/lib/telemetry";
 
 /** To another page, out of whatever is open now. */
 const leaveFor = (url: string) => leaveLayers(() => goTab(url));
@@ -106,7 +107,7 @@ function Finder() {
     const people = me && FRIENDS ? (friends ?? []).filter((f) => f.status === "accepted" && has(f.name)).slice(0, 5).map((f): Hit => ({ id: f.id, name: f.name, what: "Open chat", icon: <Avatar name={f.name} avatar={f.avatar} size={26} />, go: () => leaveFor(`/circle?chat=${encodeURIComponent(directThread(me, f.id))}`) })) : [];
     const subs = (data?.stats ?? []).filter((s) => has(s.subject.name) || has(s.subject.code)).slice(0, 4).map((s): Hit => ({ id: s.subject.id, name: s.subject.name, what: s.summary.pct === null ? "Subject" : `${Math.floor(s.summary.pct)}% attendance`, icon: <BookOpen size={18} />, go: () => leaveFor("/attendance") }));
     const todo = (tasks ?? []).filter((t) => !t.done && has(t.title)).slice(0, 4).map((t): Hit => ({ id: t.id, name: t.title, what: t.dueDate ? `Due ${fmtDay(t.dueDate)}` : "Task", icon: <ListTodo size={18} />, go: () => leaveFor("/tasks") }));
-    const places = FRIENDS ? searchPlaces(w).slice(0, 5).map((p): Hit => ({ id: `at-${p.id}`, name: p.name, what: "On the map", icon: <MapPin size={18} />, go: () => openMap(true, p.id) })) : [];
+    const places = FRIENDS && flagsNow().map ? searchPlaces(w).slice(0, 5).map((p): Hit => ({ id: `at-${p.id}`, name: p.name, what: "On the map", icon: <MapPin size={18} />, go: () => openMap(true, p.id) })) : [];
     return [...pages, ...people, ...subs, ...todo, ...places].slice(0, 12);
   }, [q, me, friends, data, tasks]);
 

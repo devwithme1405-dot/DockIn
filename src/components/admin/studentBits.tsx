@@ -1,29 +1,23 @@
 "use client";
 
-import { Flag, ShieldAlert } from "lucide-react";
-import { Badge } from "@/components/admin/parts";
-import { Avatar, cx } from "@/components/ui";
+import { BellRing, GraduationCap, type LucideIcon, NotebookPen } from "lucide-react";
 import { ago, type Student, within } from "@/lib/adminApi";
+import { Avatar, cx } from "../ui";
+import { LiveDot, Tag } from "./parts";
 
 export function Who({ u }: { u: Pick<Student, "name" | "username" | "avatar" | "banned" | "reports" | "branch" | "year" | "enrollment"> }) {
+  const about = [u.branch, u.year ? `Year ${u.year}` : "", u.enrollment ? "" : "not confirmed"].filter(Boolean).join(", ");
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <Avatar name={u.name || u.username} avatar={u.avatar ?? undefined} size={36} />
+      <Avatar name={u.name || u.username} avatar={u.avatar ?? undefined} size={40} />
       <span className="min-w-0">
         <span className="flex items-center gap-1.5">
-          <span className="truncate font-semibold">{u.name || u.username}</span>
-          {u.banned && <Badge tone="bad">Suspended</Badge>}
-          {u.reports > 0 && !u.banned && (
-            <Badge tone="warn">
-              <Flag size={10} /> {u.reports}
-            </Badge>
-          )}
+          <b className="truncate">{u.name || u.username}</b>
+          {u.banned ? <Tag tone="bad">Suspended</Tag> : u.reports > 0 && <Tag tone="warn">{u.reports} reported</Tag>}
         </span>
-        <span className="block truncate text-[12px] text-muted">
-          @{u.username}
-          {u.enrollment ? ` · ${u.enrollment}` : ""}
-          {u.branch ? ` · ${u.branch}` : ""}
-          {u.year ? ` · Y${u.year}` : ""}
+        <span className="block truncate text-[13.5px] text-muted">
+          {u.username}
+          {about && ` · ${about}`}
         </span>
       </span>
     </span>
@@ -31,36 +25,32 @@ export function Who({ u }: { u: Pick<Student, "name" | "username" | "avatar" | "
 }
 
 export function Seen({ iso }: { iso: string | null }) {
-  const fresh = within(iso, 5);
-  const old = !within(iso, 7 * 24 * 60);
+  return within(iso, 5) ? (
+    <span className="inline-flex items-center gap-2 font-semibold">
+      <LiveDot /> Here now
+    </span>
+  ) : (
+    <span className={cx(!within(iso, 7 * 24 * 60) && "text-muted")}>{iso ? ago(iso) : "never opened"}</span>
+  );
+}
+
+const SET: [keyof Pick<Student, "camu" | "push" | "lms">, string, LucideIcon][] = [
+  ["camu", "MyCamu", GraduationCap],
+  ["push", "Notifications", BellRing],
+  ["lms", "LMS", NotebookPen],
+];
+/** What is connected: a mark each, faint when it is not. */
+export function SetUp({ u }: { u: Pick<Student, "camu" | "push" | "lms"> }) {
   return (
-    <span className={cx("inline-flex items-center gap-1.5 text-[12.5px]", old ? "text-muted" : "")}>
-      <span className={cx("size-2 rounded-full", fresh ? "bg-safe" : old ? "bg-line" : "bg-warn")} />
-      {fresh ? "Online" : ago(iso)}
+    <span className="inline-flex gap-1.5">
+      {SET.map(([k, name, Icon]) => (
+        <span key={k} role="img" title={`${name}: ${u[k] ? "yes" : "no"}`} aria-label={`${name}: ${u[k] ? "yes" : "no"}`} className={cx("grid size-7 place-items-center rounded-lg", u[k] ? "bg-accent-soft text-accent" : "text-muted opacity-35")}>
+          <Icon size={16} />
+        </span>
+      ))}
     </span>
   );
 }
 
-export function SetupDots({ u }: { u: Pick<Student, "camu" | "push" | "lms"> }) {
-  const dot = (on: boolean | null, label: string) => (
-    <span title={`${label}: ${on ? "yes" : "no"}`} className={cx("rounded-md px-1.5 py-0.5 text-[10.5px] font-bold", on ? "bg-safe-soft text-safe" : "bg-surface-2 text-muted line-through")}>
-      {label}
-    </span>
-  );
-  return (
-    <span className="inline-flex gap-1">
-      {dot(u.camu, "Camu")}
-      {dot(u.push, "Push")}
-      {dot(u.lms, "LMS")}
-    </span>
-  );
-}
-
-export function RiskPill({ score }: { score: number }) {
-  if (score < 25) return <span className="text-[12px] text-muted">—</span>;
-  return (
-    <span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums", score >= 50 ? "bg-danger-soft text-danger" : "bg-warn-soft text-warn")}>
-      <ShieldAlert size={11} /> {score}
-    </span>
-  );
-}
+export const riskTone = (score: number) => (score >= 50 ? "bad" : score >= 25 ? "warn" : undefined);
+export const Risk = ({ score }: { score: number }) => (score >= 25 ? <Tag tone={riskTone(score)}>Risk {score}</Tag> : null);

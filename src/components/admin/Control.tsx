@@ -1,250 +1,205 @@
 "use client";
 
 import { useState } from "react";
-import { DoorOpen, FileUp, History, Megaphone, Mic, PartyPopper, Power, ShieldCheck, Stamp, TriangleAlert, UserPlus, X } from "lucide-react";
-import { ago, announcement, auditLog, flags, setAnnouncement, setFlags, setMember, team, type FlagName, type Flags } from "@/lib/adminApi";
-import { cx, useToast } from "../ui";
-import { Badge, Card, Empty, Loading, RefreshButton, Toggle, useConfirm, useLoad } from "./parts";
+import { Camera, DoorOpen, FileUp, History, type LucideIcon, MapIcon, Mic, Stamp, UserPlus, X } from "lucide-react";
+import { ago, auditLog, flags, setFlags, setMember, team, type FlagName } from "@/lib/adminApi";
+import { useToast } from "../ui";
+import { useData } from "./data";
+import { FLAG_NAME } from "./Home";
+import { Chips, Fresh, Nothing, Panel, Row, Seg, Switch, Tag, Waiting, useConfirm } from "./parts";
+import { goTab, openStudent } from "./route";
 
-/** Kill-switches, the announcement banner, the admin team, and the activity log. */
-export function Control({ owner }: { owner: boolean }) {
+const TABS = ["switches", "team", "log"] as const;
+type Tab = (typeof TABS)[number];
+
+export function Control({ tab: asked, owner }: { tab: string; owner: boolean }) {
+  const tab: Tab = TABS.find((t) => t === asked) ?? "switches";
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <div className="space-y-4">
-        <FlagsCard owner={owner} />
-        <AnnouncementCard owner={owner} />
-        <TeamCard owner={owner} />
+    <div className="ad-stack">
+      <div>
+        <Seg label="Control" value={tab} onChange={goTab} options={[["switches", "Switches"], ["team", "Team"], ["log", "Log"]]} />
       </div>
-      <AuditCard />
+      {tab === "switches" ? <Switches owner={owner} /> : tab === "team" ? <Team owner={owner} /> : <Log />}
     </div>
   );
 }
 
-const FLAG_META: { key: FlagName; label: string; sub: string; icon: typeof DoorOpen }[] = [
-  { key: "outpass", label: "Outpass in DockIn", sub: "Make & send passes from the app. Off → students use MyCamu directly.", icon: DoorOpen },
-  { key: "self_approval", label: "Parents approval login", sub: "Approve your own pass from DockIn. Off → the button hides.", icon: Stamp },
-  { key: "lms_submit", label: "LMS hand-in", sub: "Submit assignments from DockIn. Off → save & upload on the LMS.", icon: FileUp },
-  { key: "voice", label: "Voice outpass", sub: "Make a pass by speaking. Off → the mic hides.", icon: Mic },
+// ------------------------------------------------------------------ switches
+
+const SWITCHES: [FlagName, string, LucideIcon][] = [
+  ["outpass", "Passes are made and sent from DockIn. Off: students use MyCamu for it", DoorOpen],
+  ["self_approval", "A pass can be approved with the parents' login. Off: the button hides", Stamp],
+  ["voice", "A pass can be spoken. Off: the microphone hides", Mic],
+  ["lms_submit", "Assignments are handed in from DockIn. Off: they are kept as a file to upload", FileUp],
+  ["map", "The campus map, with friends on it. Off: it hides everywhere", MapIcon],
+  ["snaps", "Photos that open once, and stories. Off: the camera hides", Camera],
 ];
 
-function FlagsCard({ owner }: { owner: boolean }) {
+function Switches({ owner }: { owner: boolean }) {
   const toast = useToast();
   const { confirm, node } = useConfirm();
-  const cur = useLoad(flags);
-  const [busy, setBusy] = useState<FlagName | null>(null);
-
-  async function toggle(f: FlagName, to: boolean) {
-    if (!cur.data) return;
-    if (!to && !(await confirm(`Turn off ${FLAG_META.find((m) => m.key === f)!.label}?`, "Every student loses this feature until you turn it back on. Use it while something is broken.", "Turn off"))) return;
-    setBusy(f);
-    const next: Flags = { ...cur.data, [f]: to };
-    cur.setData(next);
-    try {
-      await setFlags(next);
-      toast.show(`${FLAG_META.find((m) => m.key === f)!.label} ${to ? "on" : "off"} for everyone`);
-    } catch (e) {
-      cur.setData({ ...cur.data });
-      await cur.reload();
-      toast.show((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const anyOff = cur.data && FLAG_META.some((m) => !cur.data![m.key]);
-  return (
-    <Card title="Feature switches" sub="Turn a feature off for everyone the moment it misbehaves — no app update needed" action={anyOff ? <Badge tone="warn">Something is off</Badge> : <Badge tone="good">All on</Badge>}>
-      {node}
-      {!cur.data ? (
-        <Loading />
-      ) : (
-        <ul className="space-y-2">
-          {FLAG_META.map((m) => {
-            const on = cur.data![m.key];
-            return (
-              <li key={m.key} className="flex items-center gap-3 rounded-xl border border-line px-3.5 py-2.5">
-                <span className={cx("grid size-9 shrink-0 place-items-center rounded-xl", on ? "bg-accent-soft text-accent" : "bg-surface-2 text-muted")}>
-                  <m.icon size={17} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13.5px] font-bold">{m.label}</span>
-                  <span className="block text-[11.5px] leading-tight text-muted">{m.sub}</span>
-                </span>
-                <Toggle on={on} disabled={!owner || busy === m.key} onChange={(v) => void toggle(m.key, v)} label={m.label} />
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {!owner && <p className="mt-2 flex items-center gap-1.5 text-[12px] text-muted"><Power size={12} /> Only the owner can flip these.</p>}
-    </Card>
-  );
-}
-
-const TONES = [
-  ["info", "News", Megaphone],
-  ["warn", "Heads-up", TriangleAlert],
-  ["good", "Good news", PartyPopper],
-] as const;
-
-function AnnouncementCard({ owner }: { owner: boolean }) {
-  const toast = useToast();
-  const cur = useLoad(announcement);
-  const [text, setText] = useState<string | null>(null);
-  const [tone, setTone] = useState<string | null>(null);
-  const [link, setLink] = useState<string | null>(null);
+  const cur = useData("flags", flags);
   const [busy, setBusy] = useState(false);
-  const t = text ?? cur.data?.text ?? "";
-  const tn = tone ?? cur.data?.tone ?? "info";
-  const ln = link ?? cur.data?.link ?? "";
-  const live = !!cur.data?.text;
+  if (!cur.data) return <Waiting of={cur} heights={[420]} />;
+  const now = cur.data;
 
-  async function save(clear = false) {
+  async function flip(f: FlagName, to: boolean) {
+    if (!to && !(await confirm(`Switch off ${FLAG_NAME[f]}?`, "It goes away for every student within a few minutes, without an update. Switch it on again whenever you like.", "Switch off"))) return;
     setBusy(true);
+    cur.set({ ...now, [f]: to });
     try {
-      await setAnnouncement(clear ? {} : { id: `a${Date.now()}`, text: t.trim(), tone: tn, ...(ln.trim() ? { link: ln.trim() } : {}) });
-      toast.show(clear ? "Announcement removed" : "Announcement is live");
-      setText(null);
-      setTone(null);
-      setLink(null);
-      await cur.reload();
+      const kept = await setFlags({ ...now, [f]: to });
+      if (kept[f] !== to) throw new Error("The database does not know this switch yet. Run 0040_admin_plus.sql in Supabase once.");
+      toast.show(`${FLAG_NAME[f]} is ${to ? "on" : "off"}`);
     } catch (e) {
+      cur.set(now);
       toast.show((e as Error).message);
-    } finally {
-      setBusy(false);
     }
+    await cur.reload();
+    setBusy(false);
   }
 
   return (
-    <Card title="Announcement banner" sub="Shows at the top of Today for everyone until they close it" action={live ? <Badge tone="good">Live</Badge> : <Badge>Off</Badge>}>
-      {!cur.data && cur.loading ? (
-        <Loading />
-      ) : (
-        <>
-          <textarea value={t} onChange={(e) => setText(e.target.value.slice(0, 200))} rows={2} disabled={!owner} placeholder="e.g. Mid-sem timetable is in — check Timetable 📅" className="field w-full resize-none px-3.5 py-2.5 text-[15px]" />
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {TONES.map(([k, label, Icon]) => (
-              <button key={k} type="button" disabled={!owner} onClick={() => setTone(k)} className={cx("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold", tn === k ? "border-transparent bg-[var(--ink)] text-[var(--on-ink)]" : "border-line text-muted")}>
-                <Icon size={13} /> {label}
-              </button>
-            ))}
+    <Panel title="Switch a part of DockIn off" sub="For when something breaks: it reaches every phone in a few minutes, no update needed" flush>
+      {node}
+      <div className="ad-list">
+        {SWITCHES.map(([k, says, Icon]) => (
+          <div key={k} className="ad-row">
+            <span className={`ad-chipicon ${now[k] ? "accent" : ""}`}>
+              <Icon size={18} />
+            </span>
+            <span className="grow">
+              <b>{FLAG_NAME[k]}</b>
+              <small className="whitespace-normal!">{says}</small>
+            </span>
+            <Switch on={now[k]} label={FLAG_NAME[k]} disabled={!owner || busy} onChange={(v) => void flip(k, v)} />
           </div>
-          <input value={ln} onChange={(e) => setLink(e.target.value)} disabled={!owner} placeholder="Link (optional) https://…" className="field mt-2 h-10 w-full px-3 text-[14px]" />
-          {owner ? (
-            <div className="mt-3 flex gap-2">
-              {live && (
-                <button type="button" disabled={busy} onClick={() => void save(true)} className="btn-paper inline-flex h-10 items-center gap-1 rounded-xl px-3 text-[13px] font-bold">
-                  <X size={14} /> Take down
-                </button>
-              )}
-              <button type="button" disabled={busy || !t.trim()} onClick={() => void save()} className="btn-leather h-10 flex-1 rounded-xl text-[13.5px] disabled:opacity-50">
-                {live ? "Update & show again" : "Publish"}
-              </button>
-            </div>
-          ) : (
-            <p className="mt-2 text-[12px] text-muted">Only the owner can change this.</p>
-          )}
-        </>
-      )}
-    </Card>
+        ))}
+      </div>
+      {!owner && <p className="px-[18px] pb-4 text-[14px] text-muted">Only the owner can switch these.</p>}
+    </Panel>
   );
 }
 
-function TeamCard({ owner }: { owner: boolean }) {
+// ------------------------------------------------------------------ team
+
+function Team({ owner }: { owner: boolean }) {
   const toast = useToast();
-  const list = useLoad(team);
+  const { confirm, node } = useConfirm();
+  const list = useData("team", team);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  async function set(u: string, role: "owner" | "moderator" | "none") {
+  async function put(who: string, role: "moderator" | "none") {
     setBusy(true);
     try {
-      await setMember(u, role);
-      toast.show(role === "none" ? `${u} removed` : `${u} is now ${role}`);
+      await setMember(who, role);
+      toast.show(role === "none" ? `${who} is out of the team` : `${who} is a moderator now`);
       setName("");
       await list.reload();
     } catch (e) {
       toast.show((e as Error).message);
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
+  if (!list.data) return <Waiting of={list} heights={[240]} />;
   return (
-    <Card title="Admin team" sub="Moderators can review reports, suspend students and send targeted notifications">
-      {!list.data ? (
-        <Loading />
-      ) : (
-        <ul className="space-y-2">
+    <div className="ad-two">
+      {node}
+      <Panel title="Who can open this" flush>
+        <div className="ad-list">
           {list.data.map((m) => (
-            <li key={m.user_id} className="flex items-center gap-3 rounded-xl border border-line px-3.5 py-2.5">
-              <ShieldCheck size={17} className={m.role === "owner" ? "text-accent" : "text-muted"} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-bold">{m.name || m.username}</span>
-                <span className="block text-[11.5px] text-muted">
-                  @{m.username} · added {ago(m.added_at)}
-                </span>
-              </span>
-              <Badge tone={m.role === "owner" ? "accent" : "plain"}>{m.role}</Badge>
-              {owner && m.role !== "owner" && (
-                <button type="button" disabled={busy} onClick={() => void set(m.username, "none")} aria-label={`Remove ${m.username}`} className="grid size-8 place-items-center rounded-lg text-muted hover:bg-surface">
-                  <X size={15} />
-                </button>
-              )}
-            </li>
+            <Row
+              key={m.user_id}
+              title={m.name || m.username}
+              sub={`${m.username}, since ${ago(m.added_at)}`}
+              right={
+                <>
+                  <Tag tone={m.role === "owner" ? "accent" : undefined}>{m.role === "owner" ? "Owner" : "Moderator"}</Tag>
+                  {owner && m.role !== "owner" && (
+                    <button type="button" className="ad-icon" disabled={busy} aria-label={`Remove ${m.username}`} onClick={async () => (await confirm(`Remove ${m.name || m.username}?`, "They can no longer open DockIn Admin. Their student account stays.", "Remove")) && void put(m.username, "none")}>
+                      <X size={18} />
+                    </button>
+                  )}
+                </>
+              }
+            />
           ))}
-        </ul>
-      )}
-      {owner && (
-        <div className="mt-3 flex gap-2">
-          <input value={name} onChange={(e) => setName(e.target.value.trim())} placeholder="DockIn username" className="field h-10 min-w-0 flex-1 px-3 text-[14px]" />
-          <button type="button" disabled={busy || !name} onClick={() => void set(name, "moderator")} className="btn-leather inline-flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-[13px] disabled:opacity-50">
-            <UserPlus size={15} /> Add moderator
-          </button>
         </div>
+      </Panel>
+      {owner && (
+        <Panel title="Add a moderator" sub="They can look at students and reports, suspend, and notify a group. Not everyone at once, and no switches">
+          <form
+            className="flex gap-2.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void put(name, "moderator");
+            }}
+          >
+            <input value={name} onChange={(e) => setName(e.target.value.trim())} placeholder="Their DockIn username" aria-label="Their DockIn username" autoCapitalize="none" className="ad-input" />
+            <button type="submit" className="ad-btn main" disabled={busy || !name}>
+              <UserPlus size={17} /> Add
+            </button>
+          </form>
+        </Panel>
       )}
-    </Card>
+    </div>
   );
 }
 
-const ACTIONS: Record<string, string> = {
-  notify: "Sent a notification",
-  ban: "Suspended a student",
-  unban: "Lifted a suspension",
-  "announcement.set": "Changed the announcement",
-  "flags.set": "Changed feature switches",
-  "report.dismiss": "Dismissed a report",
-  "report.delete_message": "Removed a reported message",
-  "report.actioned": "Acted on a report",
-  "team.moderator": "Added a moderator",
-  "team.owner": "Made someone owner",
-  "team.none": "Removed an admin",
-  "user.signout": "Signed a student out",
-  "identity.reset": "Reset a MyCamu link",
-  "export.users": "Exported the student list",
+// ------------------------------------------------------------------ log
+
+const DID: Record<string, [string, "students" | "sent" | "settings"]> = {
+  notify: ["sent a notification", "sent"],
+  ban: ["suspended a student", "students"],
+  unban: ["lifted a suspension", "students"],
+  "announcement.set": ["changed the banner", "sent"],
+  "flags.set": ["changed the switches", "settings"],
+  "report.dismiss": ["dismissed a report", "students"],
+  "report.delete_message": ["removed a reported message", "students"],
+  "report.actioned": ["dealt with a report", "students"],
+  "team.moderator": ["added a moderator", "settings"],
+  "team.owner": ["made someone an owner", "settings"],
+  "team.none": ["removed someone from the team", "settings"],
+  "user.signout": ["signed a student out", "students"],
+  "identity.reset": ["undid a MyCamu confirmation", "students"],
+  "export.users": ["exported the student list", "settings"],
 };
 
-function AuditCard() {
-  const log = useLoad(auditLog);
+function Log() {
+  const log = useData("log", auditLog);
+  const [which, setWhich] = useState<"all" | "students" | "sent" | "settings">("all");
+  if (!log.data) return <Waiting of={log} heights={[44, 480]} />;
+  const rows = log.data.filter((a) => which === "all" || DID[a.action]?.[1] === which);
+  const note = (a: (typeof rows)[number]) => {
+    const d = (typeof a.detail === "object" && a.detail ? a.detail : {}) as Record<string, unknown>;
+    if (a.action === "notify") return `"${String(d.title ?? "")}" to ${Number(d.people) || 0} students`;
+    if (a.action === "ban") return `${String(d.reason ?? "")}${d.days ? `, for ${Number(d.days)} days` : ", until lifted"}`;
+    if (a.action === "announcement.set") return d.text ? `"${String(d.text)}"` : "took it down";
+    if (a.action === "flags.set") {
+      const off = (Object.keys(FLAG_NAME) as FlagName[]).filter((k) => d[k] === false);
+      return off.length ? `Off: ${off.map((k) => FLAG_NAME[k]).join(", ")}` : "Everything on";
+    }
+    return d.username ? String(d.username) : d.enrollment ? String(d.enrollment) : undefined;
+  };
   return (
-    <Card title="Activity log" sub="Every admin action, newest first" action={<RefreshButton loading={log.loading} onClick={() => void log.reload()} />}>
-      {!log.data ? (
-        <Loading />
-      ) : log.data.length === 0 ? (
-        <Empty icon={<History />} title="Nothing yet" />
-      ) : (
-        <ol className="relative space-y-3 border-l-2 border-line pl-4">
-          {log.data.map((a, i) => (
-            <li key={i} className="relative">
-              <span className="absolute top-1.5 -left-[21px] size-2.5 rounded-full bg-accent ring-4 ring-[var(--card)]" />
-              <p className="text-[13.5px] font-semibold">{ACTIONS[a.action] ?? a.action}</p>
-              <p className="text-[12px] text-muted">
-                {a.admin_name} · {ago(a.at)}
-                {a.action === "notify" && typeof a.detail === "object" && a.detail ? ` · “${(a.detail as { title?: string }).title ?? ""}” to ${(a.detail as { people?: number }).people ?? 0}` : ""}
-                {a.action === "ban" && typeof a.detail === "object" && a.detail ? ` · ${(a.detail as { reason?: string }).reason ?? ""}` : ""}
-              </p>
-            </li>
-          ))}
-        </ol>
-      )}
-    </Card>
+    <>
+      <div className="ad-sub mb-0!">
+        <span>Everything anyone in the team did here</span>
+        <Fresh {...log} />
+      </div>
+      <Chips label="What kind" value={which} onChange={setWhich} options={[["all", "All"], ["students", "Students"], ["sent", "Sent"], ["settings", "Settings"]]} />
+      <section className="ad-panel">
+        {rows.length ? (
+          <div className="ad-list">
+            {rows.map((a, i) => {
+              const who = a.target && /^[0-9a-f-]{36}$/.test(a.target) && ["ban", "unban", "user.signout", "identity.reset"].includes(a.action) ? a.target : null;
+              return <Row key={i} title={`${a.admin_name} ${DID[a.action]?.[0] ?? a.action}`} sub={note(a)} right={<time className="text-[13.5px] text-muted">{ago(a.at)}</time>} onClick={who ? () => openStudent(who) : undefined} />;
+            })}
+          </div>
+        ) : (
+          <Nothing icon={<History size={19} />} title="Nothing yet" />
+        )}
+      </section>
+    </>
   );
 }

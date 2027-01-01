@@ -3,10 +3,12 @@
 import { useEffect } from "react";
 import { ChevronRight } from "lucide-react";
 import { pullMap, useMap } from "@/lib/campus/map/people";
+import { useFlags } from "@/lib/telemetry";
 
 /** The way into the campus map, on top of Friends. */
 export function MapCard({ me, onOpen }: { me: string | null; onOpen: () => void }) {
   const { rows, mine } = useMap();
+  const { map } = useFlags();
   useEffect(() => {
     if (me) void pullMap(me, 120_000);
   }, [me]);
@@ -18,6 +20,7 @@ export function MapCard({ me, onOpen }: { me: string | null; onOpen: () => void 
   }, []);
   // The server leaves out a place whose time is up.
   const seen = rows.filter((r) => r.place || r.x !== null).length;
+  if (!map) return null;
   return (
     <button type="button" className="cm-card" onClick={onOpen}>
       <span>

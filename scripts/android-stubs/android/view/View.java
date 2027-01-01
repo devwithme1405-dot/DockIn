@@ -23,4 +23,7 @@ public class View {
   public boolean requestFocus() { return true; }
   public View findFocus() { return null; }
   public boolean dispatchKeyEvent(KeyEvent e) { return false; }
+  public static final int SYSTEM_UI_FLAG_LIGHT_STATUS_BAR = 8192;
+  public static final int SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR = 16;
+  public void setSystemUiVisibility(int f) {}
 }

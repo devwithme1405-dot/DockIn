@@ -7,6 +7,7 @@ import { isMissing } from "@/lib/remote";
 import { getSupabase } from "@/lib/supabase";
 import { askCamera } from "./camera";
 import { lock, store, unlock, type OutSnap } from "./snapStore";
+import { flagsNow } from "@/lib/telemetry";
 
 /**
  * Snaps: a photo for a friend that opens once, and stories friends can watch
@@ -101,6 +102,8 @@ export function pullSnaps(me: string, stale = 0): Promise<void> {
   pulling = (async () => {
     const sb = getSupabase();
     if (!sb || isOffline()) return;
+    // Switched off in DockIn Admin: as if the server did not have them.
+    if (!flagsNow().snaps) return set({ ...EMPTY, problem: "setup", at: Date.now() });
     try {
       const [mine, friends, stories, streaks] = await Promise.all([sb.rpc("snaps_mine"), sb.rpc("snap_friends"), sb.rpc("snap_stories_now"), sb.rpc("snap_streaks")]);
       if (owner !== me) return;
